@@ -1,0 +1,371 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  BookOpen,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  GraduationCap,
+  Target,
+  BookMarked,
+  FlaskConical,
+  Briefcase,
+  Sparkles,
+  Brain,
+  CalendarCheck,
+  Clock3,
+  Library,
+  FileText,
+  Files,
+  Languages,
+} from "lucide-react";
+import { getMockUser, mockUpdateUser, isMockAuthenticated } from "@/lib/auth";
+import LanguageSelector from "@/components/language/LanguageSelector";
+import ExplanationStyleSelector from "@/components/language/ExplanationStyleSelector";
+import { getLanguagePreferences, setLanguagePreferences } from "@/lib/language-preferences";
+import { ALL_LANGUAGES, MIXED_LANGUAGES, type ExplanationStyle } from "@/lib/languages";
+
+const purposeOptions = [
+  { id: "academic", label: "Academic learning", icon: GraduationCap },
+  { id: "exam", label: "Competitive exam preparation", icon: Target },
+  { id: "reading", label: "Personal reading", icon: BookMarked },
+  { id: "research", label: "Research", icon: FlaskConical },
+  { id: "professional", label: "Professional learning", icon: Briefcase },
+];
+
+const goalOptions = [
+  { id: "understand", label: "Understand concepts better", icon: Brain },
+  { id: "remember", label: "Remember information longer", icon: Sparkles },
+  { id: "exams", label: "Prepare for exams", icon: CalendarCheck },
+  { id: "habits", label: "Improve reading habits", icon: Clock3 },
+  { id: "organize", label: "Organize study materials", icon: Library },
+];
+
+const contentOptions = [
+  { id: "books", label: "Books", icon: BookOpen },
+  { id: "pdfs", label: "PDFs and documents", icon: FileText },
+  { id: "notes", label: "Academic notes", icon: BookMarked },
+  { id: "papers", label: "Research papers", icon: FlaskConical },
+  { id: "multiple", label: "Multiple resources", icon: Files },
+];
+
+const timeOptions = ["30 minutes", "1–2 hours", "2–3 hours", "More than 3 hours"];
+
+export default function OnboardingPage() {
+  const router = useRouter();
+  const [step, setStep] = useState(0);
+  const [name] = useState(() => {
+    if (typeof window === "undefined") return "there";
+    return getMockUser()?.name?.split(" ")[0] || "there";
+  });
+  const [purpose, setPurpose] = useState("academic");
+  const [goals, setGoals] = useState<string[]>(["understand", "remember"]);
+  const [contentTypes, setContentTypes] = useState<string[]>(["books", "pdfs"]);
+  const [dailyTime, setDailyTime] = useState("1–2 hours");
+  const [primaryLanguage, setPrimaryLanguage] = useState(() => (typeof window === "undefined" ? "en" : getLanguagePreferences().primaryLanguage));
+  const [responseLanguage, setResponseLanguage] = useState(() => (typeof window === "undefined" ? "same_as_input" : getLanguagePreferences().responseLanguage));
+  const [scriptPreference, setScriptPreference] = useState<"native" | "roman">(() => (typeof window === "undefined" ? "native" : getLanguagePreferences().scriptPreference));
+  const [explanationStyle, setExplanationStyle] = useState<ExplanationStyle>(() => (typeof window === "undefined" ? "simple" : getLanguagePreferences().explanationStyle));
+  const [mixedLanguageMode, setMixedLanguageMode] = useState(() => (typeof window === "undefined" ? true : getLanguagePreferences().mixedLanguageMode));
+
+  useEffect(() => {
+    // Mock guard: in a real app this would be a server/session check.
+    if (!isMockAuthenticated()) {
+      router.replace("/login");
+      return;
+    }
+    const u = getMockUser();
+    if (u?.onboarded) router.replace("/dashboard");
+  }, [router]);
+
+  const total = 7;
+  const progress = ((step + 1) / total) * 100;
+
+  const toggle = (list: string[], value: string, set: (v: string[]) => void) => {
+    set(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
+  };
+
+  const next = () => setStep((s) => Math.min(total - 1, s + 1));
+  const back = () => setStep((s) => Math.max(0, s - 1));
+
+  const finish = () => {
+    setLanguagePreferences({
+      primaryLanguage,
+      responseLanguage,
+      scriptPreference,
+      explanationStyle,
+      mixedLanguageMode,
+      autoDetectEnabled: true,
+      inputLanguage: "auto",
+      voiceLanguage: primaryLanguage,
+    });
+    mockUpdateUser({
+      purpose,
+      goals,
+      contentTypes,
+      dailyTime,
+      language: ALL_LANGUAGES.find((l) => l.id === primaryLanguage)?.label || "English",
+      responseStyle: explanationStyle,
+      primaryLanguage,
+      inputLanguage: "auto",
+      responseLanguage,
+      scriptPreference,
+      explanationStyle,
+      mixedLanguageMode,
+      voiceLanguage: primaryLanguage,
+      autoDetectEnabled: true,
+      onboarded: true,
+    });
+    router.push("/dashboard");
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0b0d12] text-white">
+      <div className="pointer-events-none fixed inset-0">
+        <div className="absolute left-1/2 top-[-100px] h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-violet-600/15 blur-[120px]" />
+      </div>
+      <div className="relative mx-auto flex min-h-screen max-w-4xl flex-col px-5 py-6 sm:px-8">
+        <div className="flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 shadow-lg shadow-violet-600/20">
+              <BookOpen size={22} />
+            </div>
+            <span className="text-[17px] font-semibold tracking-tight">
+              RecallRead <span className="text-violet-400">AI</span>
+            </span>
+          </Link>
+          <button onClick={finish} className="text-sm text-gray-500 hover:text-white">
+            Skip for now
+          </button>
+        </div>
+
+        <div className="mt-8">
+          <div className="mb-2 flex items-center justify-between text-xs text-gray-500">
+            <span>Step {step + 1} of {total}</span>
+            <span>{Math.round(progress)}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+            <div className="h-full rounded-full bg-violet-500 transition-all duration-300" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+
+        <div className="flex flex-1 items-center justify-center py-10">
+          <div className="w-full max-w-[720px] rounded-2xl border border-white/[0.08] bg-[#121620]/90 p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-10">
+            {step === 0 && (
+              <div className="text-center">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-600/20">
+                  <Sparkles size={30} />
+                </div>
+                <p className="mt-6 text-xs font-medium uppercase tracking-[2px] text-violet-400">Welcome</p>
+                <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome to RecallRead AI, {name}.</h1>
+                <p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-gray-400">
+                  Let&apos;s personalize your learning experience. It only takes a minute, and you can change these anytime.
+                </p>
+                <button
+                  onClick={next}
+                  className="mt-8 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-7 py-3.5 text-sm font-medium hover:bg-violet-500"
+                >
+                  Let&apos;s personalize <ArrowRight size={16} />
+                </button>
+              </div>
+            )}
+
+            {step === 1 && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Personalize</p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight">What do you mainly want to use RecallRead AI for?</h2>
+                <p className="mt-2 text-sm text-gray-500">This helps us tailor your workspace.</p>
+                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                  {purposeOptions.map((o) => {
+                    const Icon = o.icon;
+                    const active = purpose === o.id;
+                    return (
+                      <button
+                        key={o.id}
+                        onClick={() => setPurpose(o.id)}
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                      >
+                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-violet-500/20 text-violet-300" : "bg-white/5 text-gray-400"}`}>
+                          <Icon size={18} />
+                        </div>
+                        <span className="text-sm font-medium">{o.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {step === 2 && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Your goals</p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight">What are your learning goals?</h2>
+                <p className="mt-2 text-sm text-gray-500">Pick all that apply.</p>
+                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                  {goalOptions.map((o) => {
+                    const Icon = o.icon;
+                    const active = goals.includes(o.id);
+                    return (
+                      <button
+                        key={o.id}
+                        onClick={() => toggle(goals, o.id, setGoals)}
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                      >
+                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-violet-500/20 text-violet-300" : "bg-white/5 text-gray-400"}`}>
+                          <Icon size={18} />
+                        </div>
+                        <span className="text-sm font-medium">{o.label}</span>
+                        {active && <CheckCircle2 size={16} className="ml-auto text-violet-400" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {step === 3 && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Your content</p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight">What kind of content do you learn from?</h2>
+                <p className="mt-2 text-sm text-gray-500">Select the types you use most.</p>
+                <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                  {contentOptions.map((o) => {
+                    const Icon = o.icon;
+                    const active = contentTypes.includes(o.id);
+                    return (
+                      <button
+                        key={o.id}
+                        onClick={() => toggle(contentTypes, o.id, setContentTypes)}
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                      >
+                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-violet-500/20 text-violet-300" : "bg-white/5 text-gray-400"}`}>
+                          <Icon size={18} />
+                        </div>
+                        <span className="text-sm font-medium">{o.label}</span>
+                        {active && <CheckCircle2 size={16} className="ml-auto text-violet-400" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {step === 4 && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Daily time</p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight">How much time can you spend learning daily?</h2>
+                <p className="mt-2 text-sm text-gray-500">We&apos;ll use this to suggest realistic plans.</p>
+                <div className="mt-6 space-y-3">
+                  {timeOptions.map((t) => {
+                    const active = dailyTime === t;
+                    return (
+                      <button
+                        key={t}
+                        onClick={() => setDailyTime(t)}
+                        className={`flex w-full items-center justify-between rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                      >
+                        <span className="text-sm font-medium">{t}</span>
+                        {active && <CheckCircle2 size={16} className="text-violet-400" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {step === 5 && (
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Preferences</p>
+                <h2 className="mt-2 text-2xl font-semibold tracking-tight">Language and AI response style</h2>
+                <p className="mt-2 text-sm text-gray-500">Choose how RecallRead AI should understand and explain. You can change this anytime in Settings.</p>
+                <div className="mt-6 grid gap-5 sm:grid-cols-2">
+                  <LanguageSelector label="Primary language" value={primaryLanguage} onChange={setPrimaryLanguage} />
+                  <LanguageSelector label="Preferred response language" value={responseLanguage} onChange={setResponseLanguage} includeSameAsInput />
+                  <div>
+                    <p className="mb-2 flex items-center gap-2 text-xs text-gray-400"><Languages size={14} /> Script preference</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["native", "roman"] as const).map((s) => (
+                        <button key={s} onClick={() => setScriptPreference(s)} className={`rounded-xl border p-3 text-left text-sm transition ${scriptPreference === s ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
+                          <span className="font-medium">{s === "native" ? "Native Script" : "Roman Script"}</span>
+                          <span className="mt-1 block text-[11px] text-gray-500">{s === "native" ? "e.g. తెలుగు" : "e.g. Telugulo"}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <ExplanationStyleSelector value={explanationStyle} onChange={setExplanationStyle} />
+                </div>
+                <div className="mt-4 flex items-center justify-between gap-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+                  <div>
+                    <p className="text-sm">Mixed language mode</p>
+                    <p className="mt-1 text-xs text-gray-500">Mix your language with English and keep technical terms in English.</p>
+                  </div>
+                  <button onClick={() => setMixedLanguageMode((v) => !v)} aria-pressed={mixedLanguageMode} className={`relative h-6 w-11 shrink-0 rounded-full transition ${mixedLanguageMode ? "bg-violet-600" : "bg-white/15"}`}>
+                    <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${mixedLanguageMode ? "left-[22px]" : "left-0.5"}`} />
+                  </button>
+                </div>
+                <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
+                  <p className="text-xs font-medium text-gray-300">A quick preview (sample)</p>
+                  <p className="mt-2 text-sm leading-7 text-gray-500">
+                    RecallRead AI will respond in <span className="text-gray-200">{responseLanguage === "same_as_input" ? "the same language as your input" : (ALL_LANGUAGES.find((l) => l.id === responseLanguage)?.label || responseLanguage)}</span> with a <span className="text-gray-200">{explanationStyle.replace(/_/g, " ")}</span> style. {mixedLanguageMode ? "Technical terms stay in English." : ""}
+                  </p>
+                  <p className="mt-2 text-[11px] text-gray-600">Supported mixed options include {MIXED_LANGUAGES.slice(0, 3).map((m) => m.label).join(", ")} and more.</p>
+                </div>
+              </div>
+            )}
+
+            {step === 6 && (
+              <div className="text-center">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400">
+                  <CheckCircle2 size={32} />
+                </div>
+                <p className="mt-6 text-xs font-medium uppercase tracking-[2px] text-violet-400">All set</p>
+                <h2 className="mt-3 text-3xl font-semibold tracking-tight">Your personal learning workspace is ready.</h2>
+                <p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-gray-400">
+                  We&apos;ve saved your preferences. You can start by uploading a resource or asking your first question.
+                </p>
+                <div className="mx-auto mt-6 max-w-sm rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 text-left text-sm text-gray-400">
+                  <p><span className="text-gray-500">Focus:</span> <span className="text-gray-200">{purposeOptions.find((p) => p.id === purpose)?.label}</span></p>
+                  <p className="mt-2"><span className="text-gray-500">Daily time:</span> <span className="text-gray-200">{dailyTime}</span></p>
+                  <p className="mt-2"><span className="text-gray-500">Language:</span> <span className="text-gray-200">{ALL_LANGUAGES.find((l) => l.id === primaryLanguage)?.label || primaryLanguage}</span></p>
+                  <p className="mt-2"><span className="text-gray-500">Style:</span> <span className="text-gray-200">{explanationStyle.replace(/_/g, " ")}</span></p>
+                </div>
+                <button
+                  onClick={finish}
+                  className="mt-8 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-7 py-3.5 text-sm font-medium hover:bg-violet-500"
+                >
+                  Go to My Dashboard <ArrowRight size={16} />
+                </button>
+              </div>
+            )}
+
+            {step > 0 && step < 6 && (
+              <div className="mt-8 flex items-center justify-between">
+                <button
+                  onClick={back}
+                  className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5"
+                >
+                  <ArrowLeft size={16} /> Back
+                </button>
+                <div className="flex items-center gap-3">
+                  <button onClick={next} className="text-sm text-gray-500 hover:text-white">Skip</button>
+                  <button
+                    onClick={next}
+                    className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium hover:bg-violet-500"
+                  >
+                    Next <ArrowRight size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        <p className="pb-4 text-center text-[11px] text-gray-600">
+          Demo note: preferences are saved locally in this prototype. Real account saving will use Supabase later.
+        </p>
+      </div>
+    </div>
+  );
+}
