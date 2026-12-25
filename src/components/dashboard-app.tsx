@@ -18,7 +18,6 @@ import { getMockUser, isMockAuthenticated, mockSignOut } from "@/lib/auth";
 import { getLanguagePreferences, getChatLanguageOverride, setChatLanguageOverride } from "@/lib/language-preferences";
 import { getLanguageLabel, getStyleLabel, type ExplanationStyle } from "@/lib/languages";
 import { detectLanguageMock } from "@/lib/language-detection";
-import { generateMockChatReply } from "@/lib/explanation-service";
 import LanguageSelector from "@/components/language/LanguageSelector";
 import {
   BookOpen,
@@ -107,6 +106,7 @@ function DashboardAppInner() {
   const [activePage, setActivePage] = useState("New Chat");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [mode, setMode] = useState("My Resources Only");
   const [modeOpen, setModeOpen] = useState(false);
@@ -138,23 +138,44 @@ function DashboardAppInner() {
     }
   }, [router]);
 
-  const sendMessage = (overrideText?: string | unknown) => {
+  const sendMessage = async (overrideText?: string | unknown) => {
     const text = (typeof overrideText === "string" ? overrideText : input).trim();
     if (!text) return;
-    const prefs = getLanguagePreferences();
-    const effectiveLang = chatLang || prefs.responseLanguage;
-    const effectiveStyle = chatStyle || prefs.explanationStyle;
-    const detected = detectLanguageMock(text);
-    const reply = generateMockChatReply(text, { responseLanguage: effectiveLang, style: effectiveStyle, mixed: prefs.mixedLanguageMode });
-    const meta = `Response: ${getLanguageLabel(effectiveLang)} · ${getStyleLabel(effectiveStyle)} · Input detected (mock): ${getLanguageLabel(detected.languageId)}`;
-
+    setIsLoading(true);
+    setInput("");
     setMessages((previous) => [
       ...previous,
-      { role: "user", content: text },
-      { role: "assistant", content: reply, meta },
+      { role: "user", content: text }
     ]);
-
-    setInput("");
+    try {
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+      });
+      if (!resp.ok) {
+        const err = await resp.text();
+        setMessages((previous) => [
+          ...previous,
+          { role: "user", content: text },
+          { role: "assistant", content: "", meta: "Error: Sarvam API request failed. " + err }
+        ]);
+        setIsLoading(false);
+        return;
+      }
+      const data = await resp.json();
+      const answer = data.answer || data.content || "No response from AI.";
+      setMessages((previous) => [
+        ...previous,
+        { role: "assistant", content: answer, meta: `Response: ${getLanguageLabel(chatLang || undefined)} · Explanation` }
+      ]);
+    } catch (e) {
+      setMessages((previous) => [
+        ...previous,
+        { role: "user", content: text },
+        { role: "assistant", content: "", meta: "Error: Something went wrong while processing your request." }
+      ]);
+    }
   };
 
   const startNewChat = () => {
