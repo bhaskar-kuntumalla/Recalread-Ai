@@ -65,6 +65,11 @@ RecallRead AI provides an interactive AI learning companion that:
 - **Lucide React** for icons
 - **Server-side API routes** for Sarvam AI integration
 
+## 🌐 Live Demo
+
+**Try RecallRead AI:** https://recalread-ai.vercel.app/
+
+
 ## Sarvam AI Integration
 
 RecallRead AI integrates with the Sarvam AI platform for intelligent learning assistance.
