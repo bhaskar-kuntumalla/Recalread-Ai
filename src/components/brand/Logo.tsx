@@ -13,7 +13,8 @@ interface LogoProps {
   className?: string;
 }
 
-const SYMBOL_SRC = "/brand/recallread-symbol@2x.png";
+// Pure white, transparent symbol (no gradient, no wordmark) for the dark UI.
+const SYMBOL_SRC = "/brand/recallread-symbol-white@2x.png";
 const SYMBOL_SIZE = { width: 1024, height: 821 };
 
 const FULL_SRC: Record<LogoTheme, string> = {

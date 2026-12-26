@@ -9,7 +9,7 @@ export default function AuthShell({ children, title, subtitle }: { children: Rea
       </div>
       <div className="relative mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-6 sm:px-8">
         <Link href="/" className="flex w-fit items-center">
-          <Logo variant="full" size="md" />
+          <Logo variant="symbol" size="lg" />
         </Link>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[460px]">
