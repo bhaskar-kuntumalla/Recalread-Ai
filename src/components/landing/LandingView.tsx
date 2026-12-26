@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Logo from "@/components/brand/Logo";
 import {
   ArrowRight,
   BarChart3,
@@ -76,18 +77,8 @@ export default function LandingView({ onStartReading }: { onStartReading?: () =>
     <div className="min-h-screen bg-[#0b0d12] text-white">
       <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#0b0d12]/80 backdrop-blur-xl">
         <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 sm:px-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 shadow-lg shadow-violet-600/20">
-              <BookOpen size={22} />
-            </div>
-            <div className="leading-none">
-              <p className="text-[17px] font-semibold tracking-tight">
-                RecallRead <span className="text-violet-400">AI</span>
-              </p>
-              <p className="mt-1 hidden text-[9px] tracking-[2px] text-gray-500 sm:block">
-                READ · LEARN · REMEMBER
-              </p>
-            </div>
+          <div className="flex items-center">
+            <Logo variant="symbol" size="md" />
           </div>
           <nav className="hidden items-center gap-7 text-sm text-gray-400 md:flex">
             <a href="#features" className="transition hover:text-white">
@@ -443,8 +434,8 @@ export default function LandingView({ onStartReading }: { onStartReading?: () =>
 
       <section className="border-t border-white/[0.06] bg-[#0e1118] py-20">
         <div className="mx-auto max-w-4xl px-5 text-center sm:px-8">
-          <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-600/20">
-            <BookOpen size={26} />
+          <div className="mx-auto mb-6 flex justify-center">
+            <Logo variant="symbol" size="lg" />
           </div>
           <h2 className="text-3xl font-semibold tracking-tight sm:text-5xl">
             Your next chapter starts here.
@@ -464,16 +455,9 @@ export default function LandingView({ onStartReading }: { onStartReading?: () =>
 
       <footer className="border-t border-white/[0.06] py-10">
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 sm:px-8 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-600">
-              <BookOpen size={18} />
-            </div>
-            <div>
-              <span className="font-semibold">
-                RecallRead <span className="text-violet-400">AI</span>
-              </span>
-              <p className="text-xs text-gray-500">Read More. Understand Better. Remember Longer.</p>
-            </div>
+          <div className="flex flex-col gap-2">
+            <Logo variant="full" size="sm" />
+            <p className="text-xs text-gray-500">Read More. Understand Better. Remember Longer.</p>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs text-gray-400">
             <a href="#features" className="hover:text-white">Features</a>

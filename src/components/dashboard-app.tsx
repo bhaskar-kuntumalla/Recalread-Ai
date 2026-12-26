@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Logo from "@/components/brand/Logo";
 import {
   BookOpen,
   Brain,
@@ -238,17 +239,7 @@ export default function DashboardApp({
           }`}
         >
           <div className={`flex min-w-0 items-center ${sidebarCollapsed ? "gap-3 md:gap-0" : "gap-3"}`}>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-600 shadow-lg shadow-violet-600/20">
-              <BookOpen size={22} />
-            </div>
-            <div className={`min-w-0 ${sidebarCollapsed ? "md:hidden" : ""}`}>
-              <h1 className="truncate text-[17px] font-semibold tracking-tight">
-                RecallRead <span className="text-violet-400">AI</span>
-              </h1>
-              <p className="truncate text-[10px] tracking-[2px] text-gray-500">
-                READ · LEARN · REMEMBER
-              </p>
-            </div>
+            <Logo variant="symbol" size="md" />
           </div>
 
           <button

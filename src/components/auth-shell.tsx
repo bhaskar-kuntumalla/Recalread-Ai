@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen } from "lucide-react";
+import Logo from "@/components/brand/Logo";
 
 export default function AuthShell({ children, title, subtitle }: { children: React.ReactNode; title: string; subtitle: string }) {
   return (
@@ -8,12 +8,8 @@ export default function AuthShell({ children, title, subtitle }: { children: Rea
         <div className="absolute left-1/2 top-[-120px] h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-violet-600/15 blur-[120px]" />
       </div>
       <div className="relative mx-auto flex min-h-screen max-w-6xl flex-col px-5 py-6 sm:px-8">
-        <Link href="/" className="flex w-fit items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 shadow-lg shadow-violet-600/20"><BookOpen size={22} /></div>
-          <div className="leading-none">
-            <p className="text-[17px] font-semibold tracking-tight">RecallRead <span className="text-violet-400">AI</span></p>
-            <p className="mt-1 text-[9px] tracking-[2px] text-gray-500">READ · LEARN · REMEMBER</p>
-          </div>
+        <Link href="/" className="flex w-fit items-center">
+          <Logo variant="full" size="md" />
         </Link>
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[460px]">
