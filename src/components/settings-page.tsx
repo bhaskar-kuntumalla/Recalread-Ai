@@ -1,216 +1,561 @@
 "use client";
 
-import { useState } from "react";
-import { Bell, Palette, Shield, BookOpen, Save, Moon, Sun, Monitor, SlidersHorizontal, Globe } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Bell,
+  BookOpen,
+  Cloud,
+  Download,
+  Flame,
+  Globe,
+  Plus,
+  Save,
+  Shield,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import LanguagePreferencePanel from "@/components/language/LanguagePreferencePanel";
-import { getLanguagePreferences } from "@/lib/language-preferences";
-import { getLanguageLabel, getStyleLabel } from "@/lib/languages";
+import {
+  buildJsonExport,
+  buildMarkdownNotesExport,
+  clearAllLocalRecallReadData,
+  triggerFileDownload,
+} from "@/lib/data-export";
+import {
+  addReminder,
+  computeReadingStreak,
+  DEFAULT_LEARNING_PROFILE,
+  deleteReminder,
+  getTodayProgress,
+  readLearningProfile,
+  saveLearningProfile,
+  toggleReminder,
+  type ExplanationDifficulty,
+  type LearningProfile,
+  type ReminderType,
+} from "@/lib/learning-profile";
+import { getSupabaseStatus } from "@/lib/supabase/config";
 
-function Toggle({ on, onChange }: { on: boolean; onChange: () => void }) {
+function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
   return (
-    <button onClick={onChange} aria-pressed={on} className={`relative h-6 w-11 rounded-full transition ${on ? "bg-violet-600" : "bg-white/15"}`}>
-      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${on ? "left-[22px]" : "left-0.5"}`} />
+    <button
+      type="button"
+      onClick={onChange}
+      aria-pressed={on}
+      aria-label={label}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition ${
+        on ? "bg-violet-600" : "bg-white/15"
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${
+          on ? "left-[22px]" : "left-0.5"
+        }`}
+      />
     </button>
   );
 }
 
 export default function SettingsPage() {
   const [tab, setTab] = useState("Profile");
-  const [name, setName] = useState("Bittu");
-  const [email, setEmail] = useState("bittu@example.com");
-  const [goal, setGoal] = useState("Prepare for semester exams and build strong ML fundamentals.");
-  const [theme, setTheme] = useState("Dark");
-  const [answerMode, setAnswerMode] = useState("My Resources Only");
-  const [saved, setSaved] = useState(false);
-  const [prefs, setPrefs] = useState({
-    studyReminders: true,
-    revisionDue: true,
-    quizResults: true,
-    weeklySummary: false,
-    emailNotifs: false,
-    autoSaveNotes: true,
-    showSources: true,
-    reduceMotion: false,
-    highContrast: false,
-    compactMode: false,
-  });
+  const [profile, setProfile] = useState<LearningProfile>(DEFAULT_LEARNING_PROFILE);
+  const [topicsDraft, setTopicsDraft] = useState("");
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [notifPerm, setNotifPerm] = useState<string>("unsupported");
+  const [confirmClear, setConfirmClear] = useState(false);
 
-  const langSummary = (() => {
-    const p = getLanguagePreferences();
-    return `${getLanguageLabel(p.responseLanguage === "same_as_input" ? p.primaryLanguage : p.responseLanguage)} · ${getStyleLabel(p.explanationStyle)}`;
-  })();
+  const [remTitle, setRemTitle] = useState("");
+  const [remType, setRemType] = useState<ReminderType>("reading");
+  const [remTime, setRemTime] = useState("19:00");
+
+  const supabaseStatus = getSupabaseStatus();
+
+  useEffect(() => {
+    const loaded = readLearningProfile();
+    const perm =
+      typeof window !== "undefined" && "Notification" in window
+        ? Notification.permission
+        : "unsupported";
+    queueMicrotask(() => {
+      setProfile(loaded);
+      setTopicsDraft(loaded.topics.join(", "));
+      setNotifPerm(perm);
+    });
+  }, []);
+
+  const flash = (msg: string) => {
+    setSavedNotice(msg);
+    setTimeout(() => setSavedNotice(null), 2400);
+  };
+
+  const persistProfile = () => {
+    const topics = Array.from(
+      new Set(
+        topicsDraft
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .slice(0, 20)
+      )
+    );
+    const updated = saveLearningProfile({ ...profile, topics });
+    setProfile(updated);
+    flash("Learning profile saved.");
+  };
+
+  const requestNotifPermission = async () => {
+    if (typeof window === "undefined" || !("Notification" in window)) {
+      setNotifPerm("unsupported");
+      return;
+    }
+    try {
+      const res = await Notification.requestPermission();
+      setNotifPerm(res);
+      if (res === "granted") {
+        new Notification("RecallRead AI", {
+          body: "In-browser study notifications enabled.",
+        });
+      }
+    } catch {
+      flash("Could not request notification permission.");
+    }
+  };
+
+  const today = getTodayProgress(profile);
+  const streak = computeReadingStreak(profile);
 
   const tabs = [
     { name: "Profile", icon: BookOpen },
     { name: "Language", icon: Globe },
-    { name: "Learning", icon: SlidersHorizontal },
-    { name: "Appearance", icon: Palette },
-    { name: "Notifications", icon: Bell },
-    { name: "Privacy", icon: Shield },
+    { name: "Goals & Reminders", icon: Bell },
+    { name: "Privacy & Cloud", icon: Shield },
   ];
-
-  const save = () => { setSaved(true); setTimeout(() => setSaved(false), 1800); };
-  const setP = (k: keyof typeof prefs) => setPrefs((p) => ({ ...p, [k]: !p[k] }));
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#0b0d12]">
       <div className="mx-auto max-w-[1100px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400"><SlidersHorizontal size={14} /> PERSONALIZE YOUR WORKSPACE</div>
-            <h1 className="text-3xl font-semibold tracking-tight">Settings & Profile</h1>
-            <p className="mt-2 text-sm text-gray-500">Manage your account, learning preferences, and workspace behavior.</p>
+            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400">
+              <SlidersHorizontal size={14} /> PERSONALIZE YOUR WORKSPACE
+            </div>
+            <h1 className="text-3xl font-semibold tracking-tight text-white">
+              Learning Profile &amp; Settings
+            </h1>
+            <p className="mt-2 text-sm text-gray-500">
+              Saved locally in this browser. Used directly by RecallRead AI chat responses.
+            </p>
           </div>
-          <button onClick={save} className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium hover:bg-violet-500"><Save size={16} /> {saved ? "Saved" : "Save changes"}</button>
+          <button
+            type="button"
+            onClick={persistProfile}
+            className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium text-white hover:bg-violet-500"
+          >
+            <Save size={16} /> Save changes
+          </button>
         </div>
+
+        {savedNotice && (
+          <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
+            {savedNotice}
+          </div>
+        )}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
           <aside className="rounded-2xl border border-white/[0.07] bg-[#121620] p-3">
             <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/[0.03] p-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-base font-semibold">{name.charAt(0).toUpperCase() || "U"}</div>
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-base font-semibold text-white">
+                {(profile.displayName || "G").charAt(0).toUpperCase()}
+              </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{name || "User"}</p>
-                <p className="truncate text-[11px] text-gray-500">Personal workspace</p>
+                <p className="truncate text-sm font-medium text-white">{profile.displayName}</p>
+                <p className="truncate text-[11px] text-gray-500 capitalize">
+                  {profile.difficulty} level
+                </p>
               </div>
             </div>
             <nav className="space-y-1">
-              {tabs.map((t) => { const Icon = t.icon; return (
-                <button key={t.name} onClick={() => setTab(t.name)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${tab === t.name ? "bg-violet-500/15 text-violet-300" : "text-gray-400 hover:bg-white/[0.04] hover:text-white"}`}>
-                  <Icon size={16} />{t.name}
-                </button>
-              ); })}
+              {tabs.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.name}
+                    type="button"
+                    onClick={() => setTab(t.name)}
+                    className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
+                      tab === t.name
+                        ? "bg-violet-500/15 text-violet-300"
+                        : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
+                    }`}
+                  >
+                    <Icon size={16} />
+                    {t.name}
+                  </button>
+                );
+              })}
             </nav>
           </aside>
 
           <div className="space-y-5">
             {tab === "Profile" && (
-              <>
-                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
-                  <h2 className="text-base font-medium">Profile information</h2>
-                  <p className="mt-1 text-xs text-gray-500">Your personal details used across RecallRead AI.</p>
-                  <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-center">
-                    <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-700 text-2xl font-semibold">{name.charAt(0).toUpperCase() || "U"}</div>
+              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+                <h2 className="text-base font-medium text-white">My Learning Profile</h2>
+                <p className="mt-1 text-xs text-gray-500">
+                  These settings tailor streaming AI explanations to how you learn best.
+                </p>
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs text-gray-400">Display name</span>
+                    <input
+                      value={profile.displayName}
+                      onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
+                      className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-500/50"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs text-gray-400">Explanation difficulty</span>
+                    <select
+                      value={profile.difficulty}
+                      onChange={(e) =>
+                        setProfile({
+                          ...profile,
+                          difficulty: e.target.value as ExplanationDifficulty,
+                        })
+                      }
+                      className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-500/50"
+                    >
+                      <option value="beginner">Beginner</option>
+                      <option value="intermediate">Intermediate</option>
+                      <option value="advanced">Advanced</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label className="mt-4 block">
+                  <span className="mb-1.5 block text-xs text-gray-400">
+                    Current learning topics (comma-separated)
+                  </span>
+                  <input
+                    value={topicsDraft}
+                    onChange={(e) => setTopicsDraft(e.target.value)}
+                    placeholder="Cryptography, Machine Learning, Java"
+                    className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-500/50"
+                  />
+                </label>
+
+                <div className="mt-5 space-y-3">
+                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4">
                     <div>
-                      <p className="text-sm font-medium">Profile avatar</p>
-                      <p className="mt-1 text-xs text-gray-500">Avatar is generated from your name in this prototype.</p>
-                      <button className="mt-3 rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/5">Change avatar (coming soon)</button>
+                      <p className="text-sm text-white">Simple explanations</p>
+                      <p className="text-xs text-gray-500">Use plain language before technical jargon.</p>
+                    </div>
+                    <Toggle
+                      label="Toggle simple explanations"
+                      on={profile.simpleExplanations}
+                      onChange={() =>
+                        setProfile({ ...profile, simpleExplanations: !profile.simpleExplanations })
+                      }
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4">
+                    <div>
+                      <p className="text-sm text-white">Include concrete examples</p>
+                      <p className="text-xs text-gray-500">Ask AI to pair concepts with practical examples.</p>
+                    </div>
+                    <Toggle
+                      label="Toggle examples"
+                      on={profile.includeExamples}
+                      onChange={() =>
+                        setProfile({ ...profile, includeExamples: !profile.includeExamples })
+                      }
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4">
+                    <div>
+                      <p className="text-sm text-white">Step-by-step explanations</p>
+                      <p className="text-xs text-gray-500">Break complex topics into ordered steps.</p>
+                    </div>
+                    <Toggle
+                      label="Toggle step-by-step"
+                      on={profile.stepByStep}
+                      onChange={() => setProfile({ ...profile, stepByStep: !profile.stepByStep })}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {tab === "Language" && <LanguagePreferencePanel />}
+
+            {tab === "Goals & Reminders" && (
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <h2 className="text-base font-medium text-white">Daily Reading Goals</h2>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Automatically tracked when you read pages in the PDF Reader.
+                      </p>
+                    </div>
+                    <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200">
+                      <Flame size={14} /> {streak} day streak
                     </div>
                   </div>
-                  <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                    <label className="block"><span className="mb-2 block text-xs text-gray-400">Display name</span><input value={name} onChange={(e) => setName(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50" /></label>
-                    <label className="block"><span className="mb-2 block text-xs text-gray-400">Email address</span><input value={email} onChange={(e) => setEmail(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50" /></label>
+                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs text-gray-400">
+                        Daily pages goal (today: {today.pages} pages)
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={200}
+                        value={profile.dailyPagesGoal}
+                        onChange={(e) =>
+                          setProfile({
+                            ...profile,
+                            dailyPagesGoal: Math.max(1, Number(e.target.value) || 15),
+                          })
+                        }
+                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs text-gray-400">Daily minutes goal</span>
+                      <input
+                        type="number"
+                        min={5}
+                        max={480}
+                        value={profile.dailyMinutesGoal}
+                        onChange={(e) =>
+                          setProfile({
+                            ...profile,
+                            dailyMinutesGoal: Math.max(5, Number(e.target.value) || 30),
+                          })
+                        }
+                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white"
+                      />
+                    </label>
                   </div>
-                  <label className="mt-4 block"><span className="mb-2 block text-xs text-gray-400">Learning goal</span><textarea value={goal} onChange={(e) => setGoal(e.target.value)} rows={3} className="w-full resize-none rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50" /></label>
+                  <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-violet-500 transition-[width]"
+                      style={{
+                        width: `${Math.min(100, Math.round((today.pages / Math.max(1, profile.dailyPagesGoal)) * 100))}%`,
+                      }}
+                    />
+                  </div>
                 </div>
+
                 <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
-                  <h2 className="text-base font-medium">Account</h2>
-                  <p className="mt-1 text-xs text-gray-500">Account actions (demo).</p>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <button className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5">Change password</button>
-                    <button className="rounded-xl border border-red-500/30 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10">Sign out</button>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-medium text-white">Reading &amp; Revision Reminders</h2>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Browser notification permission: <strong className="text-gray-200">{notifPerm}</strong>. Closed-tab push notifications require backend scheduling (Supabase/cron).
+                      </p>
+                    </div>
+                    {notifPerm !== "granted" && notifPerm !== "unsupported" && (
+                      <button
+                        type="button"
+                        onClick={() => void requestNotifPermission()}
+                        className="rounded-xl border border-violet-500/40 bg-violet-500/15 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-500/25"
+                      >
+                        Enable browser notifications
+                      </button>
+                    )}
                   </div>
-                </div>
-              </>
-            )}
 
-            {tab === "Language" && (
-              <div className="space-y-5">
-                <LanguagePreferencePanel />
-                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
-                  <h2 className="text-base font-medium">Where your language preferences apply</h2>
-                  <p className="mt-1 text-xs text-gray-500">These preferences are used across RecallRead AI (demo frontend wiring).</p>
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    {["Main Chat","Book Reader","Selected-text explanations","Study Planner","Notes","Flashcards","Quizzes","Smart Revision","Progress & Analytics"].map((x) => (
-                      <span key={x} className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-gray-300">{x}</span>
-                    ))}
-                  </div>
-                  <p className="mt-4 text-xs text-gray-500">Current: <span className="text-gray-200">{langSummary}</span>. Per-chat overrides can be set in Chat without changing global settings.</p>
-                </div>
-              </div>
-            )}
-
-            {tab === "Learning" && (
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
-                <h2 className="text-base font-medium">Learning preferences</h2>
-                <p className="mt-1 text-xs text-gray-500">Control how RecallRead AI helps you learn.</p>
-                <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                  <label className="block"><span className="mb-2 block text-xs text-gray-400">Default answer mode</span>
-                    <select value={answerMode} onChange={(e) => setAnswerMode(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none"><option>My Resources Only</option><option>My Resources + Web</option></select></label>
-                  <label className="block"><span className="mb-2 block text-xs text-gray-400">Daily study goal</span>
-                    <select className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none"><option>1 hour / day</option><option>2 hours / day</option><option>3 hours / day</option><option>Custom</option></select></label>
-                </div>
-                <div className="mt-4 rounded-xl border border-violet-500/15 bg-violet-500/[0.05] p-4">
-                  <p className="text-sm text-violet-200">Language & explanation style</p>
-                  <p className="mt-1 text-xs text-gray-400">Managed in the <button onClick={() => setTab("Language")} className="text-violet-300 underline underline-offset-2">Language</button> tab so the same preferences apply across Chat, Book Reader, Notes, Quizzes, and more.</p>
-                </div>
-                <div className="mt-6 space-y-4">
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4"><div><p className="text-sm">Show sources in answers</p><p className="mt-1 text-xs text-gray-500">Display which resource an answer came from.</p></div><Toggle on={prefs.showSources} onChange={() => setP("showSources")} /></div>
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4"><div><p className="text-sm">Autosave notes</p><p className="mt-1 text-xs text-gray-500">Automatically save note edits while typing.</p></div><Toggle on={prefs.autoSaveNotes} onChange={() => setP("autoSaveNotes")} /></div>
-                </div>
-              </div>
-            )}
-
-            {tab === "Appearance" && (
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
-                <h2 className="text-base font-medium">Appearance</h2>
-                <p className="mt-1 text-xs text-gray-500">Choose how RecallRead AI looks.</p>
-                <div className="mt-6 grid gap-3 sm:grid-cols-3">
-                  {[{ name: "Dark", icon: Moon }, { name: "Light", icon: Sun }, { name: "System", icon: Monitor }].map((t) => { const Icon = t.icon; return (
-                    <button key={t.name} onClick={() => setTheme(t.name)} className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${theme === t.name ? "border-violet-500/50 bg-violet-500/10 text-violet-200" : "border-white/10 bg-white/[0.03] text-gray-300 hover:bg-white/[0.05]"}`}>
-                      <Icon size={18} /><span className="text-sm font-medium">{t.name}</span>
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      value={remTitle}
+                      onChange={(e) => setRemTitle(e.target.value)}
+                      placeholder="Reminder title..."
+                      className="min-w-[160px] flex-1 rounded-xl border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-white"
+                    />
+                    <select
+                      value={remType}
+                      onChange={(e) => setRemType(e.target.value as ReminderType)}
+                      className="rounded-xl border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-white"
+                    >
+                      <option value="reading">Daily reading</option>
+                      <option value="unfinished_book">Unfinished book</option>
+                      <option value="flashcards">Flashcard revision</option>
+                      <option value="quiz">Quiz revision</option>
+                      <option value="goal">Daily goal</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                    <input
+                      type="time"
+                      value={remTime}
+                      onChange={(e) => setRemTime(e.target.value)}
+                      className="rounded-xl border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const updated = addReminder({
+                          title: remTitle || "Daily reading session",
+                          type: remType,
+                          time: remTime,
+                          enabled: true,
+                        });
+                        setProfile(updated);
+                        setRemTitle("");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-500"
+                    >
+                      <Plus size={13} /> Add
                     </button>
-                  ); })}
-                </div>
-                <p className="mt-4 text-xs text-gray-500">Theme selection is saved as a preference (visual switching will be applied in a later step).</p>
-                <div className="mt-6 space-y-4">
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4"><div><p className="text-sm">Compact mode</p><p className="mt-1 text-xs text-gray-500">Reduce spacing to fit more content on screen.</p></div><Toggle on={prefs.compactMode} onChange={() => setP("compactMode")} /></div>
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4"><div><p className="text-sm">Reduce motion</p><p className="mt-1 text-xs text-gray-500">Minimize animations and transitions.</p></div><Toggle on={prefs.reduceMotion} onChange={() => setP("reduceMotion")} /></div>
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4"><div><p className="text-sm">High contrast</p><p className="mt-1 text-xs text-gray-500">Increase contrast for better readability.</p></div><Toggle on={prefs.highContrast} onChange={() => setP("highContrast")} /></div>
+                  </div>
+
+                  {profile.reminders.length > 0 && (
+                    <div className="mt-4 space-y-2">
+                      {profile.reminders.map((r) => (
+                        <div
+                          key={r.id}
+                          className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-4 py-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-white">{r.title}</p>
+                            <p className="text-[11px] text-gray-500">
+                              {r.type.replace("_", " ")} · {r.time}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Toggle
+                              label={`Toggle reminder ${r.title}`}
+                              on={r.enabled}
+                              onChange={() => setProfile(toggleReminder(r.id))}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setProfile(deleteReminder(r.id))}
+                              className="rounded p-1 text-gray-500 hover:text-red-300"
+                              aria-label={`Delete reminder ${r.title}`}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {tab === "Notifications" && (
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
-                <h2 className="text-base font-medium">Notifications</h2>
-                <p className="mt-1 text-xs text-gray-500">Choose what you want to be reminded about.</p>
-                <div className="mt-6 space-y-4">
-                  {([
-                    ["studyReminders", "Study reminders", "Daily reminders to follow your study plan."],
-                    ["revisionDue", "Revision due alerts", "Get notified when flashcards or topics are due."],
-                    ["quizResults", "Quiz results", "Show a summary when you complete a quiz."],
-                    ["weeklySummary", "Weekly progress summary", "A weekly report of your learning activity."],
-                    ["emailNotifs", "Email notifications", "Receive important updates by email."],
-                  ] as [keyof typeof prefs, string, string][]).map(([k, label, desc]) => (
-                    <div key={k} className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4"><div><p className="text-sm">{label}</p><p className="mt-1 text-xs text-gray-500">{desc}</p></div><Toggle on={prefs[k]} onChange={() => setP(k)} /></div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {tab === "Privacy" && (
+            {tab === "Privacy & Cloud" && (
               <div className="space-y-5">
                 <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
-                  <h2 className="text-base font-medium">Privacy & data</h2>
-                  <p className="mt-1 text-xs text-gray-500">Control your data in this prototype.</p>
-                  <div className="mt-5 space-y-3 text-sm text-gray-400">
-                    <div className="rounded-xl bg-white/[0.03] p-4"><p className="font-medium text-gray-200">Your resources</p><p className="mt-1 text-xs text-gray-500">Uploaded resources and notes are stored locally in this demo session (no backend connected).</p></div>
-                    <div className="rounded-xl bg-white/[0.03] p-4"><p className="font-medium text-gray-200">AI responses</p><p className="mt-1 text-xs text-gray-500">AI answers are demo responses for now. Real Sarvam AI integration will be added later.</p></div>
+                  <div className="flex items-center gap-2 text-sm font-medium text-white">
+                    <Cloud size={16} className="text-violet-400" />
+                    Supabase Cloud Sync &amp; Accounts
+                  </div>
+                  <p className="mt-2 text-xs leading-5 text-gray-400">
+                    {supabaseStatus.message}
+                  </p>
+                  {!supabaseStatus.configured ? (
+                    <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] leading-5 text-amber-200">
+                      Status: <strong>Local Guest Mode Active</strong>. To enable Email/Password Auth, private cloud storage, and multi-device sync, configure{" "}
+                      <code>{supabaseStatus.missingEnvVars.join(", ")}</code> and apply the draft SQL migrations in <code>supabase/migrations/</code>.
+                    </div>
+                  ) : (
+                    <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] leading-5 text-emerald-200">
+                      Status: <strong>Supabase Env Configured</strong>. Apply SQL drafts <code>0001</code>–<code>0005</code> in your Supabase SQL Editor before enabling live cloud sync. Google OAuth remains disabled until OAuth credentials are configured in the Supabase Dashboard.
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+                  <h2 className="text-base font-medium text-white">Privacy &amp; Data Export</h2>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Export all local conversations, library metadata, notes, highlights, flashcards, and quiz attempts anytime.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerFileDownload(
+                          `recallread-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                          JSON.stringify(buildJsonExport(), null, 2),
+                          "application/json"
+                        );
+                        flash("Downloaded JSON backup.");
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-gray-200 hover:bg-white/5"
+                    >
+                      <Download size={14} /> Export All Data (JSON)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerFileDownload(
+                          `recallread-notes-${new Date().toISOString().slice(0, 10)}.md`,
+                          buildMarkdownNotesExport(),
+                          "text/markdown"
+                        );
+                        flash("Downloaded Markdown notes export.");
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-gray-200 hover:bg-white/5"
+                    >
+                      <Download size={14} /> Export Notes &amp; Highlights (Markdown)
+                    </button>
                   </div>
                 </div>
+
                 <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.04] p-5 sm:p-6">
-                  <h2 className="text-base font-medium text-red-300">Data management</h2>
-                  <p className="mt-1 text-xs text-gray-500">Demo actions. No real account data is deleted.</p>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    <button className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5">Export my data</button>
-                    <button className="rounded-xl border border-red-500/30 px-4 py-2.5 text-sm text-red-400 hover:bg-red-500/10">Clear local demo data</button>
-                  </div>
+                  <h2 className="text-base font-medium text-red-300">Danger Zone</h2>
+                  <p className="mt-1 text-xs text-gray-400">
+                    Clears all local RecallRead AI data (conversations, library books/images in IndexedDB, notes, highlights, flashcards, quizzes, and profile) from this browser only.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClear(true)}
+                    className="mt-4 rounded-xl border border-red-500/30 px-4 py-2.5 text-xs font-medium text-red-300 hover:bg-red-500/10"
+                  >
+                    Clear local browser data
+                  </button>
                 </div>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {confirmClear && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#121620] p-5 shadow-2xl">
+            <h2 className="text-base font-semibold text-white">Clear all local data?</h2>
+            <p className="mt-2 text-xs leading-5 text-gray-400">
+              This permanently removes your local books, images, conversations, notes, highlights, flashcards, quizzes, and preferences from this browser. Export a backup first if needed.
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-gray-300 hover:bg-white/5"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void clearAllLocalRecallReadData().then(() => {
+                    setConfirmClear(false);
+                    window.location.reload();
+                  });
+                }}
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-medium text-white hover:bg-red-500"
+              >
+                Clear Everything
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

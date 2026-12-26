@@ -1,194 +1,219 @@
-
 "use client";
 
-
-import LibraryPage from "@/components/library-page";
-import BookReaderPage from "@/components/book-reader-page";
-import StudyPlannerPage from "@/components/study-planner-page";
-import NotesPage from "@/components/notes-page";
-import FlashcardsPage from "@/components/flashcards-page";
-import QuizzesPage from "@/components/quizzes-page";
-import SmartRevisionPage from "@/components/smart-revision-page";
-import AnalyticsPage from "@/components/analytics-page";
-import SettingsPage from "@/components/settings-page";
-import { WorkspaceProvider, useWorkspaceContext } from "@/context/WorkspaceContext";
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getMockUser, isMockAuthenticated, mockSignOut } from "@/lib/auth";
-import { getLanguagePreferences, getChatLanguageOverride, setChatLanguageOverride } from "@/lib/language-preferences";
-import { getLanguageLabel, getStyleLabel, type ExplanationStyle } from "@/lib/languages";
-import { detectLanguageMock } from "@/lib/language-detection";
-import LanguageSelector from "@/components/language/LanguageSelector";
 import {
   BookOpen,
+  Brain,
+  CalendarDays,
+  ChartBar,
+  Clock3,
+  Layers,
+  LogIn,
+  LogOut,
+  Menu,
   MessageSquare,
   NotebookPen,
-  CalendarDays,
-  Layers,
-  Brain,
-  ChartBar,
-  Settings,
-  Plus,
-  Search,
-  Paperclip,
-  Mic,
-  ArrowUp,
-  Sparkles,
-  ChevronDown,
-  FileText,
-  Image as ImageIcon,
-  X,
-  Menu,
-  Clock3,
   PanelLeftClose,
   PanelLeftOpen,
-  LogOut,
+  Plus,
+  Search,
+  Settings,
   User,
-  Globe,
+  UserPlus,
+  X,
 } from "lucide-react";
-
-type Message = {
-  role: "user" | "assistant";
-  content: string;
-  meta?: string;
-};
+import AnalyticsPage from "@/components/analytics-page";
+import MigrationBanner from "@/components/auth/MigrationBanner";
+import BookReaderPage from "@/components/book-reader-page";
+import ChatWorkspace from "@/components/chat/ChatWorkspace";
+import ConversationSidebarList from "@/components/chat/ConversationSidebarList";
+import FlashcardsPage from "@/components/flashcards-page";
+import LibraryPage from "@/components/library-page";
+import NotesPage from "@/components/notes-page";
+import QuizzesPage from "@/components/quizzes-page";
+import SettingsPage from "@/components/settings-page";
+import SmartRevisionPage from "@/components/smart-revision-page";
+import StudyPlannerPage from "@/components/study-planner-page";
+import { getMockUser, isMockAuthenticated, mockSignOut } from "@/lib/auth";
+import {
+  DEFAULT_LANGUAGE_PREFERENCES,
+  getChatLanguageOverride,
+  getLanguagePreferences,
+  setChatLanguageOverride,
+} from "@/lib/language-preferences";
+import type { ExplanationStyle } from "@/lib/languages";
+import { getConversationRepository } from "@/lib/repositories";
+import type { ConversationRecord } from "@/lib/repositories/types";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getPendingGuestSummary, type GuestPendingSummary } from "@/lib/supabase/migration";
 
 const navigation = [
-  { name: "New Chat", icon: MessageSquare },
-  { name: "My Library", icon: BookOpen },
-  { name: "Book Reader", icon: BookOpen },
-  { name: "Study Planner", icon: CalendarDays },
-  { name: "My Notes", icon: NotebookPen },
-  { name: "Flashcards", icon: Layers },
-  { name: "Quizzes", icon: Brain },
-  { name: "Smart Revision", icon: Clock3 },
-  { name: "Progress", icon: ChartBar },
+  { name: "New Chat", label: "Home / New Chat", icon: MessageSquare },
+  { name: "My Library", label: "Library", icon: BookOpen },
+  { name: "Book Reader", label: "Book Reader", icon: BookOpen },
+  { name: "Study Planner", label: "Study Planner", icon: CalendarDays },
+  { name: "My Notes", label: "Notes & Learning", icon: NotebookPen },
+  { name: "Flashcards", label: "Flashcards", icon: Layers },
+  { name: "Quizzes", label: "Quizzes", icon: Brain },
+  { name: "Smart Revision", label: "Smart Revision", icon: Clock3 },
+  { name: "Progress", label: "Progress", icon: ChartBar },
 ];
 
-const suggestions = [
-  {
-    icon: BookOpen,
-    title: "Understand a book",
-    description: "Upload a book and explore its concepts.",
-    prompt: "Help me understand a book.",
-  },
-  {
-    icon: CalendarDays,
-    title: "Create a study plan",
-    description: "Turn your syllabus into a daily plan.",
-    prompt: "Help me create a study plan from my syllabus.",
-  },
-  {
-    icon: Layers,
-    title: "Make flashcards",
-    description: "Remember important concepts easily.",
-    prompt: "Create flashcards from my study material.",
-  },
-  {
-    icon: Brain,
-    title: "Test my knowledge",
-    description: "Generate quizzes from your resources.",
-    prompt: "Create a quiz to test my knowledge.",
-  },
-];
-
-export default function DashboardApp() {
-  return (
-    <WorkspaceProvider>
-      <DashboardAppInner />
-    </WorkspaceProvider>
-  );
-}
-
-function DashboardAppInner() {
+export default function DashboardApp({
+  initialConversationId = null,
+}: {
+  initialConversationId?: string | null;
+}) {
   const router = useRouter();
-  const { readerTarget, clearReaderTarget, pendingNoteId, setPendingNoteId, pendingDeckId, setPendingDeckId } = useWorkspaceContext();
+  const repo = getConversationRepository();
+
   const [activePage, setActivePage] = useState("New Chat");
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [attachmentOpen, setAttachmentOpen] = useState(false);
-  const [mode, setMode] = useState("My Resources Only");
-  const [modeOpen, setModeOpen] = useState(false);
-  const [chatLang, setChatLang] = useState(() => {
-    if (typeof window === "undefined") return getLanguagePreferences().responseLanguage;
-    return getChatLanguageOverride()?.responseLanguage || getLanguagePreferences().responseLanguage;
-  });
-  const [chatStyle, setChatStyle] = useState<ExplanationStyle>(() => {
-    if (typeof window === "undefined") return getLanguagePreferences().explanationStyle;
-    return getChatLanguageOverride()?.explanationStyle || getLanguagePreferences().explanationStyle;
-  });
-  const [chatLangOpen, setChatLangOpen] = useState(false);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(
+    initialConversationId
+  );
+  const [conversations, setConversations] = useState<ConversationRecord[]>([]);
+  const [chatLang, setChatLang] = useState(DEFAULT_LANGUAGE_PREFERENCES.responseLanguage);
+  const [chatStyle, setChatStyle] = useState<ExplanationStyle>(
+    DEFAULT_LANGUAGE_PREFERENCES.explanationStyle
+  );
+  const [hasChatOverride, setHasChatOverride] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [userName] = useState(() => {
-    if (typeof window === "undefined") return "My Account";
-    return getMockUser()?.name || "My Account";
-  });
-  const [userEmail] = useState(() => {
-    if (typeof window === "undefined") return "Personal workspace";
-    return getMockUser()?.email || "Personal workspace";
-  });
+  const [isGuest, setIsGuest] = useState(true);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [userName, setUserName] = useState("Guest learner");
+  const [userEmail, setUserEmail] = useState("Local browser session");
+  const [pendingMigration, setPendingMigration] = useState<GuestPendingSummary | null>(null);
+
+  const refreshConversations = useCallback(() => {
+    setConversations(repo.listConversations());
+  }, [repo]);
 
   useEffect(() => {
-    // Mock auth guard for prototype. Replace with real session check (Supabase/Auth) later.
-    if (!isMockAuthenticated()) {
-      router.replace("/login");
-    }
-  }, [router]);
+    // Hydrate all browser-only state after mount so SSR and client HTML match (no React #418).
+    const authed = isMockAuthenticated();
+    const user = authed ? getMockUser() : null;
+    const prefs = getLanguagePreferences();
+    const override = getChatLanguageOverride();
+    const savedConversations = repo.listConversations();
 
-  const sendMessage = async (overrideText?: string | unknown) => {
-    const text = (typeof overrideText === "string" ? overrideText : input).trim();
-    if (!text) return;
-    setIsLoading(true);
-    setInput("");
-    setMessages((previous) => [
-      ...previous,
-      { role: "user", content: text }
-    ]);
-    try {
-      const resp = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
-      });
-      if (!resp.ok) {
-        const err = await resp.text();
-        setMessages((previous) => [
-          ...previous,
-          { role: "user", content: text },
-          { role: "assistant", content: "", meta: "Error: Sarvam API request failed. " + err }
-        ]);
-        setIsLoading(false);
-        return;
+    queueMicrotask(() => {
+      setIsGuest(!authed);
+      if (user?.name) setUserName(user.name);
+      else setUserName("Guest learner");
+      if (user?.email) setUserEmail(user.email);
+      else setUserEmail("Local browser session");
+      setChatLang(override?.responseLanguage || prefs.responseLanguage);
+      setChatStyle(override?.explanationStyle || prefs.explanationStyle);
+      setHasChatOverride(override !== null);
+      setConversations(savedConversations);
+      if (initialConversationId) {
+        setActiveConversationId(initialConversationId);
       }
-      const data = await resp.json();
-      const answer = data.answer || data.content || "No response from AI.";
-      setMessages((previous) => [
-        ...previous,
-        { role: "assistant", content: answer, meta: `Response: ${getLanguageLabel(chatLang || undefined)} · Explanation` }
-      ]);
-    } catch (e) {
-      setMessages((previous) => [
-        ...previous,
-        { role: "user", content: text },
-        { role: "assistant", content: "", meta: "Error: Something went wrong while processing your request." }
-      ]);
+    });
+    const supabase = getSupabaseBrowserClient();
+    const applyUser = (nextUser: { id: string; email?: string; user_metadata?: { full_name?: string; name?: string } } | null) => {
+      if (nextUser) {
+        setIsGuest(false);
+        setUserId(nextUser.id);
+        setUserName(
+          nextUser.user_metadata?.full_name ||
+            nextUser.user_metadata?.name ||
+            nextUser.email?.split("@")[0] ||
+            "Learner"
+        );
+        setUserEmail(nextUser.email || "");
+        const pending = getPendingGuestSummary(nextUser.id);
+        setPendingMigration(pending.total > 0 ? pending : null);
+      } else {
+        setIsGuest(!authed);
+        setUserId(null);
+        setUserName(user?.name || "Guest learner");
+        setUserEmail(user?.email || "Local browser session");
+        setPendingMigration(null);
+      }
+    };
+
+    if (supabase) {
+      void supabase.auth.getUser().then(({ data }) => {
+        applyUser(data.user ?? null);
+      });
+      const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+        applyUser(session?.user ?? null);
+      });
+      return () => {
+        sub.subscription.unsubscribe();
+      };
     }
-  };
+  }, [initialConversationId, repo]);
+
+  // Derive strictly from hydrated state (never read localStorage synchronously during render).
+  const activeConversation = activeConversationId
+    ? conversations.find((c) => c.id === activeConversationId) ?? null
+    : null;
 
   const startNewChat = () => {
-    setMessages([]);
-    setInput("");
+    setActiveConversationId(null);
     setActivePage("New Chat");
     setSidebarOpen(false);
+    if (initialConversationId) {
+      router.push("/");
+    }
   };
 
   const selectPage = (page: string) => {
     setActivePage(page);
-    setMessages([]);
     setSidebarOpen(false);
+  };
+
+  const handleSelectConversation = (conv: ConversationRecord) => {
+    setActiveConversationId(conv.id);
+    setActivePage("New Chat");
+    setSidebarOpen(false);
+    if (typeof window !== "undefined" && window.location.pathname !== `/chat/${conv.id}`) {
+      window.history.replaceState(null, "", `/chat/${conv.id}`);
+    }
+  };
+
+  const handleConversationCreated = (conv: ConversationRecord) => {
+    setActiveConversationId(conv.id);
+    refreshConversations();
+    if (typeof window !== "undefined" && window.location.pathname === "/") {
+      window.history.replaceState(null, "", `/chat/${conv.id}`);
+    }
+  };
+
+  const handleRenameConversation = (id: string, title: string) => {
+    repo.renameConversation(id, title);
+    refreshConversations();
+  };
+
+  const handleDeleteConversation = (id: string) => {
+    repo.deleteConversation(id);
+    refreshConversations();
+    if (activeConversationId === id) {
+      setActiveConversationId(null);
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", "/");
+      }
+    }
+  };
+
+  const handleSignOut = () => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      void supabase.auth.signOut();
+    }
+    mockSignOut();
+    setIsGuest(true);
+    setUserId(null);
+    setUserName("Guest learner");
+    setUserEmail("Local browser session");
+    setPendingMigration(null);
+    setProfileOpen(false);
   };
 
   return (
@@ -227,6 +252,7 @@ function DashboardAppInner() {
           </div>
 
           <button
+            type="button"
             onClick={() => setSidebarOpen(false)}
             className="rounded-lg p-2 text-gray-500 transition hover:bg-white/5 hover:text-gray-300 md:hidden"
             aria-label="Close sidebar"
@@ -235,6 +261,7 @@ function DashboardAppInner() {
             <X size={18} />
           </button>
           <button
+            type="button"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
             className={`hidden rounded-lg p-2 text-gray-500 transition hover:bg-white/5 hover:text-gray-300 md:flex ${
               sidebarCollapsed ? "md:hidden" : ""
@@ -249,6 +276,7 @@ function DashboardAppInner() {
         {sidebarCollapsed && (
           <div className="hidden px-3 pb-2 md:flex md:justify-center">
             <button
+              type="button"
               onClick={() => setSidebarCollapsed(false)}
               className="rounded-lg p-2 text-gray-500 transition hover:bg-white/5 hover:text-gray-300"
               aria-label="Expand sidebar"
@@ -259,12 +287,13 @@ function DashboardAppInner() {
           </div>
         )}
 
-        <div className={`px-4 pb-5 ${sidebarCollapsed ? "md:px-3" : ""}`}>
+        <div className={`px-4 pb-4 ${sidebarCollapsed ? "md:px-3" : ""}`}>
           <button
+            type="button"
             onClick={startNewChat}
             title="New conversation"
             aria-label="New conversation"
-            className={`flex w-full items-center justify-center rounded-xl bg-violet-600 py-3 text-sm font-medium transition hover:bg-violet-500 ${
+            className={`flex w-full items-center justify-center rounded-xl bg-violet-600 py-2.5 text-sm font-medium transition hover:bg-violet-500 ${
               sidebarCollapsed ? "gap-2 px-4 md:gap-0 md:px-0" : "gap-2 px-4"
             }`}
           >
@@ -275,27 +304,27 @@ function DashboardAppInner() {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4">
           <p
-            className={`mb-3 px-3 text-[10px] font-semibold uppercase tracking-[1.8px] text-gray-600 ${
+            className={`mb-2 px-3 text-[10px] font-semibold uppercase tracking-[1.8px] text-gray-600 ${
               sidebarCollapsed ? "md:hidden" : ""
             }`}
           >
             Workspace
           </p>
 
-          <nav className="space-y-1">
+          <nav className="space-y-0.5">
             {navigation.map((item) => {
               const Icon = item.icon;
               const active = activePage === item.name;
-
               return (
                 <button
+                  type="button"
                   key={item.name}
                   onClick={() => selectPage(item.name)}
-                  title={item.name}
-                  aria-label={item.name}
-                  className={`flex w-full items-center rounded-lg py-2.5 text-[13px] transition ${
+                  title={item.label}
+                  aria-label={item.label}
+                  className={`flex w-full items-center rounded-lg py-2 text-[13px] transition ${
                     sidebarCollapsed ? "justify-center gap-0 px-0" : "gap-3 px-3 text-left"
                   } ${
                     active
@@ -303,58 +332,154 @@ function DashboardAppInner() {
                       : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
                   }`}
                 >
-                  <Icon size={17} className="shrink-0" />
+                  <Icon size={16} className="shrink-0" />
                   <span className={`truncate ${sidebarCollapsed ? "md:hidden" : ""}`}>
-                    {item.name}
+                    {item.label}
                   </span>
                 </button>
               );
             })}
+            <Link
+              href="/history"
+              title="History"
+              className={`flex w-full items-center rounded-lg py-2 text-[13px] text-gray-400 transition hover:bg-white/[0.04] hover:text-white ${
+                sidebarCollapsed ? "justify-center gap-0 px-0" : "gap-3 px-3 text-left"
+              }`}
+            >
+              <Clock3 size={16} className="shrink-0" />
+              <span className={`truncate ${sidebarCollapsed ? "md:hidden" : ""}`}>History</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => selectPage("Settings")}
+              title="Settings"
+              aria-label="Settings"
+              className={`flex w-full items-center rounded-lg py-2 text-[13px] transition ${
+                sidebarCollapsed ? "justify-center gap-0 px-0" : "gap-3 px-3 text-left"
+              } ${
+                activePage === "Settings"
+                  ? "bg-violet-500/15 text-violet-300"
+                  : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
+              }`}
+            >
+              <Settings size={16} className="shrink-0" />
+              <span className={`truncate ${sidebarCollapsed ? "md:hidden" : ""}`}>Settings</span>
+            </button>
           </nav>
 
-          <div className={sidebarCollapsed ? "md:hidden" : ""}>
-            <div className="mb-3 mt-9 flex items-center justify-between px-3">
-              <p className="text-[10px] font-semibold uppercase tracking-[1.8px] text-gray-600">
+          <div className={`mt-6 ${sidebarCollapsed ? "md:hidden" : ""}`}>
+            <div className="mb-2 flex items-center justify-between px-2">
+              <p className="text-[10px] font-semibold uppercase tracking-[1.6px] text-gray-600">
                 Recent conversations
               </p>
-              <Clock3 size={13} className="text-gray-600" />
+              <Clock3 size={12} className="text-gray-600" />
             </div>
-
-            <div className="space-y-1">
-              {[
-                "Machine Learning concepts",
-                "Semester study schedule",
-                "Python programming notes",
-              ].map((item) => (
-                <button
-                  key={item}
-                  onClick={() => selectPage("New Chat")}
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs text-gray-500 transition hover:bg-white/[0.04] hover:text-gray-300"
-                  title={item}
-                >
-                  <MessageSquare size={14} className="shrink-0" />
-                  <span className="truncate">{item}</span>
-                </button>
-              ))}
-            </div>
+            <ConversationSidebarList
+              conversations={conversations}
+              activeConversationId={activeConversationId}
+              onSelect={handleSelectConversation}
+              onRename={handleRenameConversation}
+              onDelete={handleDeleteConversation}
+              onViewAll={() => router.push("/history")}
+            />
           </div>
         </div>
 
-        <div className={`relative border-t border-white/[0.07] ${sidebarCollapsed ? "p-2 md:p-3" : "p-4"}`}>
+        <div
+          className={`relative border-t border-white/[0.07] ${
+            sidebarCollapsed ? "p-2 md:p-3" : "p-3.5"
+          }`}
+        >
           {profileOpen && (
-            <div className={`absolute bottom-full z-20 mb-2 w-56 rounded-xl border border-white/10 bg-[#1b2030] p-1.5 shadow-xl ${sidebarCollapsed ? "left-0 md:left-2" : "left-4 right-4 w-auto"}`}>
-              <button onClick={() => { setActivePage("Settings"); setProfileOpen(false); setSidebarOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"><User size={14} /> Account</button>
-              <button onClick={() => { setActivePage("Settings"); setProfileOpen(false); setSidebarOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"><Settings size={14} /> Settings</button>
-              <button onClick={() => { mockSignOut(); setProfileOpen(false); router.push("/"); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-400 hover:bg-white/10"><LogOut size={14} /> Log out</button>
+            <div
+              className={`absolute bottom-full z-20 mb-2 w-56 rounded-xl border border-white/10 bg-[#1b2030] p-1.5 shadow-xl ${
+                sidebarCollapsed ? "left-0 md:left-2" : "left-3.5 right-3.5 w-auto"
+              }`}
+            >
+              {isGuest ? (
+                <>
+                  <Link
+                    href="/login"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-200 hover:bg-white/10"
+                  >
+                    <LogIn size={14} /> Log in
+                  </Link>
+                  <Link
+                    href="/register"
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-violet-300 hover:bg-white/10"
+                  >
+                    <UserPlus size={14} /> Create free account
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePage("Settings");
+                      setProfileOpen(false);
+                      setSidebarOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"
+                  >
+                    <Settings size={14} /> Preferences
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePage("Settings");
+                      setProfileOpen(false);
+                      setSidebarOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"
+                  >
+                    <User size={14} /> Profile / Account
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePage("Settings");
+                      setProfileOpen(false);
+                      setSidebarOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"
+                  >
+                    <Settings size={14} /> Settings
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-400 hover:bg-white/10"
+                  >
+                    <LogOut size={14} /> Log out
+                  </button>
+                </>
+              )}
             </div>
           )}
+          {isGuest && (
+            <Link
+              href="/login"
+              title="Login / Sign Up"
+              aria-label="Login / Sign Up"
+              className={`mb-2 flex w-full items-center justify-center rounded-xl border border-violet-500/35 bg-violet-500/15 py-2 text-xs font-medium text-violet-200 transition hover:bg-violet-500/25 ${
+                sidebarCollapsed ? "gap-0 px-0" : "gap-2 px-3"
+              }`}
+            >
+              <LogIn size={15} className="shrink-0" />
+              <span className={`truncate ${sidebarCollapsed ? "md:hidden" : ""}`}>
+                Login / Sign Up
+              </span>
+            </Link>
+          )}
           <button
+            type="button"
             onClick={() => setProfileOpen((v) => !v)}
             className={`flex w-full items-center rounded-xl p-2 text-left transition hover:bg-white/[0.04] ${
               sidebarCollapsed ? "justify-center gap-0" : "gap-3"
             }`}
-            title={userName}
-            aria-label="Open profile menu"
+            title={isGuest ? userName : `${userName} — Profile / Account`}
+            aria-label={isGuest ? "Open profile menu" : "Open Profile / Account menu"}
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-sm font-semibold">
               {userName.charAt(0).toUpperCase()}
@@ -364,7 +489,7 @@ function DashboardAppInner() {
               <p className="truncate text-[10px] text-gray-500">{userEmail}</p>
             </div>
             <Settings
-              size={17}
+              size={16}
               className={`shrink-0 text-gray-500 ${sidebarCollapsed ? "md:hidden" : ""}`}
             />
           </button>
@@ -373,248 +498,96 @@ function DashboardAppInner() {
 
       {/* Main workspace */}
       <section className="flex min-w-0 flex-1 flex-col">
-        {/* Top bar */}
-        <header className="flex h-[65px] shrink-0 items-center justify-between border-b border-white/[0.07] px-4 sm:px-7">
-          <div className="flex items-center gap-3">
+        <header className="flex h-[62px] shrink-0 items-center justify-between border-b border-white/[0.07] px-4 sm:px-7">
+          <div className="flex min-w-0 items-center gap-3">
             <button
+              type="button"
               onClick={() => setSidebarOpen(true)}
               className="rounded-lg p-2 text-gray-400 hover:bg-white/5 md:hidden"
+              aria-label="Open sidebar"
             >
               <Menu size={20} />
             </button>
-            <span className="text-sm font-medium text-gray-300">
-              {activePage}
+            <span className="truncate text-sm font-medium text-gray-300">
+              {activePage === "New Chat" && activeConversation
+                ? activeConversation.title
+                : activePage}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[10px] text-emerald-400 sm:block">
-              ● Workspace ready
-            </span>
-            <button className="rounded-lg p-2 text-gray-400 hover:bg-white/5" title="Search (coming soon)">
+            {isGuest ? (
+              <Link
+                href="/login"
+                className="hidden rounded-lg border border-white/10 px-3 py-1.5 text-xs text-gray-300 transition hover:bg-white/[0.05] hover:text-white sm:inline-flex"
+              >
+                Sign in
+              </Link>
+            ) : (
+              <span className="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[10px] text-emerald-400 sm:block">
+                ● Workspace ready
+              </span>
+            )}
+            <Link
+              href="/history"
+              className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white"
+              title="Search & manage history"
+              aria-label="Search conversations"
+            >
               <Search size={18} />
-            </button>
-            <button onClick={() => setProfileOpen((v) => !v)} className="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-xs font-semibold md:hidden" aria-label="Profile menu">
+            </Link>
+            <button
+              type="button"
+              onClick={() => setProfileOpen((v) => !v)}
+              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-xs font-semibold md:hidden"
+              aria-label="Profile menu"
+            >
               {userName.charAt(0).toUpperCase()}
             </button>
           </div>
         </header>
 
-        {/* Chat content */}
+        {!isGuest && userId && pendingMigration && (
+          <MigrationBanner
+            userId={userId}
+            summary={pendingMigration}
+            onDismiss={() => setPendingMigration(null)}
+          />
+        )}
+
         <div className="flex min-h-0 flex-1 flex-col">
           {activePage === "New Chat" ? (
-            <>
-              <div className="flex-1 overflow-y-auto px-4">
-                {messages.length === 0 ? (
-                  <div className="mx-auto flex min-h-full max-w-[790px] flex-col justify-center py-12">
-                    <div className="mb-7 flex justify-center">
-                      <div className="flex h-[65px] w-[65px] items-center justify-center rounded-[22px] border border-violet-400/20 bg-violet-500/10 shadow-xl shadow-violet-900/10">
-                        <Sparkles size={30} className="text-violet-300" />
-                      </div>
-                    </div>
-
-                    <div className="text-center">
-                      <p className="mb-3 text-xs font-medium uppercase tracking-[3px] text-violet-400">
-                        Your personal learning companion
-                      </p>
-                      <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                        Read more. <span className="text-violet-400">Remember</span>
-                        <br className="hidden sm:block" /> everything.
-                      </h2>
-                      <p className="mx-auto mt-4 max-w-[490px] text-sm leading-7 text-gray-400">
-                        Explore books, understand complex concepts, create
-                        study plans and turn what you read into lasting
-                        knowledge.
-                      </p>
-                    </div>
-
-                    <div className="mt-12 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {suggestions.map((item) => {
-                        const Icon = item.icon;
-                        return (
-                          <button
-                            key={item.title}
-                            onClick={() => setInput(item.prompt)}
-                            className="group rounded-2xl border border-white/[0.08] bg-[#121620] p-4 text-left transition hover:border-violet-500/40 hover:bg-violet-500/[0.06]"
-                          >
-                            <div className="mb-4 flex h-9 w-9 items-center justify-center rounded-xl bg-violet-500/10 text-violet-300 transition group-hover:bg-violet-500/20">
-                              <Icon size={18} />
-                            </div>
-                            <h3 className="text-sm font-medium">
-                              {item.title}
-                            </h3>
-                            <p className="mt-1 text-xs text-gray-500">
-                              {item.description}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mx-auto max-w-[790px] space-y-7 py-10">
-                    {messages.map((message, index) => (
-                      <div
-                        key={index}
-                        className={`flex gap-3 ${
-                          message.role === "user" ? "justify-end" : ""
-                        }`}
-                      >
-                        {message.role === "assistant" && (
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-600">
-                            <Sparkles size={17} />
-                          </div>
-                        )}
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-7 ${
-                            message.role === "user"
-                              ? "bg-violet-600 text-white"
-                              : "border border-white/[0.07] bg-[#151923] text-gray-300"
-                          }`}
-                        >
-                          {message.meta && message.role === "assistant" && (
-                            <p className="mb-2 text-[10px] uppercase tracking-[1.2px] text-violet-300/80">{message.meta}</p>
-                          )}
-                          <span className="whitespace-pre-wrap">{message.content}</span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Composer */}
-              <div className="shrink-0 px-4 pb-5 pt-3">
-                <div className="mx-auto max-w-[790px]">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-                    <div className="flex items-center gap-2 text-[11px] text-gray-500">
-                      <Globe size={13} className="text-violet-300" />
-                      <span>Response: <span className="text-gray-300">{getLanguageLabel(chatLang)}</span> · <span className="text-gray-300">{getStyleLabel(chatStyle)}</span></span>
-                      {getChatLanguageOverride() && <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-300">This chat only</span>}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => { const last = [...messages].reverse().find(m=>m.role==='user')?.content || input; if(last.trim()) sendMessage(`Explain this more simply: ${last}`); }} className="text-[11px] text-gray-500 hover:text-gray-300">Simpler</button>
-                      <button onClick={() => { const last = [...messages].reverse().find(m=>m.role==='user')?.content || input; if(last.trim()) sendMessage(`Give a real-life example for: ${last}`); }} className="text-[11px] text-gray-500 hover:text-gray-300">Example</button>
-                      <button onClick={() => setChatLangOpen(v=>!v)} className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-gray-300 hover:bg-white/[0.05]">Language</button>
-                    </div>
-                  </div>
-                  {chatLangOpen && (
-                    <div className="mb-3 rounded-xl border border-white/10 bg-[#121722] p-3">
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <LanguageSelector label="Response language (this chat)" value={chatLang} onChange={(v)=>{ setChatLang(v); setChatLanguageOverride({ responseLanguage: v, explanationStyle: chatStyle }); }} includeSameAsInput />
-                        <label className="block">
-                          <span className="mb-2 block text-xs text-gray-400">Explanation style</span>
-                          <select value={chatStyle} onChange={(e)=>{ const v=e.target.value as ExplanationStyle; setChatStyle(v); setChatLanguageOverride({ responseLanguage: chatLang, explanationStyle: v }); }} className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50">
-                            <option value="simple">Simple Explanation</option>
-                            <option value="detailed">Detailed Explanation</option>
-                            <option value="academic">Academic / Textbook Style</option>
-                            <option value="step_by_step">Step-by-Step</option>
-                            <option value="beginner_friendly">Beginner Friendly</option>
-                            <option value="exam_ready">Short Exam-Ready Answer</option>
-                          </select>
-                        </label>
-                      </div>
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-[10px] text-gray-500">Per-chat override (mock). Global settings remain unchanged.</p>
-                        <button onClick={() => { const p=getLanguagePreferences(); setChatLang(p.responseLanguage); setChatStyle(p.explanationStyle); setChatLanguageOverride(null); }} className="text-[11px] text-violet-300 hover:text-violet-200">Reset to global</button>
-                      </div>
-                    </div>
-                  )}
-                  <div className="relative rounded-2xl border border-white/10 bg-[#151923] shadow-2xl shadow-black/20 transition focus-within:border-violet-500/50">
-                    <textarea
-                      value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          sendMessage();
-                        }
-                      }}
-                      placeholder="Ask anything about your books, notes or learning..."
-                      rows={2}
-                      className="max-h-36 min-h-[75px] w-full resize-none bg-transparent px-5 pt-5 text-sm text-white outline-none placeholder:text-gray-600"
-                    />
-
-                    <div className="flex items-center justify-between px-3 pb-3">
-                      <div className="flex items-center gap-1">
-                        <div className="relative">
-                          <button
-                            onClick={() => setAttachmentOpen(!attachmentOpen)}
-                            className="rounded-lg p-2 text-gray-400 transition hover:bg-white/10 hover:text-white"
-                          >
-                            <Paperclip size={18} />
-                          </button>
-
-                          {attachmentOpen && (
-                            <div className="absolute bottom-12 left-0 z-20 w-48 rounded-xl border border-white/10 bg-[#202531] p-2 shadow-xl">
-                              <button className="flex w-full items-center gap-3 rounded-lg p-2.5 text-xs text-gray-300 hover:bg-white/10">
-                                <FileText size={16} /> Upload PDF / Document
-                              </button>
-                              <button className="flex w-full items-center gap-3 rounded-lg p-2.5 text-xs text-gray-300 hover:bg-white/10">
-                                <ImageIcon size={16} /> Upload Image
-                              </button>
-                              <button className="flex w-full items-center gap-3 rounded-lg p-2.5 text-xs text-gray-300 hover:bg-white/10">
-                                <BookOpen size={16} /> Add from Library
-                              </button>
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="relative">
-                          <button
-                            onClick={() => setModeOpen(!modeOpen)}
-                            className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-[10px] text-gray-400 hover:bg-white/5 sm:text-xs"
-                          >
-                            <span className="hidden sm:inline">{mode}</span>
-                            <span className="sm:hidden">Mode</span>
-                            <ChevronDown size={13} />
-                          </button>
-
-                          {modeOpen && (
-                            <div className="absolute bottom-12 left-0 z-20 w-52 rounded-xl border border-white/10 bg-[#202531] p-2 shadow-xl">
-                              {["My Resources Only", "My Resources + Web"].map(
-                                (option) => (
-                                  <button
-                                    key={option}
-                                    onClick={() => {
-                                      setMode(option);
-                                      setModeOpen(false);
-                                    }}
-                                    className="w-full rounded-lg p-2.5 text-left text-xs text-gray-300 hover:bg-white/10"
-                                  >
-                                    {option}
-                                  </button>
-                                )
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          title="Voice input (coming soon)"
-                          className="rounded-lg p-2 text-gray-400 hover:bg-white/10"
-                        >
-                          <Mic size={18} />
-                        </button>
-                        <button
-                          onClick={() => sendMessage()}
-                          disabled={!input.trim()}
-                          className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
-                        >
-                          <ArrowUp size={19} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                  <p className="mt-3 text-center text-[10px] text-gray-600">
-                    RecallRead AI can make mistakes. Verify important information
-                    with your original resources.
-                  </p>
-                </div>
-              </div>
-            </>
+            <ChatWorkspace
+              conversationId={activeConversationId}
+              conversationMeta={activeConversation}
+              recentConversations={conversations}
+              onConversationCreated={handleConversationCreated}
+              onConversationsChanged={refreshConversations}
+              onSelectConversation={handleSelectConversation}
+              onOpenLibrary={() => selectPage("My Library")}
+              onOpenNotes={() => selectPage("My Notes")}
+              chatLang={chatLang}
+              chatStyle={chatStyle}
+              hasChatOverride={hasChatOverride}
+              onChatLangChange={(v) => {
+                setChatLang(v);
+                setChatLanguageOverride({ responseLanguage: v, explanationStyle: chatStyle });
+                setHasChatOverride(true);
+              }}
+              onChatStyleChange={(v) => {
+                setChatStyle(v);
+                setChatLanguageOverride({ responseLanguage: chatLang, explanationStyle: v });
+                setHasChatOverride(true);
+              }}
+              onResetLanguage={() => {
+                const p = getLanguagePreferences();
+                setChatLang(p.responseLanguage);
+                setChatStyle(p.explanationStyle);
+                setChatLanguageOverride(null);
+                setHasChatOverride(false);
+              }}
+              isGuest={isGuest}
+            />
           ) : activePage === "My Library" ? (
             <LibraryPage />
           ) : activePage === "Book Reader" ? (
@@ -643,6 +616,7 @@ function DashboardAppInner() {
                 This workspace is not available yet.
               </p>
               <button
+                type="button"
                 onClick={startNewChat}
                 className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium transition hover:bg-violet-500"
               >

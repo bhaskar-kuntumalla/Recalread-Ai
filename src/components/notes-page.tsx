@@ -1,11 +1,18 @@
 "use client";
 
 import { useMemo, useState, useEffect, useRef } from "react";
-import { Plus, Search, NotebookPen, Trash2, Tag, BookOpen, Bold, Italic, Underline, List, ListOrdered, Heading1, Highlighter, Download, PenTool, Eraser } from "lucide-react";
+import { Plus, Search, NotebookPen, Trash2, Tag, BookOpen, Bold, Italic, Underline, List, ListOrdered, Heading1, Highlighter, Download, PenTool, Eraser, Loader2 } from "lucide-react";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { getLanguagePreferences } from "@/lib/language-preferences";
 import { getLanguageLabel } from "@/lib/languages";
 import { generateMockExplanation } from "@/lib/explanation-service";
+import {
+  detectSarvamLanguageFromText,
+  getSarvamLanguageByCode,
+  mapAppLanguageToSarvamCode,
+} from "@/lib/sarvam-options";
+import { translatePreservingCitations } from "@/lib/translation-client";
+import ListenControls from "@/components/audio/ListenControls";
 
 export default function NotesPage() {
   const { notes, addNote, updateNote, deleteNote: delNote, toggleNoteFavorite } = useWorkspaceContext();
@@ -16,7 +23,9 @@ export default function NotesPage() {
   const [penColor, setPenColor] = useState("#a78bfa");
   const [tool, setTool] = useState("pen");
   const [lang, setLang] = useState(() => { const p = getLanguagePreferences(); return p.responseLanguage === "same_as_input" ? p.primaryLanguage : p.responseLanguage; });
-  const [aiOutput, setAiOutput] = useState<{ title: string; body: string } | null>(null);
+  const [aiOutput, setAiOutput] = useState<{ title: string; body: string; speechLanguageCode?: string; isTranslation?: boolean } | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const subjects = useMemo(() => ["All", ...Array.from(new Set(notes.map((n) => n.subject)))], [notes]);
   const filtered = useMemo(() => notes.filter((n) => {
@@ -84,11 +93,42 @@ export default function NotesPage() {
     const r = generateMockExplanation({ text: active.content || active.title, targetLanguage: lang, style: getLanguagePreferences().explanationStyle, sourceLabel: active.title });
     setAiOutput({ title: `Explanation (${getLanguageLabel(lang)} · sample mock)`, body: r.explanation + "\n\nSimple example: " + r.simpleExample + "\n\nKey takeaway: " + r.keyTakeaway });
   };
-  const translateOrSimplify = () => {
-    if (!active) return;
-    const lang = getEffectiveResponseLanguage();
-    const r = generateMockExplanation({ text: active.content || active.title, targetLanguage: lang, style: "simple", sourceLabel: active.title });
-    setAiOutput({ title: `Translate/Simplify (${getLanguageLabel(lang)} · sample mock)`, body: r.explanation + "\n\nOriginal note is unchanged. Real translation requires AI/backend integration." });
+  const translateNote = async () => {
+    if (!active || aiLoading) return;
+    const sourceText = (active.content || active.title).trim();
+    if (!sourceText) {
+      setAiError("Write something in the note before translating.");
+      return;
+    }
+    if (sourceText.length > 5000) {
+      setAiError("Note is too long to translate here. Translate up to 5,000 characters at a time.");
+      return;
+    }
+    const detectedSource = detectSarvamLanguageFromText(sourceText);
+    let targetCode = mapAppLanguageToSarvamCode(getEffectiveResponseLanguage());
+    if (!targetCode || targetCode === detectedSource) {
+      targetCode = detectedSource === "te-IN" ? "en-IN" : "te-IN";
+    }
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const result = await translatePreservingCitations({
+        text: sourceText,
+        sourceLanguageCode: "auto",
+        targetLanguageCode: targetCode,
+      });
+      const targetLabel = getSarvamLanguageByCode(targetCode)?.label || targetCode;
+      setAiOutput({
+        title: `Mayura Translation (${targetLabel})`,
+        body: result.translatedText,
+        speechLanguageCode: targetCode,
+        isTranslation: true,
+      });
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "Translation failed. Please try again.");
+    } finally {
+      setAiLoading(false);
+    }
   };
   const bilingualNote = () => {
     if (!active) return;
@@ -163,7 +203,10 @@ export default function NotesPage() {
               </div>
               <div className="flex gap-2">
                 <button onClick={explainNote} className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-200 hover:bg-violet-500/15">Explain</button>
-                <button onClick={translateOrSimplify} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/5">Translate/Simplify</button>
+                <button onClick={translateNote} disabled={aiLoading} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/5 disabled:cursor-wait disabled:opacity-60">
+                  {aiLoading && <Loader2 size={13} className="animate-spin" />}
+                  {aiLoading ? "Translating with Mayura..." : "Translate"}
+                </button>
                 <button onClick={bilingualNote} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/5">Bilingual</button>
                 <button onClick={exportNote} className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Export note"><Download size={16} /></button>
                 <button onClick={() => deleteNote(active.id)} className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-red-400" title="Delete note"><Trash2 size={16} /></button>
@@ -178,11 +221,17 @@ export default function NotesPage() {
                   <button onClick={() => applyFormat("<u>", "</u>")} className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Underline"><Underline size={16} /></button>
                 </div>
                 <textarea id="note-editor" value={active.content} onChange={(e) => updateActive({ content: e.target.value })} placeholder="Start writing your note..." className="min-h-[200px] w-full resize-none bg-transparent text-sm leading-8 text-gray-200 outline-none placeholder:text-gray-600" />
+                {aiError && (
+                  <div className="mx-4 mb-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-200">{aiError}</div>
+                )}
                 {aiOutput && (
-                  <div className="mt-2 rounded-xl border border-violet-500/20 bg-violet-500/[0.05] p-2">
+                  <div className="mx-4 mb-2 rounded-xl border border-violet-500/20 bg-violet-500/[0.05] p-3">
                     <div className="mb-1 flex items-center justify-between gap-3"><p className="text-xs font-medium text-violet-200">{aiOutput.title}</p><button onClick={() => setAiOutput(null)} className="text-[11px] text-gray-500 hover:text-white">Dismiss</button></div>
                     <p className="whitespace-pre-wrap text-sm leading-7 text-gray-300">{aiOutput.body}</p>
-                    <p className="mt-1 text-[10px] text-gray-500">Original note is unchanged. Sample mock output only.</p>
+                    <p className="mt-1 text-[10px] text-gray-500">{aiOutput.isTranslation ? "Translated by Sarvam Mayura. Original note is unchanged; translated wording is not the literal original note text. [Page N] citations are preserved." : "Original note is unchanged. Sample mock output only."}</p>
+                    <div className="mt-2">
+                      <ListenControls key={`${aiOutput.speechLanguageCode || "auto"}-${aiOutput.body.slice(0, 40)}`} text={aiOutput.body} defaultLanguageCode={aiOutput.speechLanguageCode} />
+                    </div>
                   </div>
                 )}
               </div>
@@ -193,12 +242,18 @@ export default function NotesPage() {
                   <button onClick={() => setTool("highlighter")} className={`rounded-lg p-2 ${tool === "highlighter" ? "bg-violet-500/20 text-violet-300" : "text-gray-400 hover:bg-white/5"}`} title="Highlighter"><Highlighter size={16} /></button>
                   <button onClick={() => setTool("eraser")} className={`rounded-lg p-2 ${tool === "eraser" ? "bg-violet-500/20 text-violet-300" : "text-gray-400 hover:bg-white/5"}`} title="Eraser"><Eraser size={16} /></button>
                 </div>
-                <textarea placeholder="Drawing workspace (demo)" className="min-h-[200px] w-full resize-none bg-transparent text-sm leading-8 text-gray-200 outline-none placeholder:text-gray-600" />
+                <textarea placeholder="Drawing workspace (demo)" className="min-h-[200px] w-full resize-none bg-transparent px-4 text-sm leading-8 text-gray-200 outline-none placeholder:text-gray-600" />
+                {aiError && (
+                  <div className="mx-4 mb-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-200">{aiError}</div>
+                )}
                 {aiOutput && (
-                  <div className="mt-2 rounded-xl border border-violet-500/20 bg-violet-500/[0.05] p-2">
-                    <p className="text-xs font-medium text-violet-200">{aiOutput.title}</p>
+                  <div className="mx-4 mb-2 rounded-xl border border-violet-500/20 bg-violet-500/[0.05] p-3">
+                    <div className="mb-1 flex items-center justify-between gap-3"><p className="text-xs font-medium text-violet-200">{aiOutput.title}</p><button onClick={() => setAiOutput(null)} className="text-[11px] text-gray-500 hover:text-white">Dismiss</button></div>
                     <p className="whitespace-pre-wrap text-sm leading-7 text-gray-300">{aiOutput.body}</p>
-                    <p className="mt-1 text-[10px] text-gray-500">Original note is unchanged. Sample mock output only.</p>
+                    <p className="mt-1 text-[10px] text-gray-500">{aiOutput.isTranslation ? "Translated by Sarvam Mayura. Original note is unchanged; translated wording is not the literal original note text. [Page N] citations are preserved." : "Original note is unchanged. Sample mock output only."}</p>
+                    <div className="mt-2">
+                      <ListenControls key={`${aiOutput.speechLanguageCode || "auto"}-${aiOutput.body.slice(0, 40)}`} text={aiOutput.body} defaultLanguageCode={aiOutput.speechLanguageCode} />
+                    </div>
                   </div>
                 )}
               </div>

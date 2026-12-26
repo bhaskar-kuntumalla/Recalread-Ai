@@ -1,0 +1,210 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Bookmark,
+  ChevronLeft,
+  ChevronRight,
+  Highlighter,
+  Image as ImageIcon,
+  Maximize2,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+
+export default function PdfToolbar({
+  bookId,
+  bookTitle,
+  pageNumber,
+  pageCount,
+  zoom,
+  fitWidth,
+  percentComplete,
+  linkedImageCount,
+  annotationCount = 0,
+  isCurrentPageBookmarked = false,
+  citationNotice,
+  onPageChange,
+  onZoomChange,
+  onToggleFitWidth,
+  onToggleLinkedImages,
+  onToggleBookmark,
+  onToggleAnnotations,
+}: {
+  bookId: string;
+  bookTitle: string;
+  pageNumber: number;
+  pageCount: number;
+  zoom: number;
+  fitWidth: boolean;
+  percentComplete: number;
+  linkedImageCount: number;
+  annotationCount?: number;
+  isCurrentPageBookmarked?: boolean;
+  citationNotice: string | null;
+  onPageChange: (nextPage: number) => void;
+  onZoomChange: (nextZoom: number) => void;
+  onToggleFitWidth: () => void;
+  onToggleLinkedImages: () => void;
+  onToggleBookmark?: () => void;
+  onToggleAnnotations?: () => void;
+}) {
+  const [pageDraft, setPageDraft] = useState<string | null>(null);
+
+  const commitPage = () => {
+    if (pageDraft === null) return;
+    const parsed = Number.parseInt(pageDraft, 10);
+    if (Number.isFinite(parsed)) {
+      onPageChange(Math.max(1, Math.min(parsed, Math.max(1, pageCount))));
+    }
+    setPageDraft(null);
+  };
+
+  return (
+    <div className="shrink-0 border-b border-white/[0.07] bg-[#10131b]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Link
+            href={`/books/${bookId}`}
+            className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+            title="Back to Book Workspace"
+            aria-label="Back to Book Workspace"
+          >
+            <ArrowLeft size={15} />
+          </Link>
+          <span className="max-w-[160px] truncate text-xs font-medium text-gray-200 sm:max-w-[240px]">
+            {bookTitle}
+          </span>
+          {citationNotice && (
+            <span className="rounded-md bg-violet-500/20 px-2 py-0.5 text-[10px] font-medium text-violet-200">
+              {citationNotice}
+            </span>
+          )}
+        </div>
+
+        {/* Page navigation */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.max(1, pageNumber - 1))}
+            disabled={pageNumber <= 1}
+            className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
+            aria-label="Previous page"
+          >
+            <ChevronLeft size={15} />
+          </button>
+          <div className="inline-flex items-center gap-1 text-xs text-gray-300">
+            <input
+              type="text"
+              inputMode="numeric"
+              value={pageDraft ?? String(pageNumber)}
+              onFocus={() => setPageDraft(String(pageNumber))}
+              onChange={(e) => setPageDraft(e.target.value.replace(/[^\d]/g, ""))}
+              onBlur={commitPage}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitPage();
+                if (e.key === "Escape") setPageDraft(null);
+              }}
+              aria-label="Current page number"
+              className="w-10 rounded-md border border-white/10 bg-[#0b0d12] px-1.5 py-0.5 text-center text-xs text-white outline-none focus:border-violet-500/50"
+            />
+            <span className="text-gray-500">/ {pageCount || 1}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onPageChange(Math.min(Math.max(1, pageCount), pageNumber + 1))}
+            disabled={pageCount > 0 && pageNumber >= pageCount}
+            className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-35"
+            aria-label="Next page"
+          >
+            <ChevronRight size={15} />
+          </button>
+        </div>
+
+        {/* Zoom + Linked Images */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onZoomChange(Math.max(50, zoom - 15))}
+            className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10"
+            title="Zoom out"
+            aria-label="Zoom out"
+          >
+            <ZoomOut size={14} />
+          </button>
+          <span className="w-10 text-center text-[11px] text-gray-400">
+            {fitWidth ? "Fit" : `${zoom}%`}
+          </span>
+          <button
+            type="button"
+            onClick={() => onZoomChange(Math.min(250, zoom + 15))}
+            className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10"
+            title="Zoom in"
+            aria-label="Zoom in"
+          >
+            <ZoomIn size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleFitWidth}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] transition ${
+              fitWidth
+                ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
+                : "border-white/10 text-gray-400 hover:text-white"
+            }`}
+            title="Fit page width"
+          >
+            <Maximize2 size={11} />
+            <span className="hidden sm:inline">Fit</span>
+          </button>
+          {onToggleBookmark && (
+            <button
+              type="button"
+              onClick={onToggleBookmark}
+              className={`rounded-lg border p-1.5 transition ${
+                isCurrentPageBookmarked
+                  ? "border-amber-400/50 bg-amber-500/20 text-amber-300"
+                  : "border-white/10 text-gray-300 hover:bg-white/10 hover:text-amber-200"
+              }`}
+              title={isCurrentPageBookmarked ? "Edit/remove bookmark" : "Bookmark this page"}
+              aria-label={isCurrentPageBookmarked ? "Page bookmarked" : "Bookmark current page"}
+            >
+              <Bookmark size={12} fill={isCurrentPageBookmarked ? "currentColor" : "none"} />
+            </button>
+          )}
+          {onToggleAnnotations && (
+            <button
+              type="button"
+              onClick={onToggleAnnotations}
+              className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-gray-300 hover:bg-white/10"
+              title="Highlights & Bookmarks"
+              aria-label="Open highlights and bookmarks"
+            >
+              <Highlighter size={11} className="text-yellow-300" />
+              <span>{annotationCount}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggleLinkedImages}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-gray-300 hover:bg-white/10"
+            title="View linked images"
+          >
+            <ImageIcon size={11} className="text-sky-300" />
+            <span>{linkedImageCount}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Slim reading progress bar */}
+      <div className="h-0.5 w-full bg-white/[0.06]">
+        <div
+          className="h-full bg-violet-500 transition-[width]"
+          style={{ width: `${Math.min(100, Math.max(0, percentComplete))}%` }}
+        />
+      </div>
+    </div>
+  );
+}

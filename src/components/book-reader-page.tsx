@@ -1,47 +1,83 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
-import { useWorkspaceContext } from "@/context/WorkspaceContext";
-import {
-  BookOpen, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Search, Bookmark, BookmarkCheck,
-  Highlighter, MessageSquare, Sparkles, StickyNote, Layers, List, X, Maximize2, Minimize2,
-  Send, Library, FileText, Bot, Languages, Volume2, Wand2
-} from "lucide-react";
-import { demoDocument } from "@/lib/mock-data";
-import ExplainInMyLanguagePanel, { type ExplainAction } from "@/components/explanation/ExplainInMyLanguagePanel";
-import LanguageSelector from "@/components/language/LanguageSelector";
-import { getLanguagePreferences } from "@/lib/language-preferences";
-import { getLanguageLabel } from "@/lib/languages";
-import { generateMockExplanation } from "@/lib/explanation-service";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { BookOpen, FileText, Library } from "lucide-react";
+import { getLibraryRepository } from "@/lib/repositories";
+import type { BookRecord, ReadingProgressRecord } from "@/lib/repositories/types";
 
-type Msg = { role: "user" | "assistant"; content: string; meta?: string };
-
-type Props = {
+export default function BookReaderPage({
+  onOpenLibrary,
+}: {
   onOpenLibrary: () => void;
-  onOpenNotes?: () => void;
-  onOpenFlashcards?: () => void;
-  readerTarget?: { bookId?: string; bookTitle?: string; pageNumber?: number; chapter?: string } | null;
-  onClearReaderTarget?: () => void;
-};
-
-export default function BookReaderPage({ onOpenLibrary, onOpenNotes, onOpenFlashcards, readerTarget, onClearReaderTarget }: Props) {
-  const { addNote, addFlashcards, findOrCreateDeck, openReaderTarget, clearReaderTarget, pendingNoteId, pendingDeckId, setPendingNoteId, setPendingDeckId } = useWorkspaceContext();
-  const { notes, decks, readerTarget: rt } = useWorkspaceContext();
-
-  const [bookTitle, setBookTitle] = useState("");
-  const [currentChapter, setCurrentChapter] = useState("");
-  const bookTitleRef = useRef(bookTitle);
-  const currentChapterRef = useRef(currentChapter);
+}) {
+  const lib = getLibraryRepository();
+  const [books, setBooks] = useState<BookRecord[]>([]);
+  const [progressMap, setProgressMap] = useState<Record<string, ReadingProgressRecord>>({});
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    if (rt) {
-      bookTitleRef.current = rt.bookTitle || "Untitled";
-      currentChapterRef.current = rt.chapter || "";
-    }
-  }, [rt]);
+    const list = lib.listBooks();
+    const prog: Record<string, ReadingProgressRecord> = {};
+    for (const p of lib.listAllReadingProgress()) prog[p.bookId] = p;
+    queueMicrotask(() => {
+      setBooks(list);
+      setProgressMap(prog);
+      setHydrated(true);
+    });
+  }, [lib]);
 
-  const openTarget = openReaderTarget ?? (() => {});
-  const clearTarget = clearReaderTarget ?? (() => {});
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-300">
+        <BookOpen size={26} />
+      </div>
+      <h2 className="text-2xl font-semibold text-white">Intelligent PDF Reader</h2>
+      <p className="mt-2 max-w-md text-xs leading-6 text-gray-400">
+        Choose a PDF from your Library to open the adjustable 70:30 split-screen Reader + contextual AI Chat.
+      </p>
 
-  return null;
+      {!hydrated ? (
+        <p className="mt-6 text-xs text-gray-500">Loading your books...</p>
+      ) : books.length === 0 ? (
+        <button
+          type="button"
+          onClick={onOpenLibrary}
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500"
+        >
+          <Library size={16} /> Upload a PDF in My Library
+        </button>
+      ) : (
+        <div className="mt-6 w-full max-w-lg space-y-2 text-left">
+          {books.slice(0, 8).map((b) => {
+            const p = progressMap[b.id];
+            return (
+              <Link
+                key={b.id}
+                href={`/books/${b.id}/read${p ? `?page=${p.lastPage}` : ""}`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#121620] px-4 py-3 transition hover:border-violet-500/40"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <FileText size={18} className="shrink-0 text-violet-300" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white">{b.title}</p>
+                    <p className="text-[11px] text-gray-500">
+                      {p
+                        ? `Last read: Page ${p.lastPage} (${p.percentComplete}%)`
+                        : b.pageCount
+                          ? `${b.pageCount} pages`
+                          : "Ready to read"}
+                    </p>
+                  </div>
+                </div>
+                <span className="shrink-0 rounded-lg bg-violet-600/90 px-3 py-1.5 text-xs font-medium text-white">
+                  {p && p.lastPage > 1 ? "Continue" : "Read"}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }

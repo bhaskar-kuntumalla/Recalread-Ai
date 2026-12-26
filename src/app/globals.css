@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "katex/dist/katex.min.css";
 
 :root {
   --background: #0b0d12;
@@ -19,3 +20,100 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
+
+/* Scoped ChatGPT-style Markdown typography for AI responses */
+.rr-markdown {
+  color: #e5e7eb;
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+.rr-markdown > *:first-child { margin-top: 0; }
+.rr-markdown > *:last-child { margin-bottom: 0; }
+.rr-markdown p { margin: 0.75rem 0; }
+.rr-markdown h1 { font-size: 1.375rem; font-weight: 600; color: #ffffff; margin: 1.25rem 0 0.5rem; line-height: 1.35; }
+.rr-markdown h2 { font-size: 1.175rem; font-weight: 600; color: #f9fafb; margin: 1.1rem 0 0.45rem; line-height: 1.4; }
+.rr-markdown h3 { font-size: 1.025rem; font-weight: 600; color: #f3f4f6; margin: 0.95rem 0 0.35rem; line-height: 1.45; }
+.rr-markdown ul { list-style-type: disc; padding-left: 1.4rem; margin: 0.65rem 0; }
+.rr-markdown ol { list-style-type: decimal; padding-left: 1.4rem; margin: 0.65rem 0; }
+.rr-markdown li { margin: 0.25rem 0; }
+.rr-markdown li > p { margin: 0.25rem 0; }
+.rr-markdown strong { color: #ffffff; font-weight: 600; }
+.rr-markdown em { color: #e2e8f0; }
+.rr-markdown blockquote {
+  border-left: 2px solid rgba(139, 92, 246, 0.55);
+  padding: 0.2rem 0 0.2rem 0.9rem;
+  margin: 0.8rem 0;
+  color: #cbd5e1;
+}
+.rr-markdown hr {
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin: 1.1rem 0;
+}
+.rr-markdown a {
+  color: #c4b5fd;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rr-markdown a:hover { color: #ddd6fe; }
+.rr-markdown :not(pre) > code {
+  background: rgba(255, 255, 255, 0.08);
+  color: #e9d5ff;
+  border-radius: 0.35rem;
+  padding: 0.12rem 0.38rem;
+  font-size: 0.84em;
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+.rr-markdown .rr-table-wrap {
+  margin: 0.85rem 0;
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.75rem;
+}
+.rr-markdown table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.rr-markdown th {
+  background: rgba(255, 255, 255, 0.05);
+  color: #f3f4f6;
+  font-weight: 600;
+  text-align: left;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.rr-markdown td {
+  padding: 0.5rem 0.8rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: #d1d5db;
+}
+.rr-markdown tr:last-child td { border-bottom: 0; }
+.rr-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.45rem 0;
+  margin: 0.75rem 0;
+}
+
+/* Dark syntax highlighting tokens for rehype-highlight (hljs) */
+.rr-markdown .hljs { background: transparent; color: #e2e8f0; }
+.rr-markdown .hljs-comment,
+.rr-markdown .hljs-quote { color: #6b7280; font-style: italic; }
+.rr-markdown .hljs-keyword,
+.rr-markdown .hljs-selector-tag,
+.rr-markdown .hljs-type { color: #c4b5fd; }
+.rr-markdown .hljs-string,
+.rr-markdown .hljs-attr,
+.rr-markdown .hljs-symbol,
+.rr-markdown .hljs-bullet,
+.rr-markdown .hljs-addition { color: #86efac; }
+.rr-markdown .hljs-number,
+.rr-markdown .hljs-literal,
+.rr-markdown .hljs-variable,
+.rr-markdown .hljs-template-variable { color: #fdba74; }
+.rr-markdown .hljs-title,
+.rr-markdown .hljs-section,
+.rr-markdown .hljs-function,
+.rr-markdown .hljs-name { color: #93c5fd; }
+.rr-markdown .hljs-built_in,
+.rr-markdown .hljs-params,
+.rr-markdown .hljs-meta { color: #f9a8d4; }
+.rr-markdown .hljs-deletion { color: #fca5a5; }

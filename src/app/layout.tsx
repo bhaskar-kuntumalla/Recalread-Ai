@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import PwaRegister from "@/components/pwa/PwaRegister";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 
 const geistSans = Geist({
@@ -14,8 +15,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RecallRead AI – Read More. Understand Better. Remember Everything.",
-  description: "RecallRead AI is your personal AI learning companion. Turn everything you read into knowledge with AI-powered reading, notes, flashcards, quizzes, and smart revision.",
+  title: "RecallRead AI – Read More. Understand Better. Remember Longer.",
+  description:
+    "RecallRead AI is your digital library, intelligent PDF reader, image tutor, and personal AI learning assistant.",
+  manifest: "/manifest.webmanifest",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#7c3aed",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -24,7 +31,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#0b0d12]">
+      <body className="flex min-h-full flex-col bg-[#0b0d12]">
+        <PwaRegister />
         <WorkspaceProvider>{children}</WorkspaceProvider>
       </body>
     </html>
