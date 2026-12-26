@@ -23,11 +23,12 @@ const FULL_SRC: Record<LogoTheme, string> = {
 };
 const FULL_SIZE = { width: 1200, height: 617 };
 
-// The square asset has built-in white margins, so these heights are a little larger than the visible symbol.
-const SYMBOL_HEIGHT: Record<LogoSize, string> = {
-  sm: "h-8",
-  md: "h-10",
-  lg: "h-16",
+// Square boxes that scale with the screen. The asset is square, and object-contain keeps its
+// proportions. The asset has built-in white margins, so these boxes look a little larger than the visible symbol.
+const SYMBOL_BOX: Record<LogoSize, string> = {
+  sm: "h-8 w-8",
+  md: "h-9 w-9 sm:h-10 sm:w-10",
+  lg: "h-14 w-14 sm:h-16 sm:w-16",
 };
 
 const FULL_HEIGHT: Record<LogoSize, string> = {
@@ -65,13 +66,15 @@ export default function Logo({
       tabIndex={0}
       className={`group relative inline-flex shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-violet-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0d12] ${className}`}
     >
+      {/* unoptimized: serve the original 512px PNG as-is, so Next.js does not recompress its edges. */}
       <Image
         src={SYMBOL_SRC}
         alt=""
         aria-hidden="true"
         width={SYMBOL_SIZE.width}
         height={SYMBOL_SIZE.height}
-        className={`${SYMBOL_HEIGHT[size]} w-auto max-w-none transition-opacity duration-150 group-hover:opacity-90`}
+        unoptimized
+        className={`${SYMBOL_BOX[size]} object-contain transition-opacity duration-150 group-hover:opacity-90`}
       />
       <span
         aria-hidden="true"
