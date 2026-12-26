@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Logo from "@/components/brand/Logo";
 import {
   BookOpen,
   ArrowRight,
@@ -129,13 +130,8 @@ export default function OnboardingPage() {
       </div>
       <div className="relative mx-auto flex min-h-screen max-w-4xl flex-col px-5 py-6 sm:px-8">
         <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600 shadow-lg shadow-violet-600/20">
-              <BookOpen size={22} />
-            </div>
-            <span className="text-[17px] font-semibold tracking-tight">
-              RecallRead <span className="text-violet-400">AI</span>
-            </span>
+          <Link href="/" className="flex items-center">
+            <Logo variant="symbol" size="md" />
           </Link>
           <button onClick={finish} className="text-sm text-gray-500 hover:text-white">
             Skip for now

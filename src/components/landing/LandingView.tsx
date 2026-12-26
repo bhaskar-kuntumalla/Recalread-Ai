@@ -456,7 +456,7 @@ export default function LandingView({ onStartReading }: { onStartReading?: () =>
       <footer className="border-t border-white/[0.06] py-10">
         <div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 sm:px-8 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-col gap-2">
-            <Logo variant="symbol" size="md" />
+            <Logo variant="symbol" size="sm" />
             <p className="text-xs text-gray-500">Read More. Understand Better. Remember Longer.</p>
           </div>
           <div className="flex flex-wrap items-center gap-5 text-xs text-gray-400">

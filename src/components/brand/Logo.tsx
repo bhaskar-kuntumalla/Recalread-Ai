@@ -13,9 +13,9 @@ interface LogoProps {
   className?: string;
 }
 
-// Pure white, transparent symbol (no gradient, no wordmark) for the dark UI.
-const SYMBOL_SRC = "/brand/recallread-symbol-white@2x.png";
-const SYMBOL_SIZE = { width: 1024, height: 821 };
+// Square 512x512 logo: original blue-purple symbol centred on solid white, no wordmark.
+const SYMBOL_SRC = "/brand/recallread-logo-square-512.png";
+const SYMBOL_SIZE = { width: 512, height: 512 };
 
 const FULL_SRC: Record<LogoTheme, string> = {
   dark: "/brand/recallread-full-dark.png",
@@ -23,10 +23,11 @@ const FULL_SRC: Record<LogoTheme, string> = {
 };
 const FULL_SIZE = { width: 1200, height: 617 };
 
+// The square asset has built-in white margins, so these heights are a little larger than the visible symbol.
 const SYMBOL_HEIGHT: Record<LogoSize, string> = {
-  sm: "h-7",
-  md: "h-9",
-  lg: "h-12",
+  sm: "h-8",
+  md: "h-10",
+  lg: "h-16",
 };
 
 const FULL_HEIGHT: Record<LogoSize, string> = {
