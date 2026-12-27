@@ -27,7 +27,7 @@ export type ExplanationResultData = {
   keyTakeaway: string;
   keywords: string[];
   sourceLabel?: string;
-  isMock: true;
+  isMock: boolean;
   note: string;
 };
 

@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { X, Sparkles, BookOpen, StickyNote, Layers, RefreshCw, Languages } from "lucide-react";
+import { X, Sparkles, BookOpen, StickyNote, Layers, RefreshCw, Languages, Loader2 } from "lucide-react";
 import LanguageSelector from "@/components/language/LanguageSelector";
 import ExplanationStyleSelector from "@/components/language/ExplanationStyleSelector";
 import AudioExplanationControls from "./AudioExplanationControls";
 import { ExplanationStyle, getLanguageLabel } from "@/lib/languages";
 import { getLanguagePreferences } from "@/lib/language-preferences";
-import { generateMockExplanation, type ExplanationResultData } from "@/lib/explanation-service";
+import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
+import type { ExplanationResultData } from "@/lib/explanation-service";
 
 export type ExplainAction = "explain" | "translate_explain" | "simplify" | "example" | "summarize";
 
@@ -27,12 +28,25 @@ export default function ExplainInMyLanguagePanel({
   initialAction?: ExplainAction;
 }) {
   const prefs = getLanguagePreferences();
-  const [targetLanguage, setTargetLanguage] = useState(prefs.responseLanguage === "same_as_input" ? prefs.primaryLanguage : prefs.responseLanguage);
+  const initialLang =
+    prefs.responseLanguage === "same_as_input" ? "same_as_input" : prefs.responseLanguage;
+  const [targetLanguage, setTargetLanguage] = useState(initialLang);
   const [style, setStyle] = useState<ExplanationStyle>(prefs.explanationStyle || "simple");
   const [action, setAction] = useState<ExplainAction>(initialAction);
-  const [result, setResult] = useState<ExplanationResultData>(() =>
-    generateMockExplanation({ text, targetLanguage: prefs.responseLanguage === "same_as_input" ? prefs.primaryLanguage : prefs.responseLanguage, style: prefs.explanationStyle || "simple", sourceLabel })
-  );
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<ExplanationResultData>({
+    originalText: text,
+    detectedLanguage: initialLang,
+    targetLanguage: initialLang,
+    style: prefs.explanationStyle || "simple",
+    explanation: "",
+    simpleExample: "",
+    keyTakeaway: "",
+    keywords: [],
+    note: "Powered by Sarvam 105B. Click any action to generate a live explanation.",
+    isMock: false,
+  });
 
   const actionLabel = useMemo(() => {
     const map: Record<ExplainAction, string> = {
@@ -45,18 +59,63 @@ export default function ExplainInMyLanguagePanel({
     return map[action];
   }, [action]);
 
-  const run = (nextAction: ExplainAction = action, nextLang = targetLanguage, nextStyle = style) => {
+  const run = async (nextAction: ExplainAction = action, nextLang = targetLanguage, nextStyle = style) => {
+    if (!text.trim()) {
+      setError("No text provided to explain.");
+      return;
+    }
     setAction(nextAction);
-    const styleForAction: ExplanationStyle = nextAction === "simplify" ? "simple" : nextAction === "summarize" ? "exam_ready" : nextStyle;
-    setResult(generateMockExplanation({ text, targetLanguage: nextLang, style: styleForAction, sourceLabel }));
+    setLoading(true);
+    setError(null);
+    const styleForAction: ExplanationStyle =
+      nextAction === "simplify" ? "simple" : nextAction === "summarize" ? "exam_ready" : nextStyle;
+    const actionInstruction: Record<ExplainAction, string> = {
+      explain: "Explain this concept clearly.",
+      translate_explain: "First give a clear translation/meaning, then explain it simply.",
+      simplify: "Explain this in the simplest possible everyday language.",
+      example: "Explain this concept with a relatable real-life example.",
+      summarize: "Summarize the key points concisely for quick revision.",
+    };
+    try {
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: `${actionInstruction[nextAction]}\n\nText:\n${text.trim().slice(0, 4000)}`,
+          languageHint: nextLang,
+          style: styleForAction,
+        }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { answer?: unknown; error?: unknown };
+      if (!resp.ok || typeof data.answer !== "string" || !data.answer.trim()) {
+        setError(typeof data.error === "string" ? data.error : "Could not generate explanation.");
+        return;
+      }
+      setResult({
+        originalText: text,
+        detectedLanguage: nextLang,
+        targetLanguage: nextLang,
+        style: styleForAction,
+        explanation: data.answer.trim(),
+        simpleExample: "Generated live via Sarvam 105B above.",
+        keyTakeaway: "Use Listen below to hear this explanation aloud via Sarvam Bulbul v4.",
+        keywords: [],
+        note: "Generated live with Sarvam 105B.",
+        isMock: false,
+      });
+    } catch {
+      setError("Network error while contacting Sarvam AI.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="rounded-2xl border border-violet-500/20 bg-[#121722] shadow-2xl">
       <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] px-4 py-4">
         <div>
-          <div className="flex items-center gap-2 text-sm font-medium"><Sparkles size={15} className="text-violet-400" /> Explain in My Language <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-300">Sample mock</span></div>
-          <p className="mt-1 text-[11px] text-gray-500">Original source is unchanged. Connect AI/translation service for real explanations.</p>
+          <div className="flex items-center gap-2 text-sm font-medium"><Sparkles size={15} className="text-violet-400" /> Explain in My Language <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200">Sarvam 105B</span></div>
+          <p className="mt-1 text-[11px] text-gray-500">Original source is unchanged. Live multilingual explanations powered by Sarvam AI.</p>
         </div>
         <button onClick={onClose} className="rounded-lg p-1.5 text-gray-500 hover:bg-white/5 hover:text-white" aria-label="Close explanation panel"><X size={16} /></button>
       </div>
@@ -87,7 +146,7 @@ export default function ExplainInMyLanguagePanel({
             </div>
           </div>
 
-          <button onClick={() => run(action)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-xs text-gray-200 hover:bg-white/[0.05]"><RefreshCw size={14} /> Explain again</button>
+          <button onClick={() => void run(action)} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-50">{loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {loading ? "Generating..." : "Explain with Sarvam AI"}</button>
         </div>
 
         <div className="space-y-4">
@@ -97,28 +156,21 @@ export default function ExplainInMyLanguagePanel({
               <span className="rounded-full bg-white/[0.05] px-2 py-1">{actionLabel}</span>
               <span className="rounded-full bg-white/[0.05] px-2 py-1">{style.replace(/_/g, " ")}</span>
             </div>
-            <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-gray-200">{result.explanation}</p>
+            {error && <p className="mt-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-200">{error}</p>}
+            {loading ? (
+              <div className="mt-4 flex items-center gap-2 text-xs text-gray-400"><Loader2 size={14} className="animate-spin" /> Generating explanation in {getLanguageLabel(targetLanguage)}...</div>
+            ) : result.explanation ? (
+              <p className="mt-4 whitespace-pre-wrap text-sm leading-7 text-gray-200">{result.explanation}</p>
+            ) : (
+              <p className="mt-4 text-xs text-gray-500">Click &ldquo;Explain with Sarvam AI&rdquo; or any quick action on the left to generate a live explanation.</p>
+            )}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[1.4px] text-gray-500">Simple example</p>
-              <p className="mt-2 text-sm leading-7 text-gray-300">{result.simpleExample}</p>
-            </div>
-            <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[1.4px] text-gray-500">Key takeaway</p>
-              <p className="mt-2 text-sm leading-7 text-gray-300">{result.keyTakeaway}</p>
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
-            <p className="text-[10px] font-semibold uppercase tracking-[1.4px] text-gray-500">Important keywords</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {result.keywords.map((k) => <span key={k} className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[11px] text-gray-300">{k}</span>)}
-            </div>
-          </div>
-
-          <AudioExplanationControls languageLabel={getLanguageLabel(result.targetLanguage)} />
+          <AudioExplanationControls
+            languageLabel={getLanguageLabel(result.targetLanguage)}
+            text={result.explanation}
+            defaultLanguageCode={mapAppLanguageToSarvamCode(result.targetLanguage) || undefined}
+          />
 
           <div className="flex flex-wrap gap-2">
             <button onClick={() => onGenerateNotes?.(result)} className="flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/[0.05]"><StickyNote size={14} /> Generate Notes</button>
