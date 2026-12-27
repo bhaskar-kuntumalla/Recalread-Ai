@@ -3,6 +3,7 @@ import { createRequire } from "module";
 import { pathToFileURL } from "url";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { parsePdfWithSarvamDocAi } from "@/lib/sarvam-doc-ai";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 type Source = { page: number; excerpt: string };
 
@@ -12,6 +13,10 @@ type DocQAResponse = {
   usedOcr?: boolean;
   truncatedContext?: boolean;
 };
+
+// OCR (bounded to 25 s in sarvam-doc-ai.ts) plus the answer step. 60 s is an assumed value:
+// confirm that the Vercel plan and runtime allow it before deploying.
+export const maxDuration = 60;
 
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_SCAN_PAGES = 100; // Scan up to 100 pages; rank & fit into MAX_EXTRACTED_CHARS
@@ -329,7 +334,15 @@ function parseModelAnswer(text: string): DocQAResponse | null {
   return null;
 }
 
+// Overall execution budget for this route, kept under maxDuration (60 s) with headroom.
+const ROUTE_BUDGET_MS = 55000;
+const MIN_ANSWER_ATTEMPT_MS = 15000;
+
 export async function POST(request: NextRequest) {
+  const requestStartedAt = Date.now();
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
+
   try {
     const apiKey = process.env.SARVAM_API_KEY;
     if (!apiKey) {
@@ -503,6 +516,15 @@ export async function POST(request: NextRequest) {
 
     for (let attempt = 0; attempt < tokenBudgets.length; attempt++) {
       const maxTokens = tokenBudgets[attempt];
+      // Each attempt gets only the time left in the route budget. The retry with the larger
+      // budget is skipped when too little time remains, so the route cannot exceed maxDuration.
+      const remainingMs = ROUTE_BUDGET_MS - (Date.now() - requestStartedAt);
+      if (attempt > 0 && remainingMs < MIN_ANSWER_ATTEMPT_MS) {
+        return NextResponse.json(
+          { error: "The answer took too long to complete. Please ask a more specific question." },
+          { status: 504 }
+        );
+      }
       let sarvamResponse: Response;
       try {
         sarvamResponse = await fetch("https://api.sarvam.ai/v2/chat/completions", {
@@ -517,12 +539,20 @@ export async function POST(request: NextRequest) {
             temperature: 0.2,
             max_tokens: maxTokens,
           }),
+          signal: AbortSignal.timeout(Math.max(1000, remainingMs)),
         });
       } catch (err) {
+        const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
         console.error(
           "Sarvam API network error (document-chat):",
           err instanceof Error ? err.name : "UnknownError"
         );
+        if (timedOut) {
+          return NextResponse.json(
+            { error: "The answer took too long to complete. Please ask a more specific question." },
+            { status: 504 }
+          );
+        }
         return NextResponse.json(
           { error: "Could not reach Sarvam AI. Please check your connection and try again." },
           { status: 502 }
