@@ -3,7 +3,10 @@
 // The PDF bytes go straight to storage. Only small JSON requests reach the Vercel functions.
 // Not yet wired into ChatWorkspace; the existing /api/document-chat upload path is unchanged.
 
-export const CLIENT_PDF_MAX_BYTES = 20 * 1024 * 1024;
+export const CLIENT_PDF_MAX_BYTES = 10 * 1024 * 1024;
+export const CLIENT_PDF_MAX_COUNT = 3;
+export const CLIENT_IMAGE_MAX_COUNT = 6;
+export const CLIENT_MAX_ATTACHMENTS = 9;
 
 export type UploadedPdfDocument = {
   id: string;
@@ -43,7 +46,7 @@ export function precheckPdfFile(file: File): string | null {
     return "Please upload a valid PDF file.";
   }
   if (file.size === 0) return "The selected PDF is empty.";
-  if (file.size > CLIENT_PDF_MAX_BYTES) return "PDF exceeds the 20 MB upload limit.";
+  if (file.size > CLIENT_PDF_MAX_BYTES) return "PDF exceeds the 10 MB limit.";
   return null;
 }
 
