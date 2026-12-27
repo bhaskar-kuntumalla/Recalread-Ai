@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="./public/brand/recallread-full-dark.png" alt="RecallRead AI Logo" width="280" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./public/brand/recallread-full-light.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./public/brand/recallread-full-dark.png" />
+    <img src="./public/brand/recallread-full-dark.png" alt="RecallRead AI Logo" width="280" />
+  </picture>
 </p>
 
 <h1 align="center">RecallRead AI</h1>
@@ -13,7 +17,15 @@
 </p>
 
 <p align="center">
-  <a href="https://recalread-ai.vercel.app/">Live App</a> ·
+  <img src="https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16" />
+  <img src="https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Sarvam_AI-105B_%7C_Saaras_%7C_Bulbul_%7C_Mayura-6366F1?style=flat-square" alt="Sarvam AI" />
+  <img src="https://img.shields.io/badge/Supabase-Auth_%26_Storage-3ECF8E?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
+  <img src="https://img.shields.io/badge/Vercel-Deployed-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel" />
+</p>
+
+<p align="center">
+  <a href="https://recalread-ai.vercel.app/">Live Demo</a> ·
   <a href="https://github.com/bhaskar-kuntumalla/Recalread-Ai">GitHub Repository</a> ·
   <a href="./docs/INSTALLATION.md">Installation Guide</a> ·
   <a href="./docs/USER_GUIDE.md">User Guide</a> ·
