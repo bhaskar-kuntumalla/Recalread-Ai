@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Brain, CalendarDays, Layers, Sparkles } from "lucide-react";
 import ProgressiveAuthBanner from "@/components/auth/ProgressiveAuthBanner";
-import ChatComposer from "@/components/chat/ChatComposer";
+import ChatComposer, { type QueuedImageItem, type QueuedPdfItem } from "@/components/chat/ChatComposer";
 import ChatHomeSecondary from "@/components/chat/ChatHomeSecondary";
 import MessageList from "@/components/chat/MessageList";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
@@ -17,18 +17,62 @@ import {
   shouldShowGuestAuthPrompt,
 } from "@/lib/guest-auth";
 import { getLanguageLabel, type ExplanationStyle } from "@/lib/languages";
+import { getSarvamCodeForPreference } from "@/lib/language-intelligence";
 import { readLearningProfile } from "@/lib/learning-profile";
-import { getConversationRepository } from "@/lib/repositories";
+import { runDocumentOcr, type OcrProgressView } from "@/lib/pdf-ocr-client";
+import {
+  CLIENT_IMAGE_MAX_COUNT,
+  CLIENT_MAX_ATTACHMENTS,
+  CLIENT_PDF_MAX_COUNT,
+  precheckPdfFile,
+  uploadPdfDirect,
+  PdfUploadError,
+  type UploadedPdfDocument,
+} from "@/lib/pdf-upload-client";
+import { getBlobStore, getConversationRepository } from "@/lib/repositories";
 import type {
+  BookRecord,
   ConversationRecord,
+  MessageAttachment,
   MessageRecord,
   MessageSource,
 } from "@/lib/repositories/types";
 import { streamChatCompletion } from "@/lib/sse-client";
 
-const MAX_PDF_SIZE = 10 * 1024 * 1024;
-// Must match the server limit in /api/image-chat (raw image size; base64 body cap applies on top).
 const MAX_CHAT_IMAGE_SIZE = 7 * 1024 * 1024;
+const CONV_DOC_MAP_KEY = "recallread.conv-doc-ids.v1";
+
+function readConvDocMap(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(CONV_DOC_MAP_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, string>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function getStoredDocId(key: string | null | undefined): string | null {
+  if (!key) return null;
+  const val = readConvDocMap()[key];
+  return typeof val === "string" && val ? val : null;
+}
+
+function setStoredDocId(key: string, docId: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const map = readConvDocMap();
+    if (docId) map[key] = docId;
+    else delete map[key];
+    window.localStorage.setItem(CONV_DOC_MAP_KEY, JSON.stringify(map));
+  } catch {
+    // non-fatal
+  }
+}
 
 const suggestions = [
   {
@@ -132,6 +176,7 @@ export default function ChatWorkspace({
   const repo = getConversationRepository();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const ocrAbortRef = useRef<AbortController | null>(null);
   const activeConvIdRef = useRef<string | null>(null);
 
   const [input, setInput] = useState("");
@@ -139,7 +184,14 @@ export default function ChatWorkspace({
   const [isLoading, setIsLoading] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [selectedPdf, setSelectedPdf] = useState<File | null>(null);
+  const [uploadedDoc, setUploadedDoc] = useState<UploadedPdfDocument | null>(null);
+  const [pdfPhase, setPdfPhase] = useState<"idle" | "uploading" | "ocr" | "ready" | "failed">("idle");
+  const [ocrProgress, setOcrProgress] = useState<OcrProgressView | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [libraryBooks, setLibraryBooks] = useState<BookRecord[]>([]);
+  const [pdfQueue, setPdfQueue] = useState<QueuedPdfItem[]>([]);
+  const [imageQueue, setImageQueue] = useState<QueuedImageItem[]>([]);
+  const [loadingStatusText, setLoadingStatusText] = useState<string | null>(null);
   const [selectedImage, setSelectedImage] = useState<{ file: File; previewUrl: string } | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
@@ -190,6 +242,8 @@ export default function ChatWorkspace({
 
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
+    ocrAbortRef.current?.abort();
+    ocrAbortRef.current = null;
 
     const loadedMessages = conversationId ? repo.listMessages(conversationId) : [];
 
@@ -201,15 +255,86 @@ export default function ChatWorkspace({
       setComposerTranslateOpen(false);
       setPdfError(null);
       setStorageWarning(null);
-      if (shouldClearPdf) setSelectedPdf(null);
+      setOcrProgress(null);
+      if (shouldClearPdf) {
+        setSelectedPdf(null);
+        setUploadedDoc(null);
+        setPdfPhase("idle");
+      }
       setMessages(loadedMessages);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conversationId]);
 
+  const startOcrLoop = useCallback(
+    async (docId: string, expectedConvId: string | null) => {
+      ocrAbortRef.current?.abort();
+      const controller = new AbortController();
+      ocrAbortRef.current = controller;
+      setPdfPhase("ocr");
+      setPdfError(null);
+
+      const languageCode = getSarvamCodeForPreference(chatLang || "auto");
+      const result = await runDocumentOcr(docId, {
+        signal: controller.signal,
+        languageCode,
+        onProgress: (p) => {
+          if (activeConvIdRef.current !== expectedConvId) return;
+          setOcrProgress(p);
+        },
+      });
+      if (ocrAbortRef.current === controller) ocrAbortRef.current = null;
+      if (activeConvIdRef.current !== expectedConvId) return;
+
+      if (result.state === "ready") {
+        setUploadedDoc((prev) => (prev && prev.id === docId ? { ...prev, status: "ready" } : prev));
+        setPdfPhase("ready");
+        setOcrProgress(result.progress);
+      } else if (result.state === "failed") {
+        setUploadedDoc((prev) => (prev && prev.id === docId ? { ...prev, status: "failed" } : prev));
+        setPdfPhase("failed");
+        setPdfError(result.message || "OCR processing failed. Click Retry to try again.");
+      }
+    },
+    [chatLang]
+  );
+
+  // Refresh recovery: if this conversation or locked book already has a server document ID,
+  // check its real status and resume OCR automatically when pending/running.
+  useEffect(() => {
+    const lookupKey = lockedBook ? `book:${lockedBook.id}` : conversationId;
+    const savedDocId = getStoredDocId(lookupKey);
+    if (!savedDocId) return;
+
+    let cancelled = false;
+    const expectedConv = conversationId;
+    void fetch(`/api/documents/${encodeURIComponent(savedDocId)}`)
+      .then(async (resp) => {
+        if (!resp.ok || cancelled) return;
+        const body = (await resp.json()) as { document?: UploadedPdfDocument & { lastError?: string | null } };
+        const doc = body?.document;
+        if (!doc || cancelled || activeConvIdRef.current !== expectedConv) return;
+        setUploadedDoc(doc);
+        if (doc.status === "ready") {
+          setPdfPhase("ready");
+        } else if (doc.status === "ocr_pending" || doc.status === "ocr_running") {
+          void startOcrLoop(doc.id, expectedConv);
+        } else if (doc.status === "failed") {
+          setPdfPhase("failed");
+          setPdfError(doc.lastError || "Document processing failed. Please retry or re-upload.");
+        }
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId, lockedBook, startOcrLoop]);
+
   useEffect(() => {
     return () => {
       streamAbortRef.current?.abort();
+      ocrAbortRef.current?.abort();
     };
   }, []);
 
@@ -217,11 +342,15 @@ export default function ChatWorkspace({
     !lockedBook &&
     conversationMeta?.contextType === "book" &&
     conversationMeta.resourceName &&
-    !selectedPdf
+    !selectedPdf &&
+    !uploadedDoc &&
+    pdfQueue.length === 0 &&
+    libraryBooks.length === 0 &&
+    !getStoredDocId(conversationId)
       ? `Re-attach "${conversationMeta.resourceName}" to ask new questions grounded in this PDF. Past messages remain preserved.`
       : lockedBook && !lockedBook.aiEligible
         ? lockedBook.aiIneligibleReason ||
-          "This PDF exceeds current AI chat limits (10 MB / 25 pages). You can still read it here."
+          "This PDF exceeds current AI chat limits (20 MB). You can still read it here."
         : null;
 
   const ensureConversation = useCallback(
@@ -302,6 +431,37 @@ export default function ChatWorkspace({
     setSelectedImage({ file, previewUrl: URL.createObjectURL(file) });
   };
 
+  const startDirectUpload = useCallback(
+    async (file: File, convId: string) => {
+      setPdfPhase("uploading");
+      setPdfError(null);
+      setOcrProgress(null);
+      try {
+        const doc = await uploadPdfDirect(file);
+        if (activeConvIdRef.current !== convId) return;
+        setStoredDocId(convId, doc.id);
+        setUploadedDoc(doc);
+        if (doc.status === "ready") {
+          setPdfPhase("ready");
+        } else if (doc.status === "ocr_pending" || doc.status === "ocr_running") {
+          void startOcrLoop(doc.id, convId);
+        } else if (doc.status === "failed") {
+          setPdfPhase("failed");
+          setPdfError("PDF validation failed. Please upload a valid PDF.");
+        }
+      } catch (err) {
+        if (activeConvIdRef.current !== convId) return;
+        setPdfPhase("failed");
+        setPdfError(
+          err instanceof PdfUploadError
+            ? err.message
+            : "Unable to upload PDF directly to storage. Please try again."
+        );
+      }
+    },
+    [startOcrLoop]
+  );
+
   const handlePdfSelect = (file: File | null) => {
     setPdfError(null);
     if (!file) return;
@@ -309,20 +469,9 @@ export default function ChatWorkspace({
       setPdfError("Remove the image before attaching a PDF.");
       return;
     }
-    const name = file.name || "";
-    const lower = name.toLowerCase();
-    const type = (file.type || "").toLowerCase();
-    const isPdf = lower.endsWith(".pdf") || type === "application/pdf" || type === "application/x-pdf";
-    if (!isPdf) {
-      setPdfError("Only PDF files are supported. Please select a .pdf file.");
-      return;
-    }
-    if (file.size === 0) {
-      setPdfError("The selected PDF is empty.");
-      return;
-    }
-    if (file.size > MAX_PDF_SIZE) {
-      setPdfError("PDF is too large. Maximum allowed size is 10 MB.");
+    const precheckErr = precheckPdfFile(file);
+    if (precheckErr) {
+      setPdfError(precheckErr);
       return;
     }
 
@@ -333,15 +482,17 @@ export default function ChatWorkspace({
       conversationMeta?.contextType === "book" &&
       conversationMeta.bookId === nextFingerprint;
 
-    if (!sameAsCurrentFile && !sameAsConversation && messages.length > 0) {
-      // Replacing a PDF starts a fresh isolated document conversation so prior answers never leak.
+    let targetConvId = conversationId;
+    if ((!sameAsCurrentFile && !sameAsConversation && messages.length > 0) || !targetConvId) {
       streamAbortRef.current?.abort();
+      ocrAbortRef.current?.abort();
       const fresh = repo.createConversation({
         contextType: "book",
         bookId: nextFingerprint,
         resourceName: file.name,
       });
       if (fresh.storageWarning) setStorageWarning(fresh.storageWarning);
+      targetConvId = fresh.data.id;
       activeConvIdRef.current = fresh.data.id;
       setMessages([]);
       setInput("");
@@ -351,7 +502,267 @@ export default function ChatWorkspace({
     }
 
     setSelectedPdf(file);
+    setUploadedDoc(null);
+    void startDirectUpload(file, targetConvId);
   };
+
+  const handleRetryPdf = async () => {
+    if (uploadedDoc && pdfPhase === "failed" && uploadedDoc.status === "failed") {
+      setPdfError(null);
+      try {
+        const resp = await fetch(`/api/documents/${encodeURIComponent(uploadedDoc.id)}/ocr/retry`, {
+          method: "POST",
+        });
+        if (!resp.ok) {
+          const data = (await resp.json().catch(() => ({}))) as { error?: unknown };
+          setPdfError(
+            typeof data.error === "string" && data.error.trim()
+              ? data.error
+              : "Could not retry OCR. Please re-upload the PDF."
+          );
+          return;
+        }
+        void startOcrLoop(uploadedDoc.id, activeConvIdRef.current);
+      } catch {
+        setPdfError("Network error while retrying OCR. Please try again.");
+      }
+      return;
+    }
+
+    if (selectedPdf && activeConvIdRef.current) {
+      void startDirectUpload(selectedPdf, activeConvIdRef.current);
+    }
+  };
+
+  const uploadQueuedPdf = useCallback(
+    async (item: QueuedPdfItem, expectedConvId: string | null) => {
+      try {
+        const doc = await uploadPdfDirect(item.file);
+        if (expectedConvId) setStoredDocId(expectedConvId, doc.id);
+        if (doc.status === "ready") {
+          setUploadedDoc(doc);
+          setPdfPhase("ready");
+        }
+        setPdfQueue((prev) =>
+          prev.map((q) =>
+            q.id === item.id
+              ? {
+                  ...q,
+                  doc,
+                  phase:
+                    doc.status === "ready"
+                      ? "ready"
+                      : doc.status === "ocr_pending" || doc.status === "ocr_running"
+                        ? "ocr"
+                        : "failed",
+                  error: doc.status === "failed" ? "Validation failed." : null,
+                }
+              : q
+          )
+        );
+        if (doc.status === "ocr_pending" || doc.status === "ocr_running") {
+          const langCode = getSarvamCodeForPreference(chatLang || "auto");
+          const ocrRes = await runDocumentOcr(doc.id, {
+            languageCode: langCode,
+            onProgress: (p) => {
+              setPdfQueue((prev) =>
+                prev.map((q) => (q.id === item.id ? { ...q, ocrProgress: p } : q))
+              );
+            },
+          });
+          setPdfQueue((prev) =>
+            prev.map((q) =>
+              q.id === item.id
+                ? {
+                    ...q,
+                    phase: ocrRes.state === "ready" ? "ready" : "failed",
+                    doc: q.doc
+                      ? { ...q.doc, status: ocrRes.state === "ready" ? "ready" : "failed" }
+                      : null,
+                    error:
+                      ocrRes.state === "failed"
+                        ? ocrRes.message || "OCR processing failed."
+                        : null,
+                  }
+                : q
+            )
+          );
+        }
+      } catch (err) {
+        const msg =
+          err instanceof PdfUploadError
+            ? err.message
+            : "Upload failed. Click Retry.";
+        setPdfQueue((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, phase: "failed", error: msg } : q))
+        );
+      }
+    },
+    [chatLang]
+  );
+
+  const handleSelectFiles = useCallback(
+    async (files: File[]) => {
+      setPdfError(null);
+      setImageError(null);
+      const pdfErrors: string[] = [];
+      const imgErrors: string[] = [];
+      const newPdfItems: QueuedPdfItem[] = [];
+      const newImgItems: QueuedImageItem[] = [];
+
+      const existingPdfIds = new Set(pdfQueue.map((q) => q.id));
+      const existingImgIds = new Set(imageQueue.map((q) => q.id));
+
+      let pdfCount = pdfQueue.length + libraryBooks.length;
+      let imgCount = imageQueue.length;
+
+      for (const file of files) {
+        if (pdfCount + imgCount >= CLIENT_MAX_ATTACHMENTS) {
+          pdfErrors.push(`Maximum ${CLIENT_MAX_ATTACHMENTS} attachments allowed per message.`);
+          break;
+        }
+        const isImg =
+          file.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(file.name);
+        const isPdf =
+          file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+
+        if (isPdf) {
+          if (pdfCount >= CLIENT_PDF_MAX_COUNT) {
+            pdfErrors.push(`Maximum ${CLIENT_PDF_MAX_COUNT} PDFs allowed per message.`);
+            continue;
+          }
+          const check = precheckPdfFile(file);
+          if (check) {
+            pdfErrors.push(`${file.name}: ${check}`);
+            continue;
+          }
+          const fp = buildPdfFingerprint(file);
+          if (existingPdfIds.has(fp)) continue;
+          existingPdfIds.add(fp);
+          pdfCount++;
+          newPdfItems.push({
+            id: fp,
+            file,
+            phase: "uploading",
+            doc: null,
+            ocrProgress: null,
+            error: null,
+          });
+        } else if (isImg) {
+          if (imgCount >= CLIENT_IMAGE_MAX_COUNT) {
+            imgErrors.push(`Maximum ${CLIENT_IMAGE_MAX_COUNT} images allowed per message.`);
+            continue;
+          }
+          if (file.size === 0) {
+            imgErrors.push(`${file.name}: Image is empty.`);
+            continue;
+          }
+          if (file.size > MAX_CHAT_IMAGE_SIZE) {
+            imgErrors.push(`${file.name}: Exceeds 7 MB limit.`);
+            continue;
+          }
+          const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+          const detected = detectKindFromBytes(head);
+          if (!detected || detected.kind !== "image") {
+            imgErrors.push(`${file.name}: Invalid image file.`);
+            continue;
+          }
+          const imgId = `${file.name}-${file.size}-${file.lastModified}`;
+          if (existingImgIds.has(imgId)) continue;
+          existingImgIds.add(imgId);
+          imgCount++;
+          newImgItems.push({
+            id: imgId,
+            file,
+            previewUrl: URL.createObjectURL(file),
+          });
+        } else {
+          pdfErrors.push(`${file.name}: Unsupported file type (use PDF, JPG, PNG, WebP).`);
+        }
+      }
+
+      if (pdfErrors.length > 0) setPdfError(pdfErrors.join(" · "));
+      if (imgErrors.length > 0) setImageError(imgErrors.join(" · "));
+
+      if (newImgItems.length > 0) {
+        setImageQueue((prev) => [...prev, ...newImgItems]);
+      }
+
+      if (newPdfItems.length > 0) {
+        let targetConvId = activeConvIdRef.current;
+        if (!targetConvId) {
+          const fresh = repo.createConversation({
+            contextType: "book",
+            bookId: newPdfItems[0].id,
+            resourceName: newPdfItems[0].file.name,
+          });
+          targetConvId = fresh.data.id;
+          activeConvIdRef.current = targetConvId;
+          onConversationCreated(fresh.data);
+        }
+        setPdfQueue((prev) => [...prev, ...newPdfItems]);
+        // Upload each PDF independently in parallel so one failure never drops the rest.
+        for (const item of newPdfItems) {
+          void uploadQueuedPdf(item, targetConvId);
+        }
+      }
+    },
+    [imageQueue, libraryBooks.length, onConversationCreated, pdfQueue, repo, uploadQueuedPdf]
+  );
+
+  const handleRetryPdfQueueItem = useCallback(
+    async (id: string) => {
+      const target = pdfQueue.find((q) => q.id === id);
+      if (!target) return;
+      setPdfQueue((prev) =>
+        prev.map((q) =>
+          q.id === id
+            ? { ...q, phase: target.doc?.status === "failed" ? "ocr" : "uploading", error: null }
+            : q
+        )
+      );
+      if (target.doc && target.doc.status === "failed") {
+        try {
+          const resp = await fetch(`/api/documents/${encodeURIComponent(target.doc.id)}/ocr/retry`, {
+            method: "POST",
+          });
+          if (!resp.ok) {
+            setPdfQueue((prev) =>
+              prev.map((q) => (q.id === id ? { ...q, phase: "failed", error: "Could not retry OCR." } : q))
+            );
+            return;
+          }
+          const ocrRes = await runDocumentOcr(target.doc.id, {
+            languageCode: getSarvamCodeForPreference(chatLang || "auto"),
+            onProgress: (p) => {
+              setPdfQueue((prev) => prev.map((q) => (q.id === id ? { ...q, ocrProgress: p } : q)));
+            },
+          });
+          setPdfQueue((prev) =>
+            prev.map((q) =>
+              q.id === id
+                ? {
+                    ...q,
+                    phase: ocrRes.state === "ready" ? "ready" : "failed",
+                    doc: q.doc
+                      ? { ...q.doc, status: ocrRes.state === "ready" ? "ready" : "failed" }
+                      : null,
+                    error: ocrRes.state === "failed" ? ocrRes.message || "OCR failed." : null,
+                  }
+                : q
+            )
+          );
+        } catch {
+          setPdfQueue((prev) =>
+            prev.map((q) => (q.id === id ? { ...q, phase: "failed", error: "Retry failed." } : q))
+          );
+        }
+        return;
+      }
+      void uploadQueuedPdf(target, activeConvIdRef.current);
+    },
+    [chatLang, pdfQueue, uploadQueuedPdf]
+  );
 
   const handleStopStreaming = () => {
     streamAbortRef.current?.abort();
@@ -464,8 +875,93 @@ export default function ChatWorkspace({
     const text = (typeof overrideText === "string" ? overrideText : input).trim();
     if (isLoading) return;
 
-    // Only the composer's send action uses the attached image. Retry, regenerate and quick
+    // Only the composer's send action uses the attached image(s). Retry, regenerate and quick
     // prompts pass explicit text and must stay on the text path.
+    if (
+      typeof overrideText !== "string" &&
+      imageQueue.length > 0 &&
+      pdfQueue.length === 0 &&
+      libraryBooks.length === 0 &&
+      !selectedPdf &&
+      !uploadedDoc &&
+      !lockedBook
+    ) {
+      const prompt = text || "Explain these images clearly.";
+      const conv = ensureConversation(null);
+      const convId = conv.id;
+      const historyForRequest = buildCleanHistory(messages, 8, 2000);
+      setIsLoading(true);
+      setImageError(null);
+      setInput("");
+      const userSaved = repo.appendMessage({
+        conversationId: convId,
+        role: "user",
+        content: prompt,
+        meta: `Images (${imageQueue.length}): ${imageQueue.map((i) => i.file.name).join(", ")}`,
+        attachments: imageQueue.map<MessageAttachment>((img) => ({
+          id: img.id,
+          name: img.file.name,
+          kind: "image",
+          previewUrl: img.previewUrl,
+          sizeBytes: img.file.size,
+        })),
+        status: "complete",
+      });
+      setMessages((prev) => [...prev, userSaved.data]);
+      onConversationsChanged();
+      const results = await Promise.allSettled(
+        imageQueue.map(async (img) => {
+          const form = new FormData();
+          form.append("file", img.file, img.file.name);
+          form.append("mode", text ? "ask" : "explain");
+          form.append("message", prompt);
+          form.append("language", getLanguageLabel(chatLang || undefined));
+          if (historyForRequest.length > 0) {
+            form.append("history", JSON.stringify(historyForRequest));
+          }
+          const resp = await fetch("/api/image-chat", { method: "POST", body: form });
+          const data = (await resp.json().catch(() => null)) as { answer?: unknown; error?: unknown } | null;
+          if (!resp.ok || typeof data?.answer !== "string" || !data.answer.trim()) {
+            throw new Error(typeof data?.error === "string" ? data.error : `Failed to analyze ${img.file.name}`);
+          }
+          return { id: img.id, name: img.file.name, answer: data.answer.trim() };
+        })
+      );
+      const succeededIds = new Set<string>();
+      const parts: string[] = [];
+      const failedNames: string[] = [];
+      for (const r of results) {
+        if (r.status === "fulfilled") {
+          succeededIds.add(r.value.id);
+          parts.push(
+            results.length > 1
+              ? `### ${r.value.name}\n\n${r.value.answer}`
+              : r.value.answer
+          );
+        } else {
+          failedNames.push(r.reason instanceof Error ? r.reason.message : "Image failed");
+        }
+      }
+      if (parts.length > 0) {
+        const saved = repo.appendMessage({
+          conversationId: convId,
+          role: "assistant",
+          content: parts.join("\n\n---\n\n"),
+          meta: `Image analysis · ${succeededIds.size}/${imageQueue.length} succeeded`,
+          modelId: "gemma4",
+          status: "complete",
+        });
+        setMessages((prev) => [...prev, saved.data]);
+      }
+      if (failedNames.length > 0) {
+        setImageError(failedNames.join(" · "));
+      }
+      setImageQueue((prev) => prev.filter((img) => !succeededIds.has(img.id)));
+      setIsLoading(false);
+      onConversationsChanged();
+      return;
+    }
+
     if (selectedImage && typeof overrideText !== "string") {
       await sendImageMessage(selectedImage.file, text);
       return;
@@ -473,47 +969,200 @@ export default function ChatWorkspace({
 
     if (!text) return;
 
-    let pdfToSend = selectedPdf;
+    // Resolve direct-uploaded document reference (never send PDF bytes to /api/document-chat).
+    let activeDoc: UploadedPdfDocument | null = uploadedDoc;
+
     if (lockedBook) {
       if (!lockedBook.aiEligible) {
         setPdfError(
           lockedBook.aiIneligibleReason ||
-            "This PDF exceeds current AI Document Chat limits (10 MB / 25 pages)."
+            "This PDF exceeds current AI Document Chat limits (20 MB)."
         );
         return;
       }
-      const loadedFile = await lockedBook.loadFile();
-      if (!loadedFile) {
+      if (!activeDoc || activeDoc.status === "failed") {
+        const cachedDocId = getStoredDocId(`book:${lockedBook.id}`);
+        if (cachedDocId) {
+          try {
+            const statusResp = await fetch(`/api/documents/${encodeURIComponent(cachedDocId)}`);
+            if (statusResp.ok) {
+              const statusBody = (await statusResp.json()) as { document?: UploadedPdfDocument };
+              if (statusBody.document) {
+                activeDoc = statusBody.document;
+                setUploadedDoc(activeDoc);
+              }
+            }
+          } catch {
+            // Will upload below if lookup fails.
+          }
+        }
+      }
+      if (!activeDoc || activeDoc.status === "failed") {
+        const loadedFile = await lockedBook.loadFile();
+        if (!loadedFile) {
+          setPdfError(
+            `Could not load "${lockedBook.fileName}" from local browser storage. Please re-upload it in My Library.`
+          );
+          return;
+        }
+        setPdfPhase("uploading");
+        setPdfError(null);
+        try {
+          const uploaded = await uploadPdfDirect(loadedFile);
+          setStoredDocId(`book:${lockedBook.id}`, uploaded.id);
+          activeDoc = uploaded;
+          setUploadedDoc(uploaded);
+          if (uploaded.status === "ready") {
+            setPdfPhase("ready");
+          } else if (uploaded.status === "ocr_pending" || uploaded.status === "ocr_running") {
+            void startOcrLoop(uploaded.id, activeConvIdRef.current);
+            setPdfError("This scanned PDF is running OCR. Please wait until pages are ready, then send again.");
+            return;
+          } else {
+            setPdfPhase("failed");
+            setPdfError("PDF validation failed. Please upload a valid PDF.");
+            return;
+          }
+        } catch (err) {
+          setPdfPhase("failed");
+          setPdfError(
+            err instanceof PdfUploadError
+              ? err.message
+              : "Unable to upload PDF directly to storage. Please try again."
+          );
+          return;
+        }
+      }
+    }
+
+    // Multi-book / unified attachment resolution: gather all ready document IDs.
+    const resolvedDocIds: string[] = [];
+    const resolvedDocNames: string[] = [];
+    if (activeDoc && (pdfPhase === "ready" || activeDoc.status === "ready")) {
+      resolvedDocIds.push(activeDoc.id);
+      resolvedDocNames.push(activeDoc.fileName);
+    }
+    for (const qItem of pdfQueue) {
+      if (qItem.phase === "ready" && qItem.doc && !resolvedDocIds.includes(qItem.doc.id)) {
+        resolvedDocIds.push(qItem.doc.id);
+        resolvedDocNames.push(qItem.doc.fileName);
+      }
+    }
+    const stillUploadingPdf = pdfQueue.some((q) => q.phase === "uploading" || q.phase === "ocr");
+    if (stillUploadingPdf) {
+      setPdfError("Please wait for attached PDFs to finish uploading/OCR before sending.");
+      return;
+    }
+
+    if (libraryBooks.length > 0) {
+      const blobs = getBlobStore();
+      setIsLoading(true);
+      setLoadingStatusText("Retrieving book content...");
+      for (const libBook of libraryBooks) {
+        let libDocId = getStoredDocId(`book:${libBook.id}`);
+        if (libDocId) {
+          try {
+            const stResp = await fetch(`/api/documents/${encodeURIComponent(libDocId)}`);
+            if (stResp.ok) {
+              const stBody = (await stResp.json()) as { document?: UploadedPdfDocument };
+              if (stBody.document?.status === "ready") {
+                if (!resolvedDocIds.includes(libDocId)) {
+                  resolvedDocIds.push(libDocId);
+                  resolvedDocNames.push(libBook.title);
+                }
+                continue;
+              }
+            }
+          } catch {
+            // Fall through to upload once.
+          }
+        }
+        const blob = await blobs.getBlob(libBook.blobKey);
+        if (!blob) {
+          setIsLoading(false);
+          setLoadingStatusText(null);
+          setPdfError(`Could not load "${libBook.title}" from local storage.`);
+          return;
+        }
+        try {
+          setLoadingStatusText(`Uploading "${libBook.title}" once to private storage...`);
+          const uploaded = await uploadPdfDirect(
+            new File([blob], libBook.fileName, { type: "application/pdf" })
+          );
+          setStoredDocId(`book:${libBook.id}`, uploaded.id);
+          libDocId = uploaded.id;
+          if (uploaded.status === "ocr_pending" || uploaded.status === "ocr_running") {
+            setIsLoading(false);
+            setLoadingStatusText(null);
+            setPdfError(`"${libBook.title}" is a scanned PDF. OCR must finish before asking questions.`);
+            void startOcrLoop(uploaded.id, activeConvIdRef.current);
+            return;
+          }
+          if (uploaded.status !== "ready") {
+            setIsLoading(false);
+            setLoadingStatusText(null);
+            setPdfError(`"${libBook.title}" could not be validated.`);
+            return;
+          }
+          if (!resolvedDocIds.includes(libDocId)) {
+            resolvedDocIds.push(libDocId);
+            resolvedDocNames.push(libBook.title);
+          }
+        } catch (err) {
+          setIsLoading(false);
+          setLoadingStatusText(null);
+          setPdfError(
+            err instanceof PdfUploadError
+              ? err.message
+              : `Unable to upload "${libBook.title}". Please try again.`
+          );
+          return;
+        }
+      }
+      setLoadingStatusText("Preparing relevant context...");
+    }
+
+    const isPdfConversation =
+      Boolean(lockedBook) ||
+      Boolean(selectedPdf) ||
+      Boolean(activeDoc) ||
+      libraryBooks.length > 0 ||
+      conversationMeta?.contextType === "book";
+
+    if (isPdfConversation && resolvedDocIds.length === 0) {
+      setIsLoading(false);
+      setLoadingStatusText(null);
+      if (pdfPhase === "uploading") {
+        setPdfError("Your PDF is still uploading to private storage. Please wait a moment and send again.");
+      } else if (pdfPhase === "failed") {
+        setPdfError(pdfError || "PDF upload failed. Click Retry or re-upload the PDF.");
+      } else if (conversationMeta?.resourceName) {
         setPdfError(
-          `Could not load "${lockedBook.fileName}" from local browser storage. Please re-upload it in My Library.`
+          `Please re-attach "${conversationMeta.resourceName}" before asking a new document question, or start a New conversation.`
         );
-        return;
+      } else {
+        setPdfError("Please wait for the PDF upload to finish.");
       }
-      pdfToSend = loadedFile;
-    }
-
-    if (pdfToSend && (!(pdfToSend instanceof File) || pdfToSend.size === 0)) {
-      setPdfError("The attached PDF is no longer valid. Please remove it and upload again.");
       return;
     }
 
-    // If user reopened a book-scoped conversation without re-attaching the PDF, block mixing general answers in.
-    if (
-      !lockedBook &&
-      conversationMeta?.contextType === "book" &&
-      conversationMeta.resourceName &&
-      !pdfToSend
-    ) {
-      setPdfError(
-        `Please re-attach "${conversationMeta.resourceName}" before asking a new document question, or start a New conversation.`
-      );
+    if (activeDoc && (pdfPhase === "uploading" || activeDoc.status === "uploaded" || activeDoc.status === "validating")) {
+      setPdfError("Your PDF is still being validated. Please wait a moment and send again.");
+      return;
+    }
+    if (activeDoc && (pdfPhase === "ocr" || activeDoc.status === "ocr_pending" || activeDoc.status === "ocr_running")) {
+      setPdfError("OCR is still processing pages for this PDF. Please wait until it finishes.");
+      return;
+    }
+    if (activeDoc && (pdfPhase === "failed" || activeDoc.status === "failed")) {
+      setPdfError(pdfError || "PDF processing failed. Click Retry or re-upload the PDF.");
       return;
     }
 
-    const conv = ensureConversation(pdfToSend);
+    const conv = ensureConversation(selectedPdf);
     const convId = conv.id;
     const baseList = options?.baseMessages ?? messages;
-    const historyForRequest = buildCleanHistory(baseList, 8, pdfToSend ? 1500 : 2000);
+    const historyForRequest = buildCleanHistory(baseList, 8, activeDoc ? 1500 : 2000);
 
     setIsLoading(true);
     setPdfError(null);
@@ -522,11 +1171,44 @@ export default function ChatWorkspace({
 
     let workingMessages = baseList;
     if (!options?.skipUserAppend) {
+      const msgAttachments: MessageAttachment[] = [
+        ...pdfQueue.map<MessageAttachment>((q) => ({
+          id: q.id,
+          name: q.doc?.fileName || q.file.name,
+          kind: "pdf",
+          documentId: q.doc?.id,
+          sizeBytes: q.doc?.byteSize ?? q.file.size,
+        })),
+        ...libraryBooks.map<MessageAttachment>((b) => ({
+          id: `book:${b.id}`,
+          name: b.title,
+          kind: "library_book",
+          documentId: getStoredDocId(`book:${b.id}`) || undefined,
+          sizeBytes: b.fileSizeBytes,
+        })),
+        ...imageQueue.map<MessageAttachment>((img) => ({
+          id: img.id,
+          name: img.file.name,
+          kind: "image",
+          previewUrl: img.previewUrl,
+          sizeBytes: img.file.size,
+        })),
+      ];
+      if (msgAttachments.length === 0 && activeDoc) {
+        msgAttachments.push({
+          id: activeDoc.id,
+          name: activeDoc.fileName,
+          kind: "pdf",
+          documentId: activeDoc.id,
+          sizeBytes: activeDoc.byteSize,
+        });
+      }
       const userSaved = repo.appendMessage({
         conversationId: convId,
         role: "user",
         content: text,
-        meta: pdfToSend ? `Attached: ${pdfToSend.name}` : undefined,
+        meta: activeDoc ? `Attached: ${activeDoc.fileName}` : undefined,
+        attachments: msgAttachments.length > 0 ? msgAttachments : undefined,
         status: "complete",
       });
       if (userSaved.storageWarning) setStorageWarning(userSaved.storageWarning);
@@ -539,22 +1221,111 @@ export default function ChatWorkspace({
       }
     }
 
-    // DOCUMENT-GROUNDED PATH (existing /api/document-chat preserved untouched)
-    if (pdfToSend) {
+    // Take immutable snapshot of queued attachments so the composer clears immediately (ChatGPT-style)
+    // and async work never reads cleared React state.
+    const snapshotImages = [...imageQueue];
+    const snapshotPdfs = [...pdfQueue];
+    const snapshotBooks = [...libraryBooks];
+
+    // DOCUMENT-GROUNDED + OPTIONAL IMAGE MULTIMODAL PATH:
+    // If images are also queued, analyze them first via /api/image-chat (vision model),
+    // then send ONE unified JSON request to /api/document-chat containing both documentIds & imageAnalyses.
+    if (resolvedDocIds.length > 0) {
       const controller = new AbortController();
       streamAbortRef.current = controller;
-      try {
-        const form = new FormData();
-        form.append("file", pdfToSend);
-        form.append("message", text);
-        form.append("language", chatLang || "same_as_input");
-        form.append("style", chatStyle || "simple");
-        if (historyForRequest.length > 0) {
-          form.append("history", JSON.stringify(historyForRequest));
+      const imageAnalyses: Array<{ name: string; analysis: string }> = [];
+      let failedImageCount = 0;
+
+      // Clear composer queues immediately after submission snapshot is captured.
+      if (snapshotImages.length > 0) setImageQueue([]);
+      if (snapshotPdfs.length > 0) setPdfQueue([]);
+      if (snapshotBooks.length > 0) setLibraryBooks([]);
+      if (!lockedBook && (snapshotPdfs.length > 0 || snapshotBooks.length > 0)) {
+        setUploadedDoc(null);
+        setSelectedPdf(null);
+        setPdfPhase("idle");
+      }
+
+      if (snapshotImages.length > 0) {
+        setLoadingStatusText(`Analyzing ${snapshotImages.length} attached image(s)...`);
+        const imgResults = await Promise.allSettled(
+          snapshotImages.map(async (img) => {
+            const form = new FormData();
+            form.append("file", img.file, img.file.name);
+            form.append("mode", "ask");
+            form.append(
+              "message",
+              text
+                ? `Describe what is clearly visible in this image that helps answer: ${text}`
+                : "Describe all clearly visible text, diagrams, labels, and key details in this image."
+            );
+            form.append("language", getLanguageLabel(chatLang || undefined));
+            const r = await fetch("/api/image-chat", { method: "POST", body: form, signal: controller.signal });
+            const d = (await r.json().catch(() => null)) as { answer?: unknown; error?: unknown } | null;
+            if (!r.ok || typeof d?.answer !== "string" || !d.answer.trim()) {
+              throw new Error(typeof d?.error === "string" ? d.error : `Failed to analyze ${img.file.name}`);
+            }
+            return { id: img.id, name: img.file.name, analysis: d.answer.trim() };
+          })
+        );
+        const succeededImgIds = new Set<string>();
+        const failedImgItems: QueuedImageItem[] = [];
+        const imgErrors: string[] = [];
+        imgResults.forEach((res, idx) => {
+          if (res.status === "fulfilled") {
+            succeededImgIds.add(res.value.id);
+            imageAnalyses.push({ name: res.value.name, analysis: res.value.analysis });
+          } else {
+            failedImageCount++;
+            failedImgItems.push(snapshotImages[idx]);
+            imgErrors.push(res.reason instanceof Error ? res.reason.message : "Image analysis failed");
+          }
+        });
+        if (imgErrors.length > 0) setImageError(imgErrors.join(" · "));
+        // Keep succeeded preview URLs alive while displayed inside the sent user message.
+        if (failedImgItems.length > 0) {
+          setImageQueue((prev) => [...prev, ...failedImgItems]);
         }
+
+        // Do not silently produce a PDF-only answer when all attached images failed analysis.
+        if (failedImageCount > 0 && imageAnalyses.length === 0) {
+          const errMsg = `Could not analyze the attached image(s): ${imgErrors.join(" · ")}. Failed image(s) remain attached so you can retry without re-uploading your PDF.`;
+          const errSaved = repo.appendMessage({
+            conversationId: convId,
+            role: "assistant",
+            content: errMsg,
+            meta: "Error: Image analysis failed",
+            status: "error",
+            errorMessage: errMsg,
+            retryText: text,
+          });
+          setMessages((prev) => [...prev, errSaved.data]);
+          setLoadingStatusText(null);
+          setIsLoading(false);
+          onConversationsChanged();
+          return;
+        }
+      }
+
+      setLoadingStatusText(
+        imageAnalyses.length > 0
+          ? "Combining PDF and image findings..."
+          : "Generating AI answer..."
+      );
+      try {
         const resp = await fetch("/api/document-chat", {
           method: "POST",
-          body: form,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...(resolvedDocIds.length === 1
+              ? { documentId: resolvedDocIds[0] }
+              : { documentIds: resolvedDocIds }),
+            ...(imageAnalyses.length > 0 ? { imageAnalyses } : {}),
+            message: text,
+            language: chatLang || "same_as_input",
+            style: chatStyle || "simple",
+            ...(historyForRequest.length > 0 ? { history: historyForRequest } : {}),
+          }),
           signal: controller.signal,
         });
         if (activeConvIdRef.current !== convId) return;
@@ -609,6 +1380,9 @@ export default function ChatWorkspace({
           `Response: ${getLanguageLabel(chatLang || undefined)}`,
           data.usedOcr ? "Sarvam Document AI OCR" : "Document-grounded",
         ];
+        if (resolvedDocNames.length > 1) metaParts.push(`${resolvedDocNames.length} PDFs`);
+        if (imageAnalyses.length > 0) metaParts.push(`${imageAnalyses.length} image(s) analyzed`);
+        if (failedImageCount > 0) metaParts.push(`${failedImageCount} image(s) failed`);
         if (data.truncatedContext) metaParts.push("Key pages selected");
 
         const saved = repo.appendMessage({
@@ -617,7 +1391,7 @@ export default function ChatWorkspace({
           content: answer,
           meta: metaParts.join(" · "),
           sources: sources && sources.length > 0 ? sources : undefined,
-          documentName: pdfToSend.name,
+          documentName: resolvedDocNames.join(", "),
           modelId: "sarvam-105b",
           status: "complete",
         });
@@ -642,6 +1416,7 @@ export default function ChatWorkspace({
         onConversationsChanged();
       } finally {
         if (streamAbortRef.current === controller) streamAbortRef.current = null;
+        setLoadingStatusText(null);
         setIsLoading(false);
       }
       return;
@@ -984,9 +1759,10 @@ export default function ChatWorkspace({
             messages={messages}
             streamingMessageId={streamingMessageId}
             isBusy={isLoading}
+            loadingStatusText={loadingStatusText}
             chatLang={chatLang}
             translateMessageId={translateMessageId}
-            hasAttachedPdf={Boolean(selectedPdf || lockedBook)}
+            hasAttachedPdf={Boolean(selectedPdf || uploadedDoc || lockedBook)}
             onToggleTranslate={(id) =>
               setTranslateMessageId((prev) => (prev === id ? null : id))
             }
@@ -1024,9 +1800,47 @@ export default function ChatWorkspace({
         isLoading={isLoading}
         isStreaming={streamingMessageId !== null}
         selectedPdf={selectedPdf}
+        uploadedDoc={uploadedDoc}
+        pdfPhase={pdfPhase}
+        ocrProgress={ocrProgress}
+        libraryBooks={libraryBooks}
+        pdfQueue={pdfQueue}
+        imageQueue={imageQueue}
+        loadingStatusText={loadingStatusText}
+        onSelectFiles={(files) => void handleSelectFiles(files)}
+        onRemovePdfQueueItem={(id) => {
+          setPdfQueue((prev) => prev.filter((q) => q.id !== id));
+        }}
+        onRetryPdfQueueItem={(id) => void handleRetryPdfQueueItem(id)}
+        onRemoveImageQueueItem={(id) => {
+          setImageQueue((prev) => {
+            const target = prev.find((img) => img.id === id);
+            if (target) URL.revokeObjectURL(target.previewUrl);
+            return prev.filter((img) => img.id !== id);
+          });
+        }}
+        onAttachLibraryBooks={(picked) => {
+          setLibraryBooks(picked);
+          if (!lockedBook && picked.length > 0) {
+            setSelectedPdf(null);
+            setUploadedDoc(null);
+            setPdfPhase("idle");
+          }
+          setPdfError(null);
+        }}
+        onRemoveLibraryBook={(bookId) => {
+          setLibraryBooks((prev) => prev.filter((b) => b.id !== bookId));
+        }}
         onSelectPdf={handlePdfSelect}
+        onRetryPdf={() => void handleRetryPdf()}
         onRemovePdf={() => {
+          ocrAbortRef.current?.abort();
+          ocrAbortRef.current = null;
+          if (conversationId) setStoredDocId(conversationId, null);
           setSelectedPdf(null);
+          setUploadedDoc(null);
+          setPdfPhase("idle");
+          setOcrProgress(null);
           setPdfError(null);
         }}
         pdfError={pdfError}

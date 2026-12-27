@@ -77,7 +77,7 @@ export default function ReaderChatPane({
   const aiIneligibleReason =
     book.extractionStatus === "failed"
       ? book.extractionError || "This PDF could not be parsed for AI chat."
-      : `Readable here. AI Document Chat currently supports PDFs up to 10 MB.`;
+      : `Readable here. AI Document Chat currently supports PDFs up to 20 MB.`;
 
   const loadBookFile = useCallback(async (): Promise<File | null> => {
     const blob = await blobs.getBlob(book.blobKey);

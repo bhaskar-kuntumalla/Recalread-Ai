@@ -13,6 +13,15 @@ export type MessageSource = {
   excerpt: string;
 };
 
+export type MessageAttachment = {
+  id: string;
+  name: string;
+  kind: "pdf" | "library_book" | "image";
+  documentId?: string;
+  previewUrl?: string;
+  sizeBytes?: number;
+};
+
 export type ConversationRecord = {
   id: string;
   contextType: ConversationContextType;
@@ -35,6 +44,7 @@ export type MessageRecord = {
   meta?: string;
   languageCode?: string;
   sources?: MessageSource[];
+  attachments?: MessageAttachment[];
   documentName?: string;
   modelId?: string;
   status: MessageStatus;
@@ -61,6 +71,7 @@ export type AddMessageInput = {
   meta?: string;
   languageCode?: string;
   sources?: MessageSource[];
+  attachments?: MessageAttachment[];
   documentName?: string;
   modelId?: string;
   status?: MessageStatus;

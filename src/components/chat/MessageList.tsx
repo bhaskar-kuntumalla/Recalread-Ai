@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { BookOpen, FileText, Image as ImageIcon, Loader2 } from "lucide-react";
 import AssistantMessage from "@/components/chat/AssistantMessage";
 import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
 import type { MessageRecord } from "@/lib/repositories/types";
@@ -9,6 +10,7 @@ export default function MessageList({
   messages,
   streamingMessageId,
   isBusy,
+  loadingStatusText,
   chatLang,
   translateMessageId,
   hasAttachedPdf,
@@ -23,6 +25,7 @@ export default function MessageList({
   messages: MessageRecord[];
   streamingMessageId: string | null;
   isBusy: boolean;
+  loadingStatusText?: string | null;
   chatLang: string;
   translateMessageId: string | null;
   hasAttachedPdf: boolean;
@@ -47,10 +50,53 @@ export default function MessageList({
     <div className="mx-auto w-full max-w-[790px] space-y-8 py-8">
       {messages.map((message, index) => {
         if (message.role === "user") {
+          const atts = message.attachments ?? [];
           return (
             <div key={message.id} className="flex justify-end">
               <div className="max-w-[85%] rounded-2xl bg-violet-600 px-4 py-2.5 text-[14.5px] leading-7 text-white shadow-sm">
-                {message.meta && (
+                {atts.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {atts.map((att) =>
+                      att.kind === "image" ? (
+                        <div
+                          key={att.id}
+                          className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/20 p-1.5 pr-2.5"
+                        >
+                          {att.previewUrl ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={att.previewUrl}
+                              alt={att.name}
+                              className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-white/20"
+                            />
+                          ) : (
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10">
+                              <ImageIcon size={15} className="text-violet-100" />
+                            </div>
+                          )}
+                          <span className="max-w-[160px] truncate text-xs font-medium text-white">
+                            {att.name}
+                          </span>
+                        </div>
+                      ) : (
+                        <div
+                          key={att.id}
+                          className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/20 px-2.5 py-1.5"
+                        >
+                          {att.kind === "library_book" ? (
+                            <BookOpen size={14} className="shrink-0 text-violet-100" />
+                          ) : (
+                            <FileText size={14} className="shrink-0 text-violet-100" />
+                          )}
+                          <span className="max-w-[190px] truncate text-xs font-medium text-white">
+                            {att.name}
+                          </span>
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
+                {atts.length === 0 && message.meta && (
                   <p className="mb-1 text-[10px] text-violet-100/80">{message.meta}</p>
                 )}
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
@@ -79,6 +125,12 @@ export default function MessageList({
           />
         );
       })}
+      {isBusy && !streamingMessageId && (
+        <div className="flex items-center gap-2.5 pl-1 text-xs text-gray-400" role="status" aria-live="polite">
+          <Loader2 size={14} className="shrink-0 text-violet-300 motion-safe:animate-spin" />
+          <span>{loadingStatusText || "Thinking..."}</span>
+        </div>
+      )}
       <div ref={endRef} />
     </div>
   );
