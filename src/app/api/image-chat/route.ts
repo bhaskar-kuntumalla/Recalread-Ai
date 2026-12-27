@@ -1,12 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { detectKindFromBytes, MAX_IMAGE_BYTES } from "@/lib/file-validation";
+import { detectKindFromBytes } from "@/lib/file-validation";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
-// Dedicated Image Intelligence endpoint using verified Sarvam vision models.
-// NEVER routes image requests through text-only sarvam-105b.
+// Dedicated Image Intelligence endpoint using a Sarvam vision-capable model.
+// Docs: https://docs.sarvam.ai/api/getting-started/models/open-source/gemma-4-31b
+// gemma4 is the only chat model documented to accept image input on POST /v2/chat/completions,
+// sent as base64 data URIs inside an "image_url" content part.
+// NEVER routes image requests through text-only sarvam-105b, and there is no text-only fallback.
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v2/chat/completions";
-const PRIMARY_VLM_MODEL = "gemma4";
-const FALLBACK_VLM_MODEL = "glm5.3-flash";
+const VISION_MODEL = "gemma4";
+const ACCEPTED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+// 7 MiB raw is about 9.3 MiB once base64-encoded, leaving headroom under the 10 MiB request cap.
+const MAX_VISION_IMAGE_BYTES = 7 * 1024 * 1024;
+
+export const maxDuration = 60;
 
 type HistoryItem = { role: "user" | "assistant"; content: string };
 
@@ -45,13 +53,14 @@ async function callVisionModel(params: {
 }): Promise<{ ok: true; answer: string } | { ok: false; status: number; error: string }> {
   const systemPrompt = `You are RecallRead AI's visual learning tutor. Analyze the uploaded image carefully (diagrams, flowcharts, architecture, charts, graphs, tables, screenshots, handwritten notes, or mathematical equations). Answer clearly in ${params.languageHint || "English"} using clean Markdown. Never fabricate unreadable text — explicitly note uncertain portions. Never include internal reasoning.`;
 
+  // The Gemma 4 docs do not confirm system-role messages, so the instructions are placed in the
+  // user turn. History stays as plain text turns.
   const messages: Array<Record<string, unknown>> = [
-    { role: "system", content: systemPrompt },
     ...params.history.map((h) => ({ role: h.role, content: h.content })),
     {
       role: "user",
       content: [
-        { type: "text", text: params.prompt },
+        { type: "text", text: `${systemPrompt}\n\nUser request: ${params.prompt}` },
         { type: "image_url", image_url: { url: params.dataUri } },
       ],
     },
@@ -102,6 +111,9 @@ async function callVisionModel(params: {
 }
 
 export async function POST(request: NextRequest) {
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
+
   const apiKey = process.env.SARVAM_API_KEY;
   if (!apiKey) {
     return jsonError("Vision AI service is not configured. Missing SARVAM_API_KEY.", 500);
@@ -118,14 +130,19 @@ export async function POST(request: NextRequest) {
   if (!(file instanceof File) || file.size === 0) {
     return jsonError("Please upload a valid image file (JPG, PNG, or WebP).");
   }
-  if (file.size > MAX_IMAGE_BYTES) {
-    return jsonError("Image exceeds the 10 MB limit for vision analysis.");
+  // The Sarvam request body is capped at 10 MiB, and base64 adds about 33%. A raw image above
+  // MAX_VISION_IMAGE_BYTES would exceed that cap, so it is rejected here with a clear message.
+  if (file.size > MAX_VISION_IMAGE_BYTES) {
+    return jsonError(
+      "This image is too large for vision analysis. Please upload an image of 7 MB or less.",
+      413
+    );
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const detected = detectKindFromBytes(bytes);
-  if (!detected || detected.kind !== "image") {
-    return jsonError("Unsupported file type. Upload a valid JPG, PNG, or WebP image.");
+  if (!detected || detected.kind !== "image" || !ACCEPTED_MIME_TYPES.has(detected.mimeType)) {
+    return jsonError("Unsupported file type. Upload a valid JPG, PNG, or WebP image.", 415);
   }
 
   const mode = String(form.get("mode") || "ask").trim();
@@ -146,49 +163,44 @@ export async function POST(request: NextRequest) {
   const dataUri = `data:${detected.mimeType};base64,${base64}`;
 
   try {
-    const primary = await callVisionModel({
+    const result = await callVisionModel({
       apiKey,
-      model: PRIMARY_VLM_MODEL,
+      model: VISION_MODEL,
       dataUri,
       prompt,
       history,
       languageHint,
     });
-    if (primary.ok) {
+
+    if (result.ok) {
       return NextResponse.json({
-        answer: primary.answer,
-        modelUsed: PRIMARY_VLM_MODEL,
+        answer: result.answer,
+        modelUsed: VISION_MODEL,
+        // Kept for frontend compatibility. There is no fallback model any more.
         fallbackUsed: false,
       });
     }
 
-    // Do not fall back on invalid credentials.
-    if (primary.status === 401 || primary.status === 403) {
-      return jsonError("Vision API authentication failed. Check server SARVAM_API_KEY.", primary.status);
+    // Map upstream failures to accurate client-facing statuses. Never echo upstream bodies.
+    if (result.status === 401 || result.status === 403) {
+      console.error("[ImageChat] upstream authentication failed:", result.status);
+      return jsonError("Vision service authentication failed. Please check the server configuration.", 502);
     }
-
-    const fallback = await callVisionModel({
-      apiKey,
-      model: FALLBACK_VLM_MODEL,
-      dataUri,
-      prompt,
-      history,
-      languageHint,
-    });
-    if (fallback.ok) {
-      return NextResponse.json({
-        answer: fallback.answer,
-        modelUsed: FALLBACK_VLM_MODEL,
-        fallbackUsed: true,
-      });
+    if (result.status === 429) {
+      return jsonError("Vision service rate limit reached. Please wait a moment and try again.", 429);
     }
-
-    return jsonError(
-      "Could not analyze this image with either Gemma 4 or GLM 5.3 Flash. Please retry shortly.",
-      502
-    );
+    if (result.status === 400 || result.status === 422) {
+      return jsonError("This image could not be processed. Try a clearer JPG, PNG, or WebP image.", 400);
+    }
+    return jsonError("The vision service is unavailable right now. Please retry shortly.", 502);
   } catch (err) {
-    console.error("[ImageChat] failed:", err instanceof Error ? err.name : err);
-    return jsonError("Network error while reaching Sarvam vision models. Please retry.", 502);
+    console.error("[ImageChat] failed:", err instanceof Error ? err.name : "UnknownError");
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    return jsonError(
+      timedOut
+        ? "The vision service took too long to respond. Please retry with a smaller image."
+        : "Network error while reaching the vision service. Please retry.",
+      timedOut ? 504 : 502
+    );
   }
 }

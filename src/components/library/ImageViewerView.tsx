@@ -192,9 +192,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
         return;
       }
 
-      const modelTag = data.fallbackUsed
-        ? `${data.modelUsed || "glm5.3-flash"} (fallback)`
-        : data.modelUsed || "gemma4";
+      const modelTag = data.modelUsed || "gemma4";
       const saved = convRepo.appendMessage({
         conversationId: activeId,
         role: "assistant",
@@ -306,7 +304,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
             )}
           </div>
           <p className="mt-1 text-[10px] text-gray-500">
-            Powered by Gemma 4 (primary) with GLM 5.3 Flash fallback · {formatFileSize(image.fileSizeBytes)}
+            Powered by Gemma 4 · {formatFileSize(image.fileSizeBytes)}
             {image.width && image.height ? ` · ${image.width}×${image.height}px` : ""}
           </p>
           <div className="mt-3 flex gap-2">
