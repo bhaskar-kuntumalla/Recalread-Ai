@@ -51,6 +51,11 @@ export default function ChatComposer({
   onUseTranslatedText,
   onQuickPrompt,
   hideAttachButton = false,
+  selectedImage,
+  imagePreviewUrl,
+  onSelectImage,
+  onRemoveImage,
+  imageError,
 }: {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   input: string;
@@ -78,6 +83,11 @@ export default function ChatComposer({
   onUseTranslatedText: (text: string) => void;
   onQuickPrompt: (kind: "simpler" | "example") => void;
   hideAttachButton?: boolean;
+  selectedImage: File | null;
+  imagePreviewUrl: string | null;
+  onSelectImage: (file: File | null) => void;
+  onRemoveImage: () => void;
+  imageError: string | null;
 }) {
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
@@ -222,9 +232,64 @@ export default function ChatComposer({
             </div>
           )}
 
+          {selectedImage && imagePreviewUrl && (
+            <div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-violet-500/20 bg-violet-500/10 px-3 py-2">
+              <div className="flex min-w-0 items-center gap-3">
+                {/* Local blob preview of the user's own file; next/image does not apply to blob URLs. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imagePreviewUrl}
+                  alt={`Preview of ${selectedImage.name}`}
+                  className="h-12 w-12 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-violet-100">{selectedImage.name}</p>
+                  <p className="text-[10px] text-violet-200/70">
+                    {formatBytes(selectedImage.size)} · Image attached · add an optional question, then send
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <label
+                  className="cursor-pointer rounded-md px-2 py-1 text-[10px] text-violet-200/80 hover:bg-white/10 hover:text-white"
+                  title="Replace image"
+                >
+                  Replace
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    disabled={isLoading}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (f) onSelectImage(f);
+                      e.currentTarget.value = "";
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={onRemoveImage}
+                  disabled={isLoading}
+                  className="rounded-md p-1 text-violet-200/80 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                  title="Remove image"
+                  aria-label="Remove image"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            </div>
+          )}
+
           {pdfError && (
             <div className="mx-3 mt-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-[11px] text-red-200">
               {pdfError}
+            </div>
+          )}
+
+          {imageError && (
+            <div className="mx-3 mt-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-[11px] text-red-200">
+              {imageError}
             </div>
           )}
 
@@ -248,6 +313,12 @@ export default function ChatComposer({
             </div>
           )}
 
+          {isLoading && selectedImage && (
+            <div className="mx-3 mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-gray-300">
+              Analyzing image with Gemma 4...
+            </div>
+          )}
+
           {/* Paste-first textarea: Ctrl+V preserves line breaks & never auto-sends. */}
           <textarea
             ref={inputRef}
@@ -262,7 +333,9 @@ export default function ChatComposer({
             placeholder={
               selectedPdf
                 ? `Ask a question about "${selectedPdf.name}"...`
-                : "Ask anything, paste text with Ctrl+V, or attach a PDF..."
+                : selectedImage
+                  ? "Ask about this image (optional), then press send..."
+                  : "Ask anything, paste text with Ctrl+V, or attach a PDF or image..."
             }
             rows={2}
             className="max-h-48 min-h-[76px] w-full resize-y bg-transparent px-5 pt-4 text-sm leading-6 text-white outline-none placeholder:text-gray-600"
@@ -276,12 +349,18 @@ export default function ChatComposer({
                   type="button"
                   onClick={() => setAttachmentOpen((v) => !v)}
                   className={`relative rounded-lg p-2 transition hover:bg-white/10 hover:text-white ${
-                    selectedPdf ? "text-violet-300" : "text-gray-400"
+                    selectedPdf || selectedImage ? "text-violet-300" : "text-gray-400"
                   }`}
-                  title={selectedPdf ? `PDF attached: ${selectedPdf.name}` : "Attach a PDF"}
+                  title={
+                    selectedPdf
+                      ? `PDF attached: ${selectedPdf.name}`
+                      : selectedImage
+                        ? `Image attached: ${selectedImage.name}`
+                        : "Attach a PDF or image"
+                  }
                   aria-label="Attach resource"
                 >
-                  {selectedPdf && (
+                  {(selectedPdf || selectedImage) && (
                     <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-violet-400" />
                   )}
                   <Paperclip size={18} />
@@ -303,14 +382,21 @@ export default function ChatComposer({
                         }}
                       />
                     </label>
-                    <button
-                      type="button"
-                      className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg p-2.5 text-xs text-gray-500"
-                      disabled
-                      title="Image understanding arrives in Phase 4"
-                    >
-                      <ImageIcon size={16} /> Upload Image (Phase 4)
-                    </button>
+                    <label className="flex w-full cursor-pointer items-center gap-3 rounded-lg p-2.5 text-xs text-gray-300 hover:bg-white/10">
+                      <ImageIcon size={16} /> Upload Image (JPG, PNG, WebP)
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] || null;
+                          // Cancelling the file dialog fires change with no file; keep any attached image.
+                          if (f) onSelectImage(f);
+                          setAttachmentOpen(false);
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
                     <button
                       type="button"
                       className="flex w-full cursor-not-allowed items-center gap-3 rounded-lg p-2.5 text-xs text-gray-500"
@@ -379,9 +465,9 @@ export default function ChatComposer({
                 <button
                   type="button"
                   onClick={onSend}
-                  disabled={!input.trim() || isLoading}
+                  disabled={(!input.trim() && !selectedImage) || isLoading}
                   className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
-                  title={isLoading ? "Please wait..." : "Send"}
+                  title={isLoading ? "Please wait..." : selectedImage ? "Send image" : "Send"}
                   aria-label="Send message"
                 >
                   <ArrowUp size={19} />

@@ -8,6 +8,7 @@ import ChatHomeSecondary from "@/components/chat/ChatHomeSecondary";
 import MessageList from "@/components/chat/MessageList";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { buildPdfFingerprint, generateId } from "@/lib/conversation-utils";
+import { detectKindFromBytes } from "@/lib/file-validation";
 import {
   dismissGuestPrompt,
   markGuestPromptShown,
@@ -26,6 +27,8 @@ import type {
 import { streamChatCompletion } from "@/lib/sse-client";
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024;
+// Must match the server limit in /api/image-chat (raw image size; base64 body cap applies on top).
+const MAX_CHAT_IMAGE_SIZE = 7 * 1024 * 1024;
 
 const suggestions = [
   {
@@ -137,6 +140,8 @@ export default function ChatWorkspace({
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [selectedPdf, setSelectedPdf] = useState<File | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [selectedImage, setSelectedImage] = useState<{ file: File; previewUrl: string } | null>(null);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const [mode, setMode] = useState("My Resources Only");
   const [translateMessageId, setTranslateMessageId] = useState<string | null>(null);
@@ -253,9 +258,57 @@ export default function ChatWorkspace({
     [conversationId, lockedBook, onConversationCreated, repo]
   );
 
+  // Revoke the preview URL when the selected image is replaced, removed or the workspace unmounts.
+  useEffect(() => {
+    const previewUrl = selectedImage?.previewUrl;
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [selectedImage]);
+
+  const handleImageSelect = async (file: File | null) => {
+    setImageError(null);
+    if (!file) {
+      setSelectedImage(null);
+      return;
+    }
+    if (isLoading) {
+      setImageError("Please wait for the current request to finish before changing the image.");
+      return;
+    }
+    if (selectedPdf || lockedBook) {
+      setImageError("Remove the PDF before attaching an image.");
+      return;
+    }
+    if (conversationMeta?.contextType === "book") {
+      setImageError("Images cannot be added to a PDF conversation. Start a new conversation to ask about an image.");
+      return;
+    }
+    if (file.size === 0) {
+      setImageError("The selected image is empty.");
+      return;
+    }
+    if (file.size > MAX_CHAT_IMAGE_SIZE) {
+      setImageError("This image is too large. Maximum size is 7 MB.");
+      return;
+    }
+    // Validate by file signature, not only by the browser-reported type or extension.
+    const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    const detected = detectKindFromBytes(head);
+    if (!detected || detected.kind !== "image") {
+      setImageError("Unsupported file. Please choose a JPEG, PNG or WebP image.");
+      return;
+    }
+    setSelectedImage({ file, previewUrl: URL.createObjectURL(file) });
+  };
+
   const handlePdfSelect = (file: File | null) => {
     setPdfError(null);
     if (!file) return;
+    if (selectedImage) {
+      setPdfError("Remove the image before attaching a PDF.");
+      return;
+    }
     const name = file.name || "";
     const lower = name.toLowerCase();
     const type = (file.type || "").toLowerCase();
@@ -305,12 +358,120 @@ export default function ChatWorkspace({
     streamAbortRef.current = null;
   };
 
+  // IMAGE PATH: reuses the existing /api/image-chat route (Gemma 4 vision). Text is optional.
+  const sendImageMessage = async (image: File, text: string) => {
+    if (conversationMeta?.contextType === "book") {
+      setImageError("Images cannot be added to a PDF conversation. Start a new conversation to ask about an image.");
+      return;
+    }
+
+    const prompt = text || "Explain this image clearly.";
+    const conv = ensureConversation(null);
+    const convId = conv.id;
+    const historyForRequest = buildCleanHistory(messages, 8, 2000);
+
+    setIsLoading(true);
+    setImageError(null);
+    setPdfError(null);
+    setStorageWarning(null);
+    setInput("");
+
+    const userSaved = repo.appendMessage({
+      conversationId: convId,
+      role: "user",
+      content: prompt,
+      meta: `Image: ${image.name}`,
+      status: "complete",
+    });
+    if (userSaved.storageWarning) setStorageWarning(userSaved.storageWarning);
+    setMessages((prev) => [...prev, userSaved.data]);
+    onConversationsChanged();
+    if (isGuest) {
+      const nextGuest = recordGuestUserMessage();
+      setGuestMessageCount(nextGuest.userMessageCount);
+    }
+
+    // Always persist the reply. Only update the visible list if this conversation is still active.
+    const appendAssistant = (
+      content: string,
+      meta: string,
+      status: "complete" | "error",
+      extra?: { modelId?: string; errorMessage?: string }
+    ) => {
+      const saved = repo.appendMessage({
+        conversationId: convId,
+        role: "assistant",
+        content,
+        meta,
+        status,
+        modelId: extra?.modelId,
+        errorMessage: extra?.errorMessage,
+      });
+      if (saved.storageWarning) setStorageWarning(saved.storageWarning);
+      if (activeConvIdRef.current === convId) {
+        setMessages((prev) => [...prev, saved.data]);
+      }
+      onConversationsChanged();
+    };
+
+    try {
+      const form = new FormData();
+      form.append("file", image, image.name);
+      form.append("mode", text ? "ask" : "explain");
+      form.append("message", prompt);
+      form.append("language", getLanguageLabel(chatLang || undefined));
+      if (historyForRequest.length > 0) {
+        form.append("history", JSON.stringify(historyForRequest));
+      }
+
+      const resp = await fetch("/api/image-chat", { method: "POST", body: form });
+      const data = (await resp.json().catch(() => null)) as {
+        answer?: unknown;
+        error?: unknown;
+        modelUsed?: unknown;
+      } | null;
+
+      if (!resp.ok || typeof data?.answer !== "string" || !data.answer.trim()) {
+        const msg =
+          typeof data?.error === "string" && data.error.trim()
+            ? data.error
+            : "Image analysis failed. Please try again.";
+        appendAssistant(msg, "Error: Image request failed", "error", { errorMessage: msg });
+        // Keep the image and the typed question so the user can retry without re-selecting.
+        setInput(text);
+        return;
+      }
+
+      const modelId = typeof data.modelUsed === "string" && data.modelUsed ? data.modelUsed : "gemma4";
+      appendAssistant(data.answer, `Image analysis · ${modelId === "gemma4" ? "Gemma 4" : modelId}`, "complete", {
+        modelId,
+      });
+      // Clear only the image that was sent, never a different one chosen while the request ran.
+      setSelectedImage((current) => (current?.file === image ? null : current));
+    } catch {
+      const msg = "Network error while analyzing the image. Check your connection and try again.";
+      appendAssistant(msg, "Error: Image request failed", "error", { errorMessage: msg });
+      setInput(text);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const sendMessage = async (
     overrideText?: string,
     options?: { skipUserAppend?: boolean; baseMessages?: MessageRecord[] }
   ) => {
     const text = (typeof overrideText === "string" ? overrideText : input).trim();
-    if (!text || isLoading) return;
+    if (isLoading) return;
+
+    // Only the composer's send action uses the attached image. Retry, regenerate and quick
+    // prompts pass explicit text and must stay on the text path.
+    if (selectedImage && typeof overrideText !== "string") {
+      await sendImageMessage(selectedImage.file, text);
+      return;
+    }
+
+    if (!text) return;
 
     let pdfToSend = selectedPdf;
     if (lockedBook) {
@@ -644,6 +805,12 @@ export default function ChatWorkspace({
       }
     }
     if (userIndex < 0) return;
+    // An image turn cannot be re-run as text: the image is not stored, so regenerating would
+    // answer a question about an image the model never received. Ask the user to re-send it.
+    if ((messages[userIndex].meta || "").startsWith("Image:")) {
+      setImageError("To regenerate this image answer, attach the image again and send it.");
+      return;
+    }
     const promptText = messages[userIndex].content;
     const priorHistory = messages.slice(0, userIndex);
     // Remove the old assistant reply (and anything after it) from storage before re-running.
@@ -863,6 +1030,14 @@ export default function ChatWorkspace({
           setPdfError(null);
         }}
         pdfError={pdfError}
+        selectedImage={selectedImage?.file ?? null}
+        imagePreviewUrl={selectedImage?.previewUrl ?? null}
+        onSelectImage={(file) => void handleImageSelect(file)}
+        onRemoveImage={() => {
+          setSelectedImage(null);
+          setImageError(null);
+        }}
+        imageError={imageError}
         missingPdfNotice={missingPdfNotice}
         mode={mode}
         onModeChange={setMode}
