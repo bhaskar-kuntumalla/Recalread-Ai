@@ -40,7 +40,7 @@ export default function LanguagePreferencePanel({ compact = false }: { compact?:
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-base font-medium flex items-center gap-2"><Globe size={16} className="text-violet-400" /> Language & Learning Preferences</h2>
-          <p className="mt-1 text-xs text-gray-500">Choose how RecallRead AI understands you and explains concepts. Preferences are saved locally (demo).</p>
+          <p className="mt-1 text-xs text-gray-500">Choose how RecallRead AI understands you and explains concepts across chat, PDF Q&amp;A, summaries, flashcards, quizzes, and voice.</p>
         </div>
         {saved && <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] text-emerald-400">Saved</span>}
       </div>
@@ -64,12 +64,12 @@ export default function LanguagePreferencePanel({ compact = false }: { compact?:
           </div>
         </div>
         <ExplanationStyleSelector value={prefs.explanationStyle} onChange={(v) => update({ explanationStyle: v })} />
-        <LanguageSelector label="Voice language preference (future)" value={prefs.voiceLanguage} onChange={(v) => update({ voiceLanguage: v })} />
+        <LanguageSelector label="Voice language preference (Saaras / Bulbul)" value={prefs.voiceLanguage} onChange={(v) => update({ voiceLanguage: v })} includeAuto />
       </div>
 
       <div className="mt-6 space-y-4">
         <Toggle on={prefs.mixedLanguageMode} onChange={() => update({ mixedLanguageMode: !prefs.mixedLanguageMode })} label="Mixed language mode" desc="Mix your language with English and preserve technical terms in English (recommended for learning)." />
-        <Toggle on={prefs.autoDetectEnabled} onChange={() => update({ autoDetectEnabled: !prefs.autoDetectEnabled })} label="Auto-detect language" desc="Automatically detect input language (mock heuristic in this prototype; real detection needs backend integration)." />
+        <Toggle on={prefs.autoDetectEnabled} onChange={() => update({ autoDetectEnabled: !prefs.autoDetectEnabled })} label="Auto-detect language" desc="Automatically detect the user's language and style (English, Telugu, Tanglish, Hindi, Hinglish, Telugu + English, Hindi + English, and more)." />
       </div>
 
       <div className="mt-6 rounded-xl border border-violet-500/15 bg-violet-500/[0.05] p-4">

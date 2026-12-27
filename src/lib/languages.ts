@@ -35,8 +35,10 @@ export const NATIVE_LANGUAGES: LanguageOption[] = [
 ];
 
 export const MIXED_LANGUAGES: LanguageOption[] = [
-  { id: "tanglish", label: "Tanglish", description: "Telugu + English (Roman script)", kind: "mixed", script: "mixed", base: "Telugu" },
-  { id: "hinglish", label: "Hinglish", description: "Hindi + English (Roman script)", kind: "mixed", script: "mixed", base: "Hindi" },
+  { id: "tanglish", label: "Tanglish", description: "Telugu + English (Roman script)", kind: "mixed", script: "roman", base: "Telugu" },
+  { id: "hinglish", label: "Hinglish", description: "Hindi + English (Roman script)", kind: "mixed", script: "roman", base: "Hindi" },
+  { id: "te-en", label: "Telugu + English", description: "తెలుగు + English (Natural mix)", kind: "mixed", script: "mixed", localeHint: "te-IN", base: "Telugu" },
+  { id: "hi-en", label: "Hindi + English", description: "हिन्दी + English (Natural mix)", kind: "mixed", script: "mixed", localeHint: "hi-IN", base: "Hindi" },
   { id: "tenglish", label: "Tenglish", description: "Tamil + English (Roman script)", kind: "mixed", script: "mixed", base: "Tamil" },
   { id: "kanglish", label: "Kanglish", description: "Kannada + English (Roman script)", kind: "mixed", script: "mixed", base: "Kannada" },
   { id: "manglish", label: "Manglish", description: "Malayalam + English (Roman script)", kind: "mixed", script: "mixed", base: "Malayalam" },
@@ -46,7 +48,7 @@ export const MIXED_LANGUAGES: LanguageOption[] = [
 export const ALL_LANGUAGES: LanguageOption[] = [...NATIVE_LANGUAGES, ...MIXED_LANGUAGES];
 
 export const RESPONSE_LANGUAGE_OPTIONS = [
-  { id: "same_as_input", label: "Same as input" },
+  { id: "same_as_input", label: "Auto Detect (default)" },
   ...NATIVE_LANGUAGES.map((l) => ({ id: l.id, label: l.label })),
   ...MIXED_LANGUAGES.map((l) => ({ id: l.id, label: `${l.label} (${l.description})` })),
 ];
@@ -74,9 +76,8 @@ export function getLanguageById(id: string | undefined | null): LanguageOption |
 }
 
 export function getLanguageLabel(id: string | undefined | null): string {
-  if (!id) return "English";
-  if (id === "same_as_input") return "Same as input";
-  if (id === "auto") return "Auto detect";
+  if (!id) return "Auto Detect";
+  if (id === "same_as_input" || id === "auto") return "Auto Detect";
   return getLanguageById(id)?.label ?? id;
 }
 

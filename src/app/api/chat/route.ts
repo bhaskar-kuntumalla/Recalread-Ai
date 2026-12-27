@@ -1,5 +1,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { resolveLanguagePreference } from "@/lib/language-intelligence";
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,6 +15,13 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const message = body.message;
+    const languageHint =
+      typeof body.languageHint === "string"
+        ? body.languageHint
+        : typeof body.language === "string"
+          ? body.language
+          : "auto";
+    const styleHint = typeof body.style === "string" ? body.style : undefined;
 
     if (typeof message !== "string" || !message.trim()) {
       return NextResponse.json(
@@ -21,6 +29,8 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    const resolvedLang = resolveLanguagePreference(languageHint, message.trim(), styleHint);
 
     const response = await fetch(
       "https://api.sarvam.ai/v2/chat/completions",
@@ -35,8 +45,11 @@ export async function POST(request: NextRequest) {
           messages: [
             {
               role: "system",
-              content:
-                "You are RecallRead AI, a helpful learning assistant. Explain concepts clearly and support English, Telugu, Tanglish and other Indian language styles. Do not claim that an answer comes from an uploaded document unless its content was provided.",
+              content: [
+                "You are RecallRead AI, a helpful learning assistant.",
+                resolvedLang.promptInstruction,
+                "Do not claim that an answer comes from an uploaded document unless its content was provided.",
+              ].join(" "),
             },
             {
               role: "user",

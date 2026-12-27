@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveLanguagePreference } from "@/lib/language-intelligence";
 
 // Separate streaming chat endpoint for ChatGPT-style progressive rendering.
 // The existing non-streaming src/app/api/chat/route.ts remains completely untouched.
@@ -99,10 +100,11 @@ export async function POST(request: NextRequest) {
   }
 
   const history = sanitizeHistory(body.history);
-  const languageHint =
-    typeof body.languageHint === "string" && body.languageHint.trim() && body.languageHint !== "same_as_input"
-      ? ` Preferred response language style: ${body.languageHint.trim().slice(0, 60)}. Preserve technical terms (e.g., encryption, database, algorithms, code keywords) naturally.`
-      : " Automatically detect the language of the user's question (English, Telugu, Tanglish, Hindi, Hinglish, Tamil, Kannada, Malayalam, Bengali, Marathi, etc.) and reply naturally in that same language/style. Preserve technical terms naturally.";
+  const resolvedLang = resolveLanguagePreference(
+    typeof body.languageHint === "string" ? body.languageHint : "auto",
+    message
+  );
+  const languageHint = ` ${resolvedLang.promptInstruction}`;
 
   let profileHint = "";
   if (body.learningProfile && typeof body.learningProfile === "object") {
