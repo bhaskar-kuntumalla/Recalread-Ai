@@ -524,8 +524,8 @@ export default function LibraryView() {
         </div>
 
         {/* Filter tabs + search + sort */}
-        <div className="mt-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex gap-1 overflow-x-auto border-b border-white/[0.08]">
+        <div className="mt-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div className="flex flex-wrap gap-1 border-b border-white/[0.08]">
             {(["All Resources", "Books", "Images", "Linked Resources", "Recently Opened"] as FilterTab[]).map(
               (item) => (
                 <button
@@ -571,7 +571,7 @@ export default function LibraryView() {
               </select>
             </div>
 
-            <div className="inline-flex rounded-xl border border-white/10 bg-[#121620] p-0.5">
+            <div className="inline-flex shrink-0 rounded-xl border border-white/10 bg-[#121620] p-0.5">
               <button
                 type="button"
                 onClick={() => setView("grid")}

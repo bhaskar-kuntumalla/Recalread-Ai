@@ -257,7 +257,7 @@ export default function UnifiedUploadButton({
         disabled={busy}
         className={
           className ||
-          "inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-violet-500 disabled:cursor-wait disabled:opacity-70"
+          "inline-flex shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-violet-500 disabled:cursor-wait disabled:opacity-70"
         }
       >
         {busy ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
