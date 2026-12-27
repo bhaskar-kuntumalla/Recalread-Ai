@@ -1,6 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createRequire } from "module";
-import { pathToFileURL } from "url";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -26,18 +24,6 @@ async function extractPagesFromPdf(
   toPage?: number | null
 ): Promise<{ text: string; totalPages: number }> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  try {
-    const mod = pdfjs as unknown as { GlobalWorkerOptions?: { workerSrc?: string } };
-    if (mod.GlobalWorkerOptions && !mod.GlobalWorkerOptions.workerSrc) {
-      const req = createRequire(import.meta.url);
-      mod.GlobalWorkerOptions.workerSrc = pathToFileURL(
-        req.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs")
-      ).href;
-    }
-  } catch {
-    // disableWorker still parses without worker
-  }
-
   const data = new Uint8Array(bytes);
   type PdfDoc = {
     numPages: number;

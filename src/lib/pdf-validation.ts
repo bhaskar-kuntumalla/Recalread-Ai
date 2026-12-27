@@ -1,7 +1,5 @@
 // Server-only PDF validation: size, file signature and real page count.
 // Limits are defined once here and used by the upload routes and the storage bucket config.
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
 
 export const PDF_MAX_BYTES = 20 * 1024 * 1024; // 20 MB
 export const PDF_MAX_PAGES = 500;
@@ -43,18 +41,6 @@ export function hasPdfSignature(bytes: Uint8Array): boolean {
 /** Counts pages by parsing the document. Throws if the file cannot be parsed. */
 export async function countPdfPages(bytes: Uint8Array): Promise<number> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const pdfjsWithWorker = pdfjs as unknown as { GlobalWorkerOptions?: { workerSrc?: string } };
-  try {
-    if (pdfjsWithWorker.GlobalWorkerOptions && !pdfjsWithWorker.GlobalWorkerOptions.workerSrc) {
-      const req = createRequire(import.meta.url);
-      pdfjsWithWorker.GlobalWorkerOptions.workerSrc = pathToFileURL(
-        req.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs")
-      ).href;
-    }
-  } catch {
-    // Parsing still works with disableWorker below.
-  }
-
   const data = bytes.slice(); // detached-safe copy
   const loadingTask = (
     pdfjs as unknown as {

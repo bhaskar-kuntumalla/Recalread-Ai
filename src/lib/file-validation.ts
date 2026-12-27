@@ -2,8 +2,8 @@
 // Supports: PDF, JPG/JPEG, PNG, WebP.
 
 export const MAX_PDF_READER_BYTES = 25 * 1024 * 1024; // 25 MB local Reader storage
-export const MAX_PDF_AI_CHAT_BYTES = 10 * 1024 * 1024; // 10 MB existing /api/document-chat limit
-export const MAX_PDF_AI_CHAT_PAGES = 25; // 25 pages existing /api/document-chat limit
+export const MAX_PDF_AI_CHAT_BYTES = 20 * 1024 * 1024; // 20 MB direct Supabase upload limit
+export const MAX_PDF_AI_CHAT_PAGES = 500; // 500 pages direct upload / chunked OCR limit
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB image storage
 
 export const UNIFIED_UPLOAD_ACCEPT =
