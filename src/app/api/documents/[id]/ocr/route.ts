@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
 /** Runs one bounded OCR step. The browser calls this repeatedly until the state is "ready". */
 export async function POST(request: NextRequest, context: RouteContext) {
-  const limited = await enforceRateLimit(request, "ai");
+  const limited = await enforceRateLimit(request, "ocr");
   if (limited) return limited;
   const ctx = await ownedOrResponse(request, context);
   if ("response" in ctx) return ctx.response;

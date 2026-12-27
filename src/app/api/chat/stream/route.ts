@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
+import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
 // Separate streaming chat endpoint for ChatGPT-style progressive rendering.
@@ -140,24 +141,29 @@ export async function POST(request: NextRequest) {
 
   let upstream: Response;
   try {
-    upstream = await fetch(SARVAM_CHAT_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "api-subscription-key": apiKey,
+    upstream = await fetchSarvamWithRetry({
+      service: "Sarvam ChatStream",
+      url: SARVAM_CHAT_URL,
+      init: {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "api-subscription-key": apiKey,
+        },
+        body: JSON.stringify({
+          model: SARVAM_MODEL,
+          stream: true,
+          messages: [
+            { role: "system", content: `${SYSTEM_PROMPT}${languageHint}${profileHint}` },
+            ...history,
+            { role: "user", content: message },
+          ],
+          temperature: 0.6,
+          max_tokens: 2200,
+        }),
       },
-      body: JSON.stringify({
-        model: SARVAM_MODEL,
-        stream: true,
-        messages: [
-          { role: "system", content: `${SYSTEM_PROMPT}${languageHint}${profileHint}` },
-          ...history,
-          { role: "user", content: message },
-        ],
-        temperature: 0.6,
-        max_tokens: 2200,
-      }),
-      signal: upstreamController.signal,
+      timeoutMs: 90000,
+      maxAttempts: 2,
     });
   } catch (err) {
     cleanupAbort();

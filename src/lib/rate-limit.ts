@@ -20,15 +20,19 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
-export type RateLimitPolicyName = "ai" | "light";
+export type RateLimitPolicyName = "ai" | "light" | "ocr" | "vision";
 
 type Policy = { limit: number; windowSeconds: number };
 
-// "ai": LLM, OCR, vision and document work. Expensive per request.
+// "ai": LLM and document Q&A. Expensive per request.
+// "vision": image analysis calls (up to 6 per mixed message) isolated from document Q&A quota.
 // "light": translation, TTS and speech-to-text. Cheaper but still billed.
+// "ocr": internal chunk-polling steps for scanned PDFs so background OCR never drains user Q&A quota.
 const POLICIES: Record<RateLimitPolicyName, Policy> = {
   ai: { limit: 20, windowSeconds: 600 },
+  vision: { limit: 30, windowSeconds: 600 },
   light: { limit: 60, windowSeconds: 600 },
+  ocr: { limit: 90, windowSeconds: 600 },
 };
 
 // Requests without a usable client IP share one bucket with a reduced limit.
@@ -158,7 +162,10 @@ export async function enforceRateLimit(
   const policy = POLICIES[policyName];
   const { hashed } = clientKey(request);
   const known = hashed !== null;
-  const limit = known ? policy.limit : Math.max(1, Math.floor(policy.limit / UNKNOWN_CLIENT_DIVISOR));
+  // In production, keep the strict UNKNOWN_CLIENT_DIVISOR for clients without x-real-ip.
+  // In local development (where x-real-ip is absent), allow the full policy limit so
+  // testing 6 images + follow-up mixed requests does not artificially 429 on request #8.
+  const limit = known || !isProduction() ? policy.limit : Math.max(1, Math.floor(policy.limit / UNKNOWN_CLIENT_DIVISOR));
   const key = `rl:v1:${policyName}:${known ? hashed : "unidentified"}`;
 
   let state = await consumeUpstash(key, policy.windowSeconds);

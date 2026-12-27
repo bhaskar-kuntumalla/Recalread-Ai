@@ -111,7 +111,7 @@ async function callVisionModel(params: {
 }
 
 export async function POST(request: NextRequest) {
-  const limited = await enforceRateLimit(request, "ai");
+  const limited = await enforceRateLimit(request, "vision");
   if (limited) return limited;
 
   const apiKey = process.env.SARVAM_API_KEY;
