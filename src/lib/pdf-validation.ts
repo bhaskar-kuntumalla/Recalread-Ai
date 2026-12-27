@@ -8,6 +8,7 @@ export const PDF_MESSAGES = {
   tooLarge: "PDF exceeds the 20 MB upload limit.",
   tooManyPages: "PDF exceeds the 500-page limit.",
   invalid: "Please upload a valid PDF file.",
+  encrypted: "Password-protected or encrypted PDFs are not supported. Please remove the password and try again.",
   empty: "The selected PDF is empty.",
 } as const;
 
@@ -38,22 +39,11 @@ export function hasPdfSignature(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** Counts pages by parsing the document. Throws if the file cannot be parsed. */
+/** Counts pages by parsing the document with pure-JS pdf-lib (serverless-safe, no worker needed). */
 export async function countPdfPages(bytes: Uint8Array): Promise<number> {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
-  const data = bytes.slice(); // detached-safe copy
-  const loadingTask = (
-    pdfjs as unknown as {
-      getDocument: (args: Record<string, unknown>) => { promise: Promise<{ numPages: number; destroy: () => Promise<void> }> };
-    }
-  ).getDocument({ data, disableWorker: true, isEvalSupported: false, useSystemFonts: true });
-
-  const doc = await loadingTask.promise;
-  try {
-    return doc.numPages || 0;
-  } finally {
-    await doc.destroy().catch(() => undefined);
-  }
+  const { PDFDocument } = await import("pdf-lib");
+  const doc = await PDFDocument.load(bytes, { throwOnInvalidObject: true });
+  return doc.getPageCount();
 }
 
 /**
@@ -79,7 +69,12 @@ export async function validatePdfBytes(
   let pageCount: number;
   try {
     pageCount = await countPdfPages(bytes);
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    const name = err instanceof Error ? err.name : "";
+    if (name === "EncryptedPDFError" || /encrypted/i.test(msg)) {
+      return { ok: false, code: "invalid", message: PDF_MESSAGES.encrypted };
+    }
     return { ok: false, code: "invalid", message: PDF_MESSAGES.invalid };
   }
   if (!Number.isInteger(pageCount) || pageCount < 1) {
