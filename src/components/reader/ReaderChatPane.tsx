@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import ChatWorkspace from "@/components/chat/ChatWorkspace";
-import { MAX_PDF_AI_CHAT_BYTES, MAX_PDF_AI_CHAT_PAGES } from "@/lib/file-validation";
+import { MAX_PDF_AI_CHAT_BYTES } from "@/lib/file-validation";
 import {
   DEFAULT_LANGUAGE_PREFERENCES,
   getChatLanguageOverride,
@@ -72,13 +72,12 @@ export default function ReaderChatPane({
 
   const aiEligible =
     book.extractionStatus !== "failed" &&
-    book.fileSizeBytes <= MAX_PDF_AI_CHAT_BYTES &&
-    (book.pageCount === null || book.pageCount <= MAX_PDF_AI_CHAT_PAGES);
+    book.fileSizeBytes <= MAX_PDF_AI_CHAT_BYTES;
 
   const aiIneligibleReason =
     book.extractionStatus === "failed"
       ? book.extractionError || "This PDF could not be parsed for AI chat."
-      : `Readable here. AI Document Chat currently supports PDFs up to 10 MB / 25 pages (this file is ${book.pageCount ?? "?"} pages).`;
+      : `Readable here. AI Document Chat currently supports PDFs up to 10 MB.`;
 
   const loadBookFile = useCallback(async (): Promise<File | null> => {
     const blob = await blobs.getBlob(book.blobKey);

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createRequire } from "module";
+import { pathToFileURL } from "url";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
+import { resolveLanguagePreference } from "@/lib/language-intelligence";
 
 // Dedicated learning artifact generator using existing Sarvam 105B (leaves /api/chat/route.ts untouched).
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v2/chat/completions";
@@ -27,7 +29,9 @@ async function extractPagesFromPdf(
     const mod = pdfjs as unknown as { GlobalWorkerOptions?: { workerSrc?: string } };
     if (mod.GlobalWorkerOptions && !mod.GlobalWorkerOptions.workerSrc) {
       const req = createRequire(import.meta.url);
-      mod.GlobalWorkerOptions.workerSrc = req.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs");
+      mod.GlobalWorkerOptions.workerSrc = pathToFileURL(
+        req.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs")
+      ).href;
     }
   } catch {
     // disableWorker still parses without worker
@@ -125,7 +129,7 @@ export async function POST(request: NextRequest) {
   const toPageRaw = Number.parseInt(String(form.get("toPage") || ""), 10);
   const fromPage = Number.isFinite(fromPageRaw) && fromPageRaw >= 1 ? fromPageRaw : null;
   const toPage = Number.isFinite(toPageRaw) && toPageRaw >= 1 ? toPageRaw : null;
-  const languageHint = String(form.get("language") || "English").trim().slice(0, 40);
+  const languageHint = String(form.get("language") || "auto").trim().slice(0, 40);
   const chapterLabel = String(form.get("chapterLabel") || "").trim().slice(0, 120);
   const rawText = String(form.get("text") || "").trim();
   const file = form.get("file");
@@ -148,21 +152,23 @@ export async function POST(request: NextRequest) {
     return jsonError("Provide a PDF file or text content to generate learning material.");
   }
 
+  const resolvedLang = resolveLanguagePreference(languageHint, chapterLabel || contextText.slice(0, 400));
+
   let systemPrompt = "";
   let userPrompt = "";
 
   if (mode === "summary") {
     systemPrompt =
-      "You are RecallRead AI. Produce a concise, accurate Markdown summary strictly grounded in the provided document text. Preserve [Page N] citations. Do not invent facts. Do not include internal reasoning.";
-    userPrompt = `Write a clear ${scope} summary${chapterLabel ? ` for "${chapterLabel}"` : ""} in ${languageHint}. Include key takeaways and cite source pages as [Page N].\n\nDOCUMENT:\n${contextText}`;
+      `You are RecallRead AI. Produce a concise, accurate Markdown summary strictly grounded in the provided document text. Preserve [Page N] citations. Do not invent facts. Do not include internal reasoning. ${resolvedLang.promptInstruction}`;
+    userPrompt = `Write a clear ${scope} summary${chapterLabel ? ` for "${chapterLabel}"` : ""} (${resolvedLang.label}). Include key takeaways and cite source pages as [Page N].\n\nDOCUMENT:\n${contextText}`;
   } else if (mode === "flashcards") {
     systemPrompt =
-      "You are RecallRead AI. Output ONLY valid JSON matching {\"cards\":[{\"question\":\"...\",\"answer\":\"...\",\"explanation\":\"...\",\"sourcePage\":1}]}. Every card must come strictly from the document text. Use null for sourcePage if unknown. Do not fabricate facts.";
-    userPrompt = `Generate ${count} concise study flashcards in ${languageHint} from the document below.\n\nDOCUMENT:\n${contextText}`;
+      `You are RecallRead AI. Output ONLY valid JSON matching {"cards":[{"question":"...","answer":"...","explanation":"...","sourcePage":1}]}. Every card must come strictly from the document text. Use null for sourcePage if unknown. Do not fabricate facts. ${resolvedLang.promptInstruction}`;
+    userPrompt = `Generate ${count} concise study flashcards (${resolvedLang.label}) from the document below.\n\nDOCUMENT:\n${contextText}`;
   } else {
     systemPrompt =
-      "You are RecallRead AI. Output ONLY valid JSON matching {\"questions\":[{\"type\":\"mcq\"|\"true_false\"|\"short_answer\",\"question\":\"...\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"correctAnswer\":\"...\",\"explanation\":\"...\",\"sourcePage\":1}]}. Include a mix of mcq, true_false, and short_answer. For true_false, options must be [\"True\",\"False\"]. For short_answer, omit options. Every question and answer must be grounded strictly in the document text.";
-    userPrompt = `Generate ${count} ${difficulty} quiz questions in ${languageHint} from the document below.\n\nDOCUMENT:\n${contextText}`;
+      `You are RecallRead AI. Output ONLY valid JSON matching {"questions":[{"type":"mcq"|"true_false"|"short_answer","question":"...","options":["A","B","C","D"],"correctAnswer":"...","explanation":"...","sourcePage":1}]}. Include a mix of mcq, true_false, and short_answer. For true_false, options must be ["True","False"]. For short_answer, omit options. Every question and answer must be grounded strictly in the document text. ${resolvedLang.promptInstruction}`;
+    userPrompt = `Generate ${count} ${difficulty} quiz questions (${resolvedLang.label}) from the document below.\n\nDOCUMENT:\n${contextText}`;
   }
 
   try {

@@ -386,6 +386,8 @@ export default function ChatWorkspace({
         const form = new FormData();
         form.append("file", pdfToSend);
         form.append("message", text);
+        form.append("language", chatLang || "same_as_input");
+        form.append("style", chatStyle || "simple");
         if (historyForRequest.length > 0) {
           form.append("history", JSON.stringify(historyForRequest));
         }
@@ -425,6 +427,8 @@ export default function ChatWorkspace({
           answer?: unknown;
           content?: unknown;
           sources?: unknown;
+          usedOcr?: unknown;
+          truncatedContext?: unknown;
         };
         const answer =
           (typeof data.answer === "string" && data.answer) ||
@@ -440,11 +444,17 @@ export default function ChatWorkspace({
               .map((s) => ({ page: Number(s.page), excerpt: String(s.excerpt) }))
           : undefined;
 
+        const metaParts = [
+          `Response: ${getLanguageLabel(chatLang || undefined)}`,
+          data.usedOcr ? "Sarvam Document AI OCR" : "Document-grounded",
+        ];
+        if (data.truncatedContext) metaParts.push("Key pages selected");
+
         const saved = repo.appendMessage({
           conversationId: convId,
           role: "assistant",
           content: answer,
-          meta: `Response: ${getLanguageLabel(chatLang || undefined)} · Document-grounded`,
+          meta: metaParts.join(" · "),
           sources: sources && sources.length > 0 ? sources : undefined,
           documentName: pdfToSend.name,
           modelId: "sarvam-105b",

@@ -28,6 +28,7 @@ import MarkdownRenderer from "@/components/chat/MarkdownRenderer";
 import LinkImagesModal from "@/components/library/LinkImagesModal";
 import { formatRelativeTime } from "@/lib/conversation-utils";
 import { formatFileSize } from "@/lib/file-validation";
+import { getLanguagePreferences } from "@/lib/language-preferences";
 import { getBlobStore, getConversationRepository, getLibraryRepository } from "@/lib/repositories";
 import {
   addFlashcardsBatch,
@@ -190,9 +191,11 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         setGenError("Local PDF binary is missing. Re-upload this book in My Library first.");
         return;
       }
+      const langPrefs = getLanguagePreferences();
       const form = new FormData();
       form.append("file", new File([pdfBlob], book.fileName, { type: "application/pdf" }));
       form.append("mode", params.mode);
+      form.append("language", langPrefs.responseLanguage || "same_as_input");
       if (params.scope) form.append("scope", params.scope);
       if (params.fromPage) form.append("fromPage", params.fromPage);
       if (params.toPage) form.append("toPage", params.toPage);
