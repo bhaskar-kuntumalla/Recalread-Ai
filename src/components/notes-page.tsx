@@ -1,266 +1,1059 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef } from "react";
-import { Plus, Search, NotebookPen, Trash2, Tag, BookOpen, Bold, Italic, Underline, List, ListOrdered, Heading1, Highlighter, Download, PenTool, Eraser, Loader2 } from "lucide-react";
-import { useWorkspaceContext } from "@/context/WorkspaceContext";
-import { getLanguagePreferences } from "@/lib/language-preferences";
-import { getLanguageLabel } from "@/lib/languages";
-import { generateMockExplanation } from "@/lib/explanation-service";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  detectSarvamLanguageFromText,
-  getSarvamLanguageByCode,
-  mapAppLanguageToSarvamCode,
-} from "@/lib/sarvam-options";
-import { translatePreservingCitations } from "@/lib/translation-client";
-import ListenControls from "@/components/audio/ListenControls";
+  ArrowLeft,
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  CheckSquare,
+  Eraser,
+  Heading1,
+  Highlighter,
+  Italic,
+  List,
+  ListOrdered,
+  NotebookPen,
+  PenTool,
+  Pin,
+  Plus,
+  Redo2,
+  Search,
+  Square,
+  Strikethrough,
+  Trash2,
+  Type,
+  Underline,
+  Undo2,
+  X,
+} from "lucide-react";
+import { useWorkspaceContext } from "@/context/WorkspaceContext";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
 
-export default function NotesPage() {
-  const { notes, addNote, updateNote, deleteNote: delNote, toggleNoteFavorite } = useWorkspaceContext();
-  const [query, setQuery] = useState("");
-  const [subjectFilter, setSubjectFilter] = useState("All");
-  const [mode, setMode] = useState<"text" | "draw">("text");
-  const [saved, setSaved] = useState("Saved");
-  const [penColor, setPenColor] = useState("#a78bfa");
-  const [tool, setTool] = useState("pen");
-  const [lang, setLang] = useState(() => { const p = getLanguagePreferences(); return p.responseLanguage === "same_as_input" ? p.primaryLanguage : p.responseLanguage; });
-  const [aiOutput, setAiOutput] = useState<{ title: string; body: string; speechLanguageCode?: string; isTranslation?: boolean } | null>(null);
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
+type ChecklistItem = {
+  id: string;
+  text: string;
+  done: boolean;
+};
 
-  const subjects = useMemo(() => ["All", ...Array.from(new Set(notes.map((n) => n.subject)))], [notes]);
-  const filtered = useMemo(() => notes.filter((n) => {
-    const q = query.toLowerCase();
-    const matchQ = !q || n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q) || n.sourceBookTitle?.toLowerCase().includes(q);
-    const matchS = subjectFilter === "All" || n.subject === subjectFilter;
-    return matchQ && matchS;
-  }), [notes, query, subjectFilter]);
+type NoteBlock =
+  | { id: string; type: "text"; html: string }
+  | { id: string; type: "checklist"; items: ChecklistItem[] }
+  | { id: string; type: "drawing"; dataUrl: string | null };
 
-  // Track active note ID via ref to avoid eslint exhaust-deps + ref-in-memo issues
-  const activeIdRef = useRef(notes.length > 0 ? notes[0].id : "");
+type NoteExtra = {
+  pinned?: boolean;
+  blocks?: NoteBlock[];
+  // Legacy fields retained strictly for backward-compatible migration
+  checklist?: ChecklistItem[];
+  drawingDataUrl?: string | null;
+  textColor?: string;
+};
+
+type NoteExtraMap = Record<string, NoteExtra>;
+
+const LEGACY_EXTRA_STORAGE_KEY = "recallread.notes-extra.v1";
+const EXTRA_STORAGE_PREFIX = "recallread.notes-extra.v2";
+
+function getScopedStorageKey(ownerKey: string): string {
+  return `${EXTRA_STORAGE_PREFIX}:${ownerKey}`;
+}
+
+function uid(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function readExtras(storageKey: string): NoteExtraMap {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as NoteExtraMap)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeExtras(storageKey: string, map: NoteExtraMap): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // non-fatal
+  }
+}
+
+function stripHtml(html: string): string {
+  return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function formatDate(iso: string | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function getInitialBlocks(content: string, extra: NoteExtra): NoteBlock[] {
+  if (Array.isArray(extra.blocks) && extra.blocks.length > 0) {
+    return extra.blocks;
+  }
+  const blocks: NoteBlock[] = [];
+  const escaped = (content || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\n/g, "<br>");
+  blocks.push({ id: uid("txt"), type: "text", html: escaped });
+  if (extra.checklist && extra.checklist.length > 0) {
+    blocks.push({ id: uid("chk"), type: "checklist", items: extra.checklist });
+  }
+  if (extra.drawingDataUrl) {
+    blocks.push({ id: uid("drw"), type: "drawing", dataUrl: extra.drawingDataUrl });
+  }
+  return blocks;
+}
+
+function DrawingBlock({
+  block,
+  penColor,
+  penSize,
+  drawTool,
+  onSave,
+  onRemove,
+}: {
+  block: { id: string; type: "drawing"; dataUrl: string | null };
+  penColor: string;
+  penSize: number;
+  drawTool: "pen" | "eraser";
+  onSave: (dataUrl: string | null) => void;
+  onRemove: () => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const drawingRef = useRef(false);
+  const lastRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    if (notes.length === 0) {
-      activeIdRef.current = "";
-    } else if (!notes.some((n) => n.id === activeIdRef.current)) {
-      activeIdRef.current = notes[0]?.id || "";
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!block.dataUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = block.dataUrl;
+  }, [block.dataUrl]);
+
+  const coords = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const c = canvasRef.current!;
+    const r = c.getBoundingClientRect();
+    return {
+      x: (e.clientX - r.left) * (c.width / r.width),
+      y: (e.clientY - r.top) * (c.height / r.height),
+    };
+  };
+
+  const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const c = canvasRef.current;
+    if (!c) return;
+    c.setPointerCapture(e.pointerId);
+    drawingRef.current = true;
+    lastRef.current = coords(e);
+  };
+
+  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawingRef.current || !canvasRef.current || !lastRef.current) return;
+    const ctx = canvasRef.current.getContext("2d");
+    if (!ctx) return;
+    const next = coords(e);
+    ctx.beginPath();
+    ctx.moveTo(lastRef.current.x, lastRef.current.y);
+    ctx.lineTo(next.x, next.y);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (drawTool === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineWidth = Math.max(12, penSize * 4);
+    } else {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.strokeStyle = penColor;
+      ctx.lineWidth = penSize;
     }
-  }, [notes.length]);
-
-  // Compute active note from notes directly - no ref needed in memo deps
-  const activeId = notes.length > 0 ? notes[0].id : "";
-
-  const active = useMemo(() => notes.find((n) => n.id === activeId) || notes[0], [notes, activeId]);
-
-  const updateActive = (patch: Partial<{ content: string }>) => {
-    if (!active) return;
-    updateNote(active.id, { content: patch.content, updatedAt: new Date().toISOString() });
-    setSaved("Saving...");
-    setTimeout(() => setSaved("Saved"), 600);
+    ctx.stroke();
+    lastRef.current = next;
   };
 
-  const createNote = () => {
-    const n = addNote({
-      title: "Untitled note",
-      content: "",
-      language: lang,
-      sourceBookTitle: "None",
-      tags: [],
-    });
-    activeIdRef.current = n.id;
+  const up = () => {
+    if (!drawingRef.current || !canvasRef.current) return;
+    drawingRef.current = false;
+    lastRef.current = null;
+    onSave(canvasRef.current.toDataURL("image/png"));
   };
 
-  const deleteNote = (id: string) => {
-    delNote(id);
-    if (activeId === id && active) {
-      const remaining = notes.filter((n) => n.id !== id);
-      if (remaining.length > 0) activeIdRef.current = remaining[0].id;
-      else activeIdRef.current = "";
-    }
-  };
-
-  const exportNote = () => {
-    if (!active) return;
-    const blob = new Blob([`# ${active.title}\n\n${active.content}`], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = `${active.title || "note"}.txt`; a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const explainNote = () => {
-    if (!active) return;
-    const lang = getEffectiveResponseLanguage();
-    const r = generateMockExplanation({ text: active.content || active.title, targetLanguage: lang, style: getLanguagePreferences().explanationStyle, sourceLabel: active.title });
-    setAiOutput({ title: `Explanation (${getLanguageLabel(lang)} · sample mock)`, body: r.explanation + "\n\nSimple example: " + r.simpleExample + "\n\nKey takeaway: " + r.keyTakeaway });
-  };
-  const translateNote = async () => {
-    if (!active || aiLoading) return;
-    const sourceText = (active.content || active.title).trim();
-    if (!sourceText) {
-      setAiError("Write something in the note before translating.");
-      return;
-    }
-    if (sourceText.length > 5000) {
-      setAiError("Note is too long to translate here. Translate up to 5,000 characters at a time.");
-      return;
-    }
-    const detectedSource = detectSarvamLanguageFromText(sourceText);
-    let targetCode = mapAppLanguageToSarvamCode(getEffectiveResponseLanguage());
-    if (!targetCode || targetCode === detectedSource) {
-      targetCode = detectedSource === "te-IN" ? "en-IN" : "te-IN";
-    }
-    setAiLoading(true);
-    setAiError(null);
-    try {
-      const result = await translatePreservingCitations({
-        text: sourceText,
-        sourceLanguageCode: "auto",
-        targetLanguageCode: targetCode,
-      });
-      const targetLabel = getSarvamLanguageByCode(targetCode)?.label || targetCode;
-      setAiOutput({
-        title: `Mayura Translation (${targetLabel})`,
-        body: result.translatedText,
-        speechLanguageCode: targetCode,
-        isTranslation: true,
-      });
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : "Translation failed. Please try again.");
-    } finally {
-      setAiLoading(false);
-    }
-  };
-  const bilingualNote = () => {
-    if (!active) return;
-    const source = (active.content || active.title).slice(0, 320);
-    const lang = getEffectiveResponseLanguage();
-    const r = generateMockExplanation({ text: source, targetLanguage: lang, style: "simple", sourceLabel: active.title });
-    setAiOutput({ title: `Bilingual view (source + ${getLanguageLabel(lang)} · sample mock)`, body: "Original (unchanged):\n" + source + "\n\n" + getLanguageLabel(lang) + " explanation (sample):\n" + r.explanation });
-  };
-
-  const applyFormat = (prefix: string, suffix = "") => {
-    const el = document.getElementById("note-editor") as HTMLTextAreaElement | null;
-    if (!el || !active) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const value = active.content;
-    const selected = value.slice(start, end) || "text";
-    const next = value.slice(0, start) + prefix + selected + suffix + value.slice(end);
-    updateActive({ content: next });
-    setTimeout(() => { el.focus(); el.setSelectionRange(start + prefix.length, start + prefix.length + selected.length); }, 0);
-  };
-
-  const getEffectiveResponseLanguage = (): string => {
-    const prefs = getLanguagePreferences();
-    return prefs.responseLanguage;
+  const clear = () => {
+    const c = canvasRef.current;
+    if (!c) return;
+    c.getContext("2d")?.clearRect(0, 0, c.width, c.height);
+    onSave(null);
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-[#0b0d12]">
-      <div className="border-b border-white/[0.07] px-5 py-5 sm:px-8">
-        <div className="flex flex-col gap-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400"><NotebookPen size={14} /> YOUR DIGITAL NOTEBOOK</div>
-            <h1 className="text-3xl font-semibold tracking-tight">My Notes</h1>
-            <p className="mt-2 text-sm text-gray-500">Capture ideas, organize by subject, and connect notes to your learning.</p>
-          </div>
-          <button onClick={createNote} className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium hover:bg-violet-500"><Plus size={16} /> New note</button>
+    <div className="rounded-2xl border border-white/10 bg-[#121620] p-2">
+      <div className="mb-1.5 flex items-center justify-between px-1 text-[10px] text-gray-500">
+        <span className="inline-flex items-center gap-1">
+          <PenTool size={11} className="text-violet-300" /> Drawing
+        </span>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={clear} className="hover:text-gray-200">
+            Clear
+          </button>
+          <button type="button" onClick={onRemove} className="hover:text-red-300" aria-label="Remove drawing block">
+            <X size={12} />
+          </button>
         </div>
       </div>
+      <canvas
+        ref={canvasRef}
+        width={1200}
+        height={420}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={up}
+        className="h-[220px] w-full cursor-crosshair touch-none rounded-xl bg-[#0d1017] sm:h-[260px]"
+      />
+    </div>
+  );
+}
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        {active ? (
-          <div>
-            <div className="flex flex-col gap-3 px-4 py-3">
-              <div>
-                <input value={active.title} onChange={(e) => updateNote(active.id, { title: e.target.value })} className="w-full bg-transparent text-lg font-semibold outline-none placeholder:text-gray-600" placeholder="Note title..." />
-                <div className="flex gap-3 text-xs text-gray-500">
-                  <span className="flex items-center gap-1"><Tag size={12} />
-                    <select value={active.subject} onChange={(e) => updateNote(active.id, { subject: e.target.value })} className="bg-transparent outline-none">
-                      <option value="General" className="bg-[#121620]">General</option>
-                      <option value="Computer Science" className="bg-[#121620]">Computer Science</option>
-                      <option value="DBMS" className="bg-[#121620]">DBMS</option>
-                      <option value="Data Structures" className="bg-[#121620]">Data Structures</option>
-                      <option value="Artificial Intelligence" className="bg-[#121620]">Artificial Intelligence</option>
-                      <option value="Programming" className="bg-[#121620]">Programming</option>
-                    </select>
-                  </span>
-                  <span className="flex items-center gap-1"><BookOpen size={12} />
-                    <select value={active.linkedTo || "None"} onChange={(e) => updateNote(active.id, { linkedTo: e.target.value })} className="max-w-[200px] bg-transparent outline-none">
-                      <option value="None" className="bg-[#121620]">None</option>
-                      <option value="Introduction to Machine Learning" className="bg-[#121620]">Introduction to Machine Learning</option>
-                      <option value="Database Management Systems" className="bg-[#121620]">Database Management Systems</option>
-                      <option value="Data Structures and Algorithms" className="bg-[#121620]">Data Structures and Algorithms</option>
-                      <option value="Artificial Intelligence Notes" className="bg-[#121620]">Artificial Intelligence Notes</option>
-                    </select>
-                  </span>
-                  <span className="text-emerald-400/80">{saved}</span>
+function RichTextBlock({
+  html,
+  syncKey,
+  onChange,
+  onRemove,
+  canRemove,
+}: {
+  html: string;
+  syncKey: number;
+  onChange: (nextHtml: string) => void;
+  onRemove: () => void;
+  canRemove: boolean;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const lastSyncRef = useRef<number>(-1);
+
+  useEffect(() => {
+    if (!ref.current) return;
+    if (lastSyncRef.current !== syncKey) {
+      if (ref.current.innerHTML !== html) {
+        ref.current.innerHTML = html;
+      }
+      lastSyncRef.current = syncKey;
+    }
+  }, [html, syncKey]);
+
+  return (
+    <div className="group relative">
+      {canRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="absolute -right-2 -top-2 hidden rounded-full bg-[#1a1f2b] p-1 text-gray-500 ring-1 ring-white/10 hover:text-red-300 group-hover:block"
+          aria-label="Remove text block"
+        >
+          <X size={11} />
+        </button>
+      )}
+      <div
+        ref={ref}
+        contentEditable
+        suppressContentEditableWarning
+        onInput={(e) => onChange((e.target as HTMLDivElement).innerHTML)}
+        data-placeholder="Write something..."
+        className="min-h-[44px] w-full rounded-xl px-1 py-1.5 text-sm leading-7 text-gray-100 outline-none empty:before:text-gray-600 empty:before:content-[attr(data-placeholder)] focus:bg-white/[0.02] [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:list-disc [&_ul]:pl-6 [&_li]:my-0.5 [&_h1]:text-2xl [&_h1]:font-bold [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:text-base [&_h3]:font-semibold"
+      />
+    </div>
+  );
+}
+
+export default function NotesPage() {
+  const { notes, addNote, updateNote, deleteNote } = useWorkspaceContext();
+
+  const [extras, setExtras] = useState<NoteExtraMap>({});
+  const [storageKey, setStorageKey] = useState<string>(getScopedStorageKey("guest"));
+  const storageKeyRef = useRef<string>(getScopedStorageKey("guest"));
+  const [query, setQuery] = useState("");
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
+  const [saveState, setSaveState] = useState<"Saved" | "Saving...">("Saved");
+
+  const [drawTool, setDrawTool] = useState<"pen" | "eraser">("pen");
+  const [activeColor, setActiveColor] = useState("#a78bfa");
+  const [highlightColor, setHighlightColor] = useState("#fef08a");
+  const [penSize, setPenSize] = useState(3);
+  const [activeFormats, setActiveFormats] = useState({
+    bold: false,
+    italic: false,
+    underline: false,
+    strike: false,
+    ul: false,
+    ol: false,
+    block: "p",
+  });
+  const [floatingPos, setFloatingPos] = useState<{ top: number; left: number } | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  const historyRef = useRef<Record<string, { past: NoteBlock[][]; future: NoteBlock[][] }>>({});
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const syncFormats = () => {
+      try {
+        setActiveFormats({
+          bold: document.queryCommandState("bold"),
+          italic: document.queryCommandState("italic"),
+          underline: document.queryCommandState("underline"),
+          strike: document.queryCommandState("strikeThrough"),
+          ul: document.queryCommandState("insertUnorderedList"),
+          ol: document.queryCommandState("insertOrderedList"),
+          block: (document.queryCommandValue("formatBlock") || "p").toLowerCase().replace(/[<>]/g, ""),
+        });
+
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          setFloatingPos(null);
+          return;
+        }
+        const anchorEl = sel.anchorNode instanceof HTMLElement ? sel.anchorNode : sel.anchorNode?.parentElement;
+        if (!anchorEl?.closest("[contenteditable='true']")) {
+          setFloatingPos(null);
+          return;
+        }
+        const rect = sel.getRangeAt(0).getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) {
+          setFloatingPos(null);
+          return;
+        }
+        const top = rect.top > 56 ? rect.top - 48 : rect.bottom + 8;
+        const left = Math.max(120, Math.min(rect.left + rect.width / 2, window.innerWidth - 120));
+        setFloatingPos({ top, left });
+      } catch {
+        setFloatingPos(null);
+      }
+    };
+    document.addEventListener("selectionchange", syncFormats);
+    return () => document.removeEventListener("selectionchange", syncFormats);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadForOwner = (ownerKey: string, isGuestOwner: boolean) => {
+      const nextKey = getScopedStorageKey(ownerKey);
+      storageKeyRef.current = nextKey;
+      let loaded = readExtras(nextKey);
+      if (isGuestOwner && Object.keys(loaded).length === 0 && typeof window !== "undefined") {
+        const legacy = readExtras(LEGACY_EXTRA_STORAGE_KEY);
+        const ownedIds = new Set(notes.map((n) => n.id));
+        const migrated: NoteExtraMap = {};
+        for (const [id, val] of Object.entries(legacy)) {
+          if (ownedIds.has(id)) migrated[id] = val;
+        }
+        if (Object.keys(migrated).length > 0) {
+          loaded = migrated;
+          writeExtras(nextKey, migrated);
+        }
+      }
+      if (!cancelled) {
+        setStorageKey(nextKey);
+        setExtras(loaded);
+      }
+    };
+
+    if (isSupabaseConfigured()) {
+      const supabase = getSupabaseBrowserClient();
+      if (supabase) {
+        void supabase.auth.getUser().then(({ data }) => {
+          if (cancelled) return;
+          if (data?.user?.id) loadForOwner(`user:${data.user.id}`, false);
+          else loadForOwner("guest", true);
+        });
+      } else {
+        queueMicrotask(() => loadForOwner("guest", true));
+      }
+    } else {
+      queueMicrotask(() => loadForOwner("guest", true));
+    }
+
+    return () => {
+      cancelled = true;
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const flashSaved = useCallback(() => {
+    setSaveState("Saving...");
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => setSaveState("Saved"), 400);
+  }, []);
+
+  const patchExtra = useCallback(
+    (noteId: string, patch: Partial<NoteExtra>) => {
+      setExtras((prev) => {
+        const next: NoteExtraMap = {
+          ...prev,
+          [noteId]: { ...(prev[noteId] || {}), ...patch },
+        };
+        writeExtras(storageKeyRef.current || storageKey, next);
+        return next;
+      });
+      flashSaved();
+    },
+    [flashSaved, storageKey]
+  );
+
+  const activeNote = useMemo(
+    () => (activeNoteId ? notes.find((n) => n.id === activeNoteId) ?? null : null),
+    [activeNoteId, notes]
+  );
+  const activeExtra = useMemo<NoteExtra>(
+    () => (activeNote ? extras[activeNote.id] || {} : {}),
+    [activeNote, extras]
+  );
+  const activeBlocks = useMemo(
+    () => (activeNote ? getInitialBlocks(activeNote.content, activeExtra) : []),
+    [activeExtra, activeNote]
+  );
+
+  const applyBlocksState = useCallback(
+    (noteId: string, nextBlocks: NoteBlock[]) => {
+      patchExtra(noteId, { blocks: nextBlocks });
+      const plain = nextBlocks
+        .map((b) => {
+          if (b.type === "text") return stripHtml(b.html);
+          if (b.type === "checklist") return b.items.map((i) => `${i.done ? "☑" : "☐"} ${i.text}`).join("\n");
+          return "[Drawing]";
+        })
+        .filter(Boolean)
+        .join("\n");
+      updateNote(noteId, { content: plain, updatedAt: new Date().toISOString() });
+    },
+    [patchExtra, updateNote]
+  );
+
+  const saveBlocks = useCallback(
+    (noteId: string, nextBlocks: NoteBlock[]) => {
+      if (!historyRef.current[noteId]) {
+        historyRef.current[noteId] = { past: [], future: [] };
+      }
+      const stack = historyRef.current[noteId];
+      const prevBlocks = activeBlocks;
+      if (prevBlocks.length > 0) {
+        stack.past.push(JSON.parse(JSON.stringify(prevBlocks)) as NoteBlock[]);
+        if (stack.past.length > 40) stack.past.shift();
+      }
+      stack.future = [];
+      applyBlocksState(noteId, nextBlocks);
+    },
+    [activeBlocks, applyBlocksState]
+  );
+
+  const handleGlobalUndo = useCallback(() => {
+    if (!activeNote) return;
+    const stack = historyRef.current[activeNote.id];
+    if (!stack || stack.past.length === 0) return;
+    const previous = stack.past.pop()!;
+    stack.future.push(JSON.parse(JSON.stringify(activeBlocks)) as NoteBlock[]);
+    applyBlocksState(activeNote.id, previous);
+    setHistoryVersion((v) => v + 1);
+  }, [activeBlocks, activeNote, applyBlocksState]);
+
+  const handleGlobalRedo = useCallback(() => {
+    if (!activeNote) return;
+    const stack = historyRef.current[activeNote.id];
+    if (!stack || stack.future.length === 0) return;
+    const next = stack.future.pop()!;
+    stack.past.push(JSON.parse(JSON.stringify(activeBlocks)) as NoteBlock[]);
+    applyBlocksState(activeNote.id, next);
+    setHistoryVersion((v) => v + 1);
+  }, [activeBlocks, activeNote, applyBlocksState]);
+
+  const applyRichCommand = (command: string, value?: string) => {
+    document.execCommand(command, false, value);
+  };
+
+  const handleCreateNote = () => {
+    const created = addNote({ title: "", content: "", language: "en", sourceBookTitle: "", tags: [] });
+    patchExtra(created.id, { blocks: [{ id: uid("txt"), type: "text", html: "" }] });
+    setActiveNoteId(created.id);
+  };
+
+  const handleDeleteNote = (id: string) => {
+    deleteNote(id);
+    setExtras((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      writeExtras(storageKeyRef.current || storageKey, next);
+      return next;
+    });
+    if (activeNoteId === id) setActiveNoteId(null);
+  };
+
+  const filteredNotes = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = notes.filter((n) => !q || `${n.title} ${n.content}`.toLowerCase().includes(q));
+    return list.sort((a, b) => {
+      const aPin = extras[a.id]?.pinned ? 1 : 0;
+      const bPin = extras[b.id]?.pinned ? 1 : 0;
+      if (aPin !== bPin) return bPin - aPin;
+      return new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime();
+    });
+  }, [extras, notes, query]);
+
+  const pinnedNotes = filteredNotes.filter((n) => extras[n.id]?.pinned);
+  const otherNotes = filteredNotes.filter((n) => !extras[n.id]?.pinned);
+
+  // --- UNIFIED BLOCK EDITOR VIEW ---
+  if (activeNote) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col bg-[#0b0d12] text-white">
+        {floatingPos && (
+          <div
+            style={{ top: floatingPos.top, left: floatingPos.left }}
+            onMouseDown={(e) => e.preventDefault()}
+            className="fixed z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-white/15 bg-[#171c28] p-1 shadow-2xl"
+          >
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("bold"); }} className={`rounded-lg p-1.5 ${activeFormats.bold ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Bold">
+              <Bold size={14} />
+            </button>
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("italic"); }} className={`rounded-lg p-1.5 ${activeFormats.italic ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Italic">
+              <Italic size={14} />
+            </button>
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("underline"); }} className={`rounded-lg p-1.5 ${activeFormats.underline ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Underline">
+              <Underline size={14} />
+            </button>
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("strikeThrough"); }} className={`rounded-lg p-1.5 ${activeFormats.strike ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Strikethrough">
+              <Strikethrough size={14} />
+            </button>
+            <label className="cursor-pointer rounded-lg p-1 hover:bg-white/10" title="Text color">
+              <input
+                type="color"
+                value={activeColor}
+                onChange={(e) => {
+                  setActiveColor(e.target.value);
+                  applyRichCommand("foreColor", e.target.value);
+                }}
+                className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+            </label>
+            <label className="cursor-pointer rounded-lg p-1 hover:bg-white/10" title="Highlight color">
+              <input
+                type="color"
+                value={highlightColor}
+                onChange={(e) => {
+                  setHighlightColor(e.target.value);
+                  applyRichCommand("hiliteColor", e.target.value);
+                }}
+                className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+            </label>
+          </div>
+        )}
+        {/* Top bar */}
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveNoteId(null)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-white/10 hover:text-white"
+            >
+              <ArrowLeft size={14} /> Notes
+            </button>
+            <span className="text-[11px] text-gray-500">{saveState}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => patchExtra(activeNote.id, { pinned: !activeExtra.pinned })}
+              className={`rounded-lg border p-2 transition ${
+                activeExtra.pinned
+                  ? "border-violet-500/40 bg-violet-500/15 text-violet-300"
+                  : "border-white/10 text-gray-400 hover:bg-white/10"
+              }`}
+              title={activeExtra.pinned ? "Unpin" : "Pin"}
+            >
+              <Pin size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDeleteNote(activeNote.id)}
+              className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-red-500/15 hover:text-red-300"
+              title="Delete note"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        </div>
+
+        {/* Single unified smart formatting toolbar */}
+        <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] bg-[#10131b] px-4 py-2 sm:px-6">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleGlobalUndo(); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Undo (Ctrl+Z)">
+            <Undo2 size={14} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleGlobalRedo(); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Redo (Ctrl+Y)">
+            <Redo2 size={14} />
+          </button>
+          <div className="mx-1 h-4 w-px bg-white/10" />
+
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("bold"); }} className={`rounded-lg p-1.5 ${activeFormats.bold ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Bold">
+            <Bold size={15} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("italic"); }} className={`rounded-lg p-1.5 ${activeFormats.italic ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Italic">
+            <Italic size={15} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("underline"); }} className={`rounded-lg p-1.5 ${activeFormats.underline ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Underline">
+            <Underline size={15} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("strikeThrough"); }} className={`rounded-lg p-1.5 ${activeFormats.strike ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Strikethrough">
+            <Strikethrough size={15} />
+          </button>
+
+          <select
+            aria-label="Heading level"
+            value={["h1", "h2", "h3"].includes(activeFormats.block) ? activeFormats.block : "p"}
+            onChange={(e) => applyRichCommand("formatBlock", e.target.value.toUpperCase())}
+            className="ml-1 rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1 text-[11px] text-gray-200 outline-none"
+          >
+            <option value="p">Normal</option>
+            <option value="h1">H1</option>
+            <option value="h2">H2</option>
+            <option value="h3">H3</option>
+          </select>
+
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("formatBlock", "H2"); }} className="hidden rounded-lg p-1.5 text-gray-200 hover:bg-white/10 sm:inline-flex" title="Quick Heading">
+            <Heading1 size={14} />
+          </button>
+
+          <select
+            aria-label="Font size"
+            defaultValue="3"
+            onChange={(e) => applyRichCommand("fontSize", e.target.value)}
+            className="rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1 text-[11px] text-gray-200 outline-none"
+          >
+            <option value="2">Small</option>
+            <option value="3">Normal</option>
+            <option value="5">Large</option>
+          </select>
+
+          <label className="ml-1 inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[11px] text-gray-300 hover:bg-white/10" title="Text / Drawing color">
+            <input
+              type="color"
+              value={activeColor}
+              onChange={(e) => {
+                setActiveColor(e.target.value);
+                setDrawTool("pen");
+                applyRichCommand("foreColor", e.target.value);
+              }}
+              className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+            />
+            <span>Color</span>
+          </label>
+
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[11px] text-gray-300 hover:bg-white/10" title="Highlight color">
+            <Highlighter size={12} className="text-amber-300" />
+            <input
+              type="color"
+              value={highlightColor}
+              onChange={(e) => {
+                setHighlightColor(e.target.value);
+                applyRichCommand("hiliteColor", e.target.value);
+              }}
+              className="h-4 w-4 cursor-pointer rounded border-0 bg-transparent p-0"
+            />
+          </label>
+
+          <div className="mx-1 h-4 w-px bg-white/10" />
+
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("justifyLeft"); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Align left">
+            <AlignLeft size={14} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("justifyCenter"); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Align center">
+            <AlignCenter size={14} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("justifyRight"); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Align right">
+            <AlignRight size={14} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("insertUnorderedList"); }} className={`rounded-lg p-1.5 ${activeFormats.ul ? "bg-violet-600 text-white" : "text-gray-300 hover:bg-white/10"}`} title="Bullet list">
+            <List size={14} />
+          </button>
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("insertOrderedList"); }} className={`rounded-lg p-1.5 ${activeFormats.ol ? "bg-violet-600 text-white" : "text-gray-300 hover:bg-white/10"}`} title="Numbered list">
+            <ListOrdered size={14} />
+          </button>
+
+          <div className="mx-1 h-4 w-px bg-white/10" />
+
+          <button
+            type="button"
+            onClick={() => saveBlocks(activeNote.id, [...activeBlocks, { id: uid("txt"), type: "text", html: "" }])}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-200 hover:bg-white/10"
+          >
+            <Type size={13} /> Text
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              saveBlocks(activeNote.id, [
+                ...activeBlocks,
+                { id: uid("chk"), type: "checklist", items: [{ id: uid("item"), text: "", done: false }] },
+              ])
+            }
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-200 hover:bg-white/10"
+          >
+            <CheckSquare size={13} /> Checklist
+          </button>
+          <button
+            type="button"
+            onClick={() => saveBlocks(activeNote.id, [...activeBlocks, { id: uid("drw"), type: "drawing", dataUrl: null }])}
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-200 hover:bg-white/10"
+          >
+            <PenTool size={13} /> Drawing
+          </button>
+
+          <div className="mx-1 h-4 w-px bg-white/10" />
+
+          <button
+            type="button"
+            onClick={() => setDrawTool((t) => (t === "eraser" ? "pen" : "eraser"))}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] ${
+              drawTool === "eraser" ? "bg-violet-600 text-white" : "border border-white/10 text-gray-300 hover:bg-white/10"
+            }`}
+            title="Toggle Eraser"
+          >
+            <Eraser size={13} /> {drawTool === "eraser" ? "Eraser On" : "Eraser"}
+          </button>
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-gray-400">
+            <span>Size</span>
+            <input type="range" min={1} max={12} value={penSize} onChange={(e) => setPenSize(Number(e.target.value))} className="w-16 accent-violet-500" />
+          </label>
+        </div>
+
+        {/* Notebook body — all blocks together */}
+        <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-6">
+          <input
+            type="text"
+            value={activeNote.title}
+            onChange={(e) => {
+              updateNote(activeNote.id, { title: e.target.value, updatedAt: new Date().toISOString() });
+              flashSaved();
+            }}
+            placeholder="Note title..."
+            className="w-full bg-transparent text-2xl font-semibold text-white outline-none placeholder:text-gray-600"
+          />
+
+          {activeBlocks.map((block) => {
+            if (block.type === "text") {
+              return (
+                <RichTextBlock
+                  key={block.id}
+                  html={block.html}
+                  syncKey={historyVersion}
+                  canRemove={activeBlocks.length > 1}
+                  onChange={(nextHtml) =>
+                    saveBlocks(
+                      activeNote.id,
+                      activeBlocks.map((b) => (b.id === block.id ? { ...b, html: nextHtml } : b))
+                    )
+                  }
+                  onRemove={() =>
+                    saveBlocks(
+                      activeNote.id,
+                      activeBlocks.filter((b) => b.id !== block.id)
+                    )
+                  }
+                />
+              );
+            }
+
+            if (block.type === "checklist") {
+              return (
+                <div key={block.id} className="space-y-1.5 rounded-2xl border border-white/[0.08] bg-[#121620] p-3">
+                  <div className="mb-1 flex items-center justify-between text-[10px] text-gray-500">
+                    <span className="inline-flex items-center gap-1">
+                      <CheckSquare size={11} className="text-violet-300" /> Checklist
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveBlocks(
+                          activeNote.id,
+                          activeBlocks.filter((b) => b.id !== block.id)
+                        )
+                      }
+                      className="hover:text-red-300"
+                      aria-label="Remove checklist block"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                  {block.items.map((item) => (
+                    <div key={item.id} className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveBlocks(
+                            activeNote.id,
+                            activeBlocks.map((b) =>
+                              b.id === block.id && b.type === "checklist"
+                                ? {
+                                    ...b,
+                                    items: b.items.map((it) =>
+                                      it.id === item.id ? { ...it, done: !it.done } : it
+                                    ),
+                                  }
+                                : b
+                            )
+                          )
+                        }
+                        className="shrink-0 text-violet-300"
+                        aria-label={item.done ? "Uncheck task" : "Check task"}
+                      >
+                        {item.done ? <CheckSquare size={16} /> : <Square size={16} className="text-gray-500" />}
+                      </button>
+                      <input
+                        type="text"
+                        value={item.text}
+                        placeholder="Task..."
+                        onChange={(e) =>
+                          saveBlocks(
+                            activeNote.id,
+                            activeBlocks.map((b) =>
+                              b.id === block.id && b.type === "checklist"
+                                ? {
+                                    ...b,
+                                    items: b.items.map((it) =>
+                                      it.id === item.id ? { ...it, text: e.target.value } : it
+                                    ),
+                                  }
+                                : b
+                            )
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            const newItem: ChecklistItem = { id: uid("item"), text: "", done: false };
+                            saveBlocks(
+                              activeNote.id,
+                              activeBlocks.map((b) =>
+                                b.id === block.id && b.type === "checklist"
+                                  ? { ...b, items: [...b.items, newItem] }
+                                  : b
+                              )
+                            );
+                          }
+                        }}
+                        className={`min-w-0 flex-1 bg-transparent text-sm outline-none ${
+                          item.done ? "text-gray-500 line-through" : "text-gray-100"
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          saveBlocks(
+                            activeNote.id,
+                            activeBlocks.map((b) =>
+                              b.id === block.id && b.type === "checklist"
+                                ? { ...b, items: b.items.filter((it) => it.id !== item.id) }
+                                : b
+                            )
+                          )
+                        }
+                        className="text-gray-600 hover:text-red-300"
+                        aria-label="Remove item"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      saveBlocks(
+                        activeNote.id,
+                        activeBlocks.map((b) =>
+                          b.id === block.id && b.type === "checklist"
+                            ? { ...b, items: [...b.items, { id: uid("item"), text: "", done: false }] }
+                            : b
+                        )
+                      )
+                    }
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] text-violet-300 hover:text-violet-200"
+                  >
+                    <Plus size={12} /> Add item
+                  </button>
                 </div>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => setMode("text")} className={`rounded px-3 py-1.5 text-xs ${mode === "text" ? "bg-violet-500/20 text-violet-300" : "text-gray-400"}`}>Text</button>
-                <button onClick={() => setMode("draw")} className={`rounded px-3 py-1.5 text-xs ${mode === "draw" ? "bg-violet-500/20 text-violet-300" : "text-gray-400"}`}>Draw</button>
-              </div>
-              <div className="flex gap-2">
-                <button onClick={explainNote} className="rounded-lg border border-violet-500/20 bg-violet-500/10 px-3 py-2 text-xs text-violet-200 hover:bg-violet-500/15">Explain</button>
-                <button onClick={translateNote} disabled={aiLoading} className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/5 disabled:cursor-wait disabled:opacity-60">
-                  {aiLoading && <Loader2 size={13} className="animate-spin" />}
-                  {aiLoading ? "Translating with Mayura..." : "Translate"}
-                </button>
-                <button onClick={bilingualNote} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/5">Bilingual</button>
-                <button onClick={exportNote} className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Export note"><Download size={16} /></button>
-                <button onClick={() => deleteNote(active.id)} className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-red-400" title="Delete note"><Trash2 size={16} /></button>
-              </div>
+              );
+            }
+
+            return (
+              <DrawingBlock
+                key={block.id}
+                block={block}
+                penColor={activeColor}
+                penSize={penSize}
+                drawTool={drawTool}
+                onSave={(dataUrl) =>
+                  saveBlocks(
+                    activeNote.id,
+                    activeBlocks.map((b) => (b.id === block.id ? { ...b, dataUrl } : b))
+                  )
+                }
+                onRemove={() =>
+                  saveBlocks(
+                    activeNote.id,
+                    activeBlocks.filter((b) => b.id !== block.id)
+                  )
+                }
+              />
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // --- NOTES HOME VIEW ---
+  const renderCard = (note: (typeof notes)[number]) => {
+    const extra = extras[note.id] || {};
+    const blocks = extra.blocks || [];
+    const checklistCount = blocks.filter((b) => b.type === "checklist").length + (extra.checklist?.length ? 1 : 0);
+    const hasDrawing = blocks.some((b) => b.type === "drawing" && b.dataUrl) || Boolean(extra.drawingDataUrl);
+
+    return (
+      <div
+        key={note.id}
+        onClick={() => setActiveNoteId(note.id)}
+        className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#121620] p-4 transition hover:border-violet-500/40 hover:bg-violet-500/[0.04]"
+      >
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="truncate text-sm font-semibold text-white">{note.title?.trim() || "Untitled note"}</h3>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  patchExtra(note.id, { pinned: !extra.pinned });
+                }}
+                className={`rounded p-1 transition ${
+                  extra.pinned ? "text-violet-300" : "text-gray-600 opacity-0 group-hover:opacity-100 hover:text-gray-200"
+                }`}
+              >
+                <Pin size={13} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDeleteNote(note.id);
+                }}
+                className="rounded p-1 text-gray-600 opacity-0 transition group-hover:opacity-100 hover:text-red-300"
+              >
+                <Trash2 size={13} />
+              </button>
             </div>
+          </div>
+          <p className="mt-2 line-clamp-3 whitespace-pre-line text-xs leading-5 text-gray-400">
+            {note.content?.trim() || "Empty note"}
+          </p>
+        </div>
+        <div className="mt-4 flex items-center justify-between text-[10px] text-gray-500">
+          <span>{formatDate(note.updatedAt || note.createdAt)}</span>
+          <div className="flex items-center gap-2">
+            {checklistCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-violet-300">
+                <CheckSquare size={11} /> Checklist
+              </span>
+            )}
+            {hasDrawing && (
+              <span className="inline-flex items-center gap-1 text-sky-300">
+                <PenTool size={11} /> Sketch
+              </span>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
 
-            {mode === "text" ? (
-              <div>
-                <div className="flex gap-1 border-b border-white/[0.07] px-4 py-2">
-                  <button onClick={() => applyFormat("**", "**")} className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Bold"><Bold size={16} /></button>
-                  <button onClick={() => applyFormat("*", "*")} className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Italic"><Italic size={16} /></button>
-                  <button onClick={() => applyFormat("<u>", "</u>")} className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Underline"><Underline size={16} /></button>
-                </div>
-                <textarea id="note-editor" value={active.content} onChange={(e) => updateActive({ content: e.target.value })} placeholder="Start writing your note..." className="min-h-[200px] w-full resize-none bg-transparent text-sm leading-8 text-gray-200 outline-none placeholder:text-gray-600" />
-                {aiError && (
-                  <div className="mx-4 mb-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-200">{aiError}</div>
-                )}
-                {aiOutput && (
-                  <div className="mx-4 mb-2 rounded-xl border border-violet-500/20 bg-violet-500/[0.05] p-3">
-                    <div className="mb-1 flex items-center justify-between gap-3"><p className="text-xs font-medium text-violet-200">{aiOutput.title}</p><button onClick={() => setAiOutput(null)} className="text-[11px] text-gray-500 hover:text-white">Dismiss</button></div>
-                    <p className="whitespace-pre-wrap text-sm leading-7 text-gray-300">{aiOutput.body}</p>
-                    <p className="mt-1 text-[10px] text-gray-500">{aiOutput.isTranslation ? "Translated by Sarvam Mayura. Original note is unchanged; translated wording is not the literal original note text. [Page N] citations are preserved." : "Original note is unchanged. Sample mock output only."}</p>
-                    <div className="mt-2">
-                      <ListenControls key={`${aiOutput.speechLanguageCode || "auto"}-${aiOutput.body.slice(0, 40)}`} text={aiOutput.body} defaultLanguageCode={aiOutput.speechLanguageCode} />
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div>
-                <div className="flex gap-2 border-b border-white/[0.07] px-4 py-2">
-                  <button onClick={() => setTool("pen")} className={`rounded-lg p-2 ${tool === "pen" ? "bg-violet-500/20 text-violet-300" : "text-gray-400 hover:bg-white/5"}`} title="Pen"><PenTool size={16} /></button>
-                  <button onClick={() => setTool("highlighter")} className={`rounded-lg p-2 ${tool === "highlighter" ? "bg-violet-500/20 text-violet-300" : "text-gray-400 hover:bg-white/5"}`} title="Highlighter"><Highlighter size={16} /></button>
-                  <button onClick={() => setTool("eraser")} className={`rounded-lg p-2 ${tool === "eraser" ? "bg-violet-500/20 text-violet-300" : "text-gray-400 hover:bg-white/5"}`} title="Eraser"><Eraser size={16} /></button>
-                </div>
-                <textarea placeholder="Drawing workspace (demo)" className="min-h-[200px] w-full resize-none bg-transparent px-4 text-sm leading-8 text-gray-200 outline-none placeholder:text-gray-600" />
-                {aiError && (
-                  <div className="mx-4 mb-2 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-200">{aiError}</div>
-                )}
-                {aiOutput && (
-                  <div className="mx-4 mb-2 rounded-xl border border-violet-500/20 bg-violet-500/[0.05] p-3">
-                    <div className="mb-1 flex items-center justify-between gap-3"><p className="text-xs font-medium text-violet-200">{aiOutput.title}</p><button onClick={() => setAiOutput(null)} className="text-[11px] text-gray-500 hover:text-white">Dismiss</button></div>
-                    <p className="whitespace-pre-wrap text-sm leading-7 text-gray-300">{aiOutput.body}</p>
-                    <p className="mt-1 text-[10px] text-gray-500">{aiOutput.isTranslation ? "Translated by Sarvam Mayura. Original note is unchanged; translated wording is not the literal original note text. [Page N] citations are preserved." : "Original note is unchanged. Sample mock output only."}</p>
-                    <div className="mt-2">
-                      <ListenControls key={`${aiOutput.speechLanguageCode || "auto"}-${aiOutput.body.slice(0, 40)}`} text={aiOutput.body} defaultLanguageCode={aiOutput.speechLanguageCode} />
-                    </div>
-                  </div>
-                )}
-              </div>
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#0b0d12] text-white">
+      <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">My Notes</h1>
+            <p className="mt-1 text-xs text-gray-500">Write, add checklists, and sketch freely in the same note.</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleCreateNote}
+            className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500"
+          >
+            <Plus size={16} /> New Note
+          </button>
+        </div>
+
+        <div className="relative mt-6">
+          <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500" />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search notes by title or content..."
+            className="w-full rounded-xl border border-white/10 bg-[#121620] py-2.5 pl-10 pr-4 text-sm text-white outline-none placeholder:text-gray-500 focus:border-violet-500/50"
+          />
+        </div>
+
+        {filteredNotes.length === 0 ? (
+          <div className="mt-16 flex flex-col items-center justify-center text-center">
+            <NotebookPen size={34} className="mb-3 text-gray-600" />
+            <p className="text-sm font-medium text-gray-300">
+              {query.trim() ? "No notes match your search." : "No notes yet"}
+            </p>
+            {!query.trim() && (
+              <button
+                type="button"
+                onClick={handleCreateNote}
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500"
+              >
+                <Plus size={14} /> Create your first note
+              </button>
             )}
           </div>
         ) : (
-          <div className="flex-1 items-center justify-center p-10 text-center text-gray-500">Select or create a note.</div>
+          <div className="mt-6 space-y-6">
+            {pinnedNotes.length > 0 && (
+              <section>
+                <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-violet-300">Pinned</p>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{pinnedNotes.map(renderCard)}</div>
+              </section>
+            )}
+            {otherNotes.length > 0 && (
+              <section>
+                {pinnedNotes.length > 0 && (
+                  <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-gray-500">All Notes</p>
+                )}
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{otherNotes.map(renderCard)}</div>
+              </section>
+            )}
+          </div>
         )}
       </div>
     </div>
