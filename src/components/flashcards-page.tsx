@@ -1,76 +1,238 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
-import { Layers, Plus, ChevronLeft, ChevronRight, Shuffle, RotateCcw, BookOpen, Sparkles, X, Check, Clock3 } from "lucide-react";
-import { useWorkspaceContext } from "@/context/WorkspaceContext";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  Layers,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  Shuffle,
+  RotateCcw,
+  BookOpen,
+  Sparkles,
+  X,
+  Check,
+  Clock3,
+  Loader2,
+  Trash2,
+} from "lucide-react";
+import { getLibraryRepository } from "@/lib/repositories";
+import type { BookRecord } from "@/lib/repositories/types";
+import {
+  addFlashcardsBatch,
+  deleteFlashcard,
+  listFlashcards,
+  updateFlashcard,
+  type FlashcardMastery,
+  type FlashcardRecord,
+} from "@/lib/repositories/local/learning.local";
+import { generateBookLearningMaterial } from "@/lib/learning-client";
 import ModuleLanguageBar from "@/components/language/ModuleLanguageBar";
 import { getLanguagePreferences } from "@/lib/language-preferences";
-import { getLanguageLabel } from "@/lib/languages";
-import { generateMockExplanation } from "@/lib/explanation-service";
 
 export default function FlashcardsPage() {
-  const { decks, flashcards, addDeck, updateDeck, deleteDeck, addFlashcard, addFlashcards, updateFlashcard, deleteFlashcard, setFlashcardDifficulty, getDeckCards, findOrCreateDeck } = useWorkspaceContext();
-  const [lang, setLang] = useState(() => { const p = getLanguagePreferences(); return p.responseLanguage === "same_as_input" ? p.primaryLanguage : p.responseLanguage; });
-  const [showCreate, setShowCreate] = useState(false);
-  const [newDeckTitle, setNewDeckTitle] = useState("");
-  const [activeDeck, setActiveDeck] = useState("All");
+  const [books, setBooks] = useState<BookRecord[]>([]);
+  const [cards, setCards] = useState<FlashcardRecord[]>([]);
+  const [lang, setLang] = useState(() => {
+    const p = getLanguagePreferences();
+    return p.responseLanguage === "same_as_input" ? p.primaryLanguage : p.responseLanguage;
+  });
+
+  const [selectedBookId, setSelectedBookId] = useState<string>("");
+  const [activeDeckId, setActiveDeckId] = useState<string>("All");
+  const [genCount, setGenCount] = useState<number>(5);
+  const [fromPage, setFromPage] = useState<string>("");
+  const [toPage, setToPage] = useState<string>("");
+  const [busyGen, setBusyGen] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
+  const [genStatus, setGenStatus] = useState<string | null>(null);
+
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [studyMode, setStudyMode] = useState(false);
-  const [ratings, setRatings] = useState<Record<string, "easy" | "hard" | "good">>({});
-  const [showNative, setShowNative] = useState(false);
-  const [aiHelp, setAiHelp] = useState("");
+  const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
 
-  const decksList = useMemo(() => ["All", ...Array.from(new Set(decks.map((d) => d.title)))], [decks]);
-  const visible = useMemo(() => flashcards.filter((c) => activeDeck === "All" || c.deckId === activeDeck), [flashcards, activeDeck]);
-  const current = visible[index] || visible[0];
-  const reviewed = useMemo(() => Object.keys(ratings).length, [ratings]);
-  const due = useMemo(() => flashcards.filter((c) => !ratings[c.id]).length, [flashcards, ratings]);
+  // Manual card creation modal
+  const [showCreate, setShowCreate] = useState(false);
+  const [newCardBookId, setNewCardBookId] = useState<string>("");
+  const [newFront, setNewFront] = useState("");
+  const [newBack, setNewBack] = useState("");
+  const [newExplanation, setNewExplanation] = useState("");
+
+  const reload = useCallback(() => {
+    const libBooks = getLibraryRepository().listBooks();
+    const allCards = listFlashcards();
+    setBooks(libBooks);
+    setCards(allCards);
+    if (libBooks.length > 0 && !selectedBookId) {
+      setSelectedBookId(libBooks[0].id);
+      setNewCardBookId(libBooks[0].id);
+    }
+  }, [selectedBookId]);
+
+  useEffect(() => {
+    queueMicrotask(() => reload());
+  }, [reload]);
+
+  const bookMap = useMemo(() => {
+    const map = new Map<string, BookRecord>();
+    for (const b of books) map.set(b.id, b);
+    return map;
+  }, [books]);
+
+  const deckEntries = useMemo(() => {
+    const ids = new Set<string>();
+    for (const b of books) ids.add(b.id);
+    for (const c of cards) {
+      if (c.bookId) ids.add(c.bookId);
+    }
+    const list: Array<{ id: string; title: string; count: number; mastered: number }> = [
+      {
+        id: "All",
+        title: "All Books & Cards",
+        count: cards.length,
+        mastered: cards.filter((c) => c.mastery === "mastered").length,
+      },
+    ];
+    for (const id of ids) {
+      const bookCards = cards.filter((c) => c.bookId === id);
+      if (bookCards.length === 0 && !bookMap.has(id)) continue;
+      list.push({
+        id,
+        title: bookMap.get(id)?.title || "Saved Book",
+        count: bookCards.length,
+        mastered: bookCards.filter((c) => c.mastery === "mastered").length,
+      });
+    }
+    const generalCards = cards.filter((c) => !c.bookId);
+    if (generalCards.length > 0) {
+      list.push({
+        id: "__general__",
+        title: "General Study Cards",
+        count: generalCards.length,
+        mastered: generalCards.filter((c) => c.mastery === "mastered").length,
+      });
+    }
+    return list;
+  }, [books, cards, bookMap]);
+
+  const visible = useMemo(() => {
+    const filtered = cards.filter((c) => {
+      if (activeDeckId === "All") return true;
+      if (activeDeckId === "__general__") return !c.bookId;
+      return c.bookId === activeDeckId;
+    });
+    if (!shuffledOrder) return filtered;
+    const byId = new Map(filtered.map((c) => [c.id, c]));
+    const ordered: FlashcardRecord[] = [];
+    for (const id of shuffledOrder) {
+      const item = byId.get(id);
+      if (item) ordered.push(item);
+    }
+    for (const item of filtered) {
+      if (!shuffledOrder.includes(item.id)) ordered.push(item);
+    }
+    return ordered;
+  }, [cards, activeDeckId, shuffledOrder]);
+
+  const safeIndex = visible.length ? Math.min(index, visible.length - 1) : 0;
+  const current = visible[safeIndex];
+  const reviewed = useMemo(() => cards.filter((c) => c.reviewCount > 0).length, [cards]);
+  const due = useMemo(() => cards.filter((c) => c.mastery !== "mastered").length, [cards]);
+
+  const activeDeckTitle = deckEntries.find((d) => d.id === activeDeckId)?.title || "All Books & Cards";
 
   const handleShuffle = () => {
+    const ids = visible.map((c) => c.id);
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    setShuffledOrder(ids);
     setIndex(0);
     setFlipped(false);
   };
 
-  const next = () => { setFlipped(false); setIndex((i) => (i + 1) % Math.max(visible.length, 1)); };
-  const localize = (text: string) => {
-    if (!showNative || lang === "en" || lang === "same_as_input") return text;
-    const r = generateMockExplanation({ text, targetLanguage: lang, style: "simple", sourceLabel: "Flashcard" });
-    return r.explanation;
-  };
-  const explainCurrent = () => {
-    if (!current) return;
-    const r = generateMockExplanation({ text: current.back ?? current.question, targetLanguage: lang, style: "simple", sourceLabel: current.front ?? current.question });
-    setAiHelp(`Explanation (${getLanguageLabel(lang)} · sample mock): ${r.explanation}\n\nExample: ${r.simpleExample}`);
-    setFlipped(true);
-  };
-  const generateFromTopic = () => {
-    const deck = findOrCreateDeck(`${current?.deck || "Selected topic"} Flashcards`, {
-      language: lang,
-      description: `${current?.deck || "Selected topic"} flashcards`,
-    });
-    const cards = addFlashcards([{
-      deckId: deck.id,
-      question: `What is a key idea in "${current?.deck || "Selected topic"}"?`,
-      answer: `Key concept explanation using ${getLanguageLabel(lang)} preference (mock).`,
-      language: lang,
-    }]);
-    if (cards.length > 0) {
-      setAiHelp(`Generated ${cards.length} sample flashcard(s) for "${deck.title}" using ${getLanguageLabel(lang)} preference (mock).`);
-    }
-    setIndex(0); setFlipped(false);
-  };
-  const prev = () => { setFlipped(false); setIndex((i) => (i - 1 + visible.length) % Math.max(visible.length, 1)); };
-  const rate = (level: "easy" | "hard" | "good") => {
-    if (!current) return;
-    setRatings((r) => ({ ...r, [current.id]: level }));
-    setTimeout(next, 150);
+  const next = () => {
+    setFlipped(false);
+    setIndex((i) => (i + 1) % Math.max(visible.length, 1));
   };
 
-  const deckStats = (deckId: string) => {
-    const dcards = deckId === "All" ? flashcards : flashcards.filter((c) => c.deckId === deckId);
-    const done = dcards.filter((c) => ratings[c.id]).length;
-    return { total: dcards.length, done, pct: dcards.length ? Math.round((done / dcards.length) * 100) : 0 };
+  const prev = () => {
+    setFlipped(false);
+    setIndex((i) => (i - 1 + visible.length) % Math.max(visible.length, 1));
+  };
+
+  const rate = (level: "easy" | "good" | "hard") => {
+    if (!current) return;
+    const mastery: FlashcardMastery = level === "easy" ? "mastered" : "learning";
+    updateFlashcard(current.id, {
+      mastery,
+      incrementReview: true,
+    });
+    reload();
+    setTimeout(next, 120);
+  };
+
+  const handleGenerateFromBook = async () => {
+    const book = books.find((b) => b.id === selectedBookId);
+    if (!book || busyGen) return;
+    setBusyGen(true);
+    setGenError(null);
+    setGenStatus(null);
+    try {
+      const result = await generateBookLearningMaterial(book, {
+        mode: "flashcards",
+        language: lang,
+        count: genCount,
+        fromPage: fromPage.trim() || undefined,
+        toPage: toPage.trim() || undefined,
+      });
+      const created = Array.isArray(result.cards) ? addFlashcardsBatch(book.id, result.cards) : [];
+      if (created.length === 0) {
+        setGenError("No valid flashcards were returned. Try another page range.");
+        return;
+      }
+      reload();
+      setActiveDeckId(book.id);
+      setShuffledOrder(null);
+      setIndex(0);
+      setFlipped(false);
+      setGenStatus(`Generated ${created.length} flashcard(s) from "${book.title}".`);
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : "Failed to generate flashcards.");
+    } finally {
+      setBusyGen(false);
+    }
+  };
+
+  const handleCreateManualCard = () => {
+    const q = newFront.trim();
+    const a = newBack.trim();
+    if (!q || !a) return;
+    const targetBookId = newCardBookId && newCardBookId !== "__general__" ? newCardBookId : null;
+    addFlashcardsBatch(targetBookId, [
+      {
+        question: q,
+        answer: a,
+        explanation: newExplanation.trim(),
+        sourcePage: null,
+      },
+    ]);
+    setNewFront("");
+    setNewBack("");
+    setNewExplanation("");
+    setShowCreate(false);
+    reload();
+    if (targetBookId) setActiveDeckId(targetBookId);
+  };
+
+  const handleDeleteCurrent = () => {
+    if (!current) return;
+    deleteFlashcard(current.id);
+    setFlipped(false);
+    reload();
   };
 
   return (
@@ -78,102 +240,329 @@ export default function FlashcardsPage() {
       <div className="mx-auto max-w-[1300px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400"><Layers size={14} /> REMEMBER WHAT YOU LEARN</div>
+            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400">
+              <Layers size={14} /> REMEMBER WHAT YOU LEARN
+            </div>
             <h1 className="text-3xl font-semibold tracking-tight">Flashcards</h1>
-            <p className="mt-2 text-sm text-gray-500">Review key concepts with active recall and spaced practice.</p>
+            <p className="mt-2 text-sm text-gray-500">
+              Generate page-cited flashcards from your uploaded books using Sarvam 105B and practice active recall.
+            </p>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => setStudyMode((s) => !s)} className={`rounded-xl border px-4 py-3 text-sm font-medium ${studyMode ? "border-violet-500/40 bg-violet-500/10 text-violet-300" : "border-white/10 text-gray-300 hover:bg-white/5"}`}>{studyMode ? "Exit study mode" : "Study mode"}</button>
-            <button onClick={() => setShowCreate(true)} className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium hover:bg-violet-500"><Plus size={16} /> New card</button>
+            <button
+              onClick={() => setStudyMode((s) => !s)}
+              className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+                studyMode
+                  ? "border-violet-500/40 bg-violet-500/10 text-violet-300"
+                  : "border-white/10 text-gray-300 hover:bg-white/5"
+              }`}
+            >
+              {studyMode ? "Exit study mode" : "Study mode"}
+            </button>
+            <button
+              onClick={() => setShowCreate(true)}
+              className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium hover:bg-violet-500"
+            >
+              <Plus size={16} /> New card
+            </button>
           </div>
         </div>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[{ label: "Total cards", value: String(flashcards.length), sub: "Across all decks", icon: Layers }, { label: "Decks", value: String(decks.length), sub: "Organized by subject", icon: BookOpen }, { label: "Reviewed", value: String(reviewed), sub: "In this session (demo)", icon: Check }, { label: "Due for revision", value: String(due), sub: "Cards to revisit", icon: Clock3 }].map((s) => {
+          {[
+            { label: "Total cards", value: String(cards.length), sub: "Saved from your books", icon: Layers },
+            { label: "Book decks", value: String(Math.max(0, deckEntries.length - 1)), sub: "Organized by book", icon: BookOpen },
+            { label: "Reviewed", value: String(reviewed), sub: "Cards practiced", icon: Check },
+            { label: "Due for revision", value: String(due), sub: "Not yet mastered", icon: Clock3 },
+          ].map((s) => {
             const Icon = s.icon;
             return (
               <div key={s.label} className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
-                <div className="flex items-center justify-between"><span className="text-xs text-gray-500">{s.label}</span><Icon size={17} className="text-violet-400" /></div>
-                <p className="mt-3 text-2xl font-semibold">{s.value}</p><p className="mt-1 text-[11px] text-gray-500">{s.sub}</p>
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-gray-500">{s.label}</span>
+                  <Icon size={17} className="text-violet-400" />
+                </div>
+                <p className="mt-3 text-2xl font-semibold">{s.value}</p>
+                <p className="mt-1 text-[11px] text-gray-500">{s.sub}</p>
               </div>
             );
           })}
         </div>
 
-        <div className="mt-8 grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
-          <div className="space-y-4">
-            <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-4">
-              <h2 className="text-sm font-medium">Decks</h2>
-              <div className="mt-3 space-y-1">
-                {decks.map((d) => {
-                  const st = deckStats(d.id);
-                  return (
-                    <button key={d.id} onClick={() => { setActiveDeck(d.id); setIndex(0); setFlipped(false); }} className={`w-full rounded-lg px-3 py-2.5 text-left transition ${activeDeck === d.id ? "bg-violet-500/15 text-violet-300" : "text-gray-400 hover:bg-white/[0.04] hover:text-white"}`}>
-                      <div className="flex items-center justify-between text-sm"><span className="truncate">{d.title}</span><span className="text-[11px] text-gray-500">{st.total}</span></div>
-                      <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-violet-500" style={{ width: `${st.pct}%` }} /></div>
+        <div className="mt-8 grid gap-6 xl:grid-cols-[310px_minmax(0,1fr)]">
+          {!studyMode && (
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-4">
+                <h2 className="text-sm font-medium">Decks</h2>
+                <div className="mt-3 space-y-1">
+                  {deckEntries.map((d) => {
+                    const pct = d.count ? Math.round((d.mastered / d.count) * 100) : 0;
+                    return (
+                      <button
+                        key={d.id}
+                        onClick={() => {
+                          setActiveDeckId(d.id);
+                          setShuffledOrder(null);
+                          setIndex(0);
+                          setFlipped(false);
+                        }}
+                        className={`w-full rounded-lg px-3 py-2.5 text-left transition ${
+                          activeDeckId === d.id
+                            ? "bg-violet-500/15 text-violet-300"
+                            : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="truncate">{d.title}</span>
+                          <span className="text-[11px] text-gray-500">{d.count}</span>
+                        </div>
+                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+                          <div className="h-full rounded-full bg-violet-500" style={{ width: `${pct}%` }} />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4">
+                <div className="flex items-center gap-2 text-violet-300">
+                  <Sparkles size={15} />
+                  <span className="text-sm font-medium">Generate from Book (Sarvam 105B)</span>
+                </div>
+                {books.length === 0 ? (
+                  <div className="mt-3 text-xs leading-6 text-gray-400">
+                    <p>Upload a PDF book in My Library first to generate grounded flashcards.</p>
+                    <Link
+                      href="/library"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-500"
+                    >
+                      Go to My Library
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="mt-3 space-y-3">
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] text-gray-400">Select book</span>
+                      <select
+                        value={selectedBookId}
+                        onChange={(e) => setSelectedBookId(e.target.value)}
+                        className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-gray-200 outline-none focus:border-violet-500/50"
+                      >
+                        {books.map((b) => (
+                          <option key={b.id} value={b.id} className="bg-[#121620]">
+                            {b.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] text-gray-400">Cards</span>
+                        <select
+                          value={genCount}
+                          onChange={(e) => setGenCount(Number(e.target.value))}
+                          className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2 py-2 text-xs text-gray-200 outline-none"
+                        >
+                          <option value={3}>3</option>
+                          <option value={5}>5</option>
+                          <option value={8}>8</option>
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] text-gray-400">From pg</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="1"
+                          value={fromPage}
+                          onChange={(e) => setFromPage(e.target.value)}
+                          className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2 py-2 text-xs text-gray-200 outline-none"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[11px] text-gray-400">To pg</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="All"
+                          value={toPage}
+                          onChange={(e) => setToPage(e.target.value)}
+                          className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2 py-2 text-xs text-gray-200 outline-none"
+                        />
+                      </label>
+                    </div>
+
+                    <ModuleLanguageBar
+                      value={lang}
+                      onChange={setLang}
+                      label="Card language"
+                      note="Sarvam 105B generates cards in this language."
+                    />
+
+                    {genError && (
+                      <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] text-red-200">
+                        {genError}
+                      </p>
+                    )}
+                    {genStatus && (
+                      <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+                        {genStatus}
+                      </p>
+                    )}
+
+                    <button
+                      onClick={handleGenerateFromBook}
+                      disabled={busyGen || !selectedBookId}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2.5 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+                    >
+                      {busyGen ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                      {busyGen ? "Generating with Sarvam 105B..." : "Generate flashcards"}
                     </button>
-                  );
-                })}
+                  </div>
+                )}
               </div>
             </div>
+          )}
 
-            <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4">
-              <div className="flex items-center gap-2 text-violet-300"><Sparkles size={15} /><span className="text-sm font-medium">Generate from notes</span></div>
-              <p className="mt-2 text-xs leading-6 text-gray-400">Create sample cards using your language preference (mock).</p>
-              <ModuleLanguageBar value={lang} onChange={setLang} label="Flashcard language" note="Applies to generated/explained cards (sample mock)." />
-              <div className="mt-3 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-gray-400">Show explanation in selected language</span>
-                <button onClick={() => setShowNative((v)=>!v)} aria-pressed={showNative} className={`relative h-5 w-9 rounded-full transition ${showNative?"bg-violet-600":"bg-white/15"}`}><span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition ${showNative?"left-[18px]":"left-0.5"}`} /></button>
-              </div>
-              <button onClick={generateFromTopic} className="mt-3 w-full rounded-lg bg-violet-600/90 px-3 py-2 text-xs font-medium hover:bg-violet-500">Generate cards (demo)</button>
-              <button onClick={explainCurrent} className="mt-2 w-full rounded-lg border border-white/10 px-3 py-2 text-xs text-gray-200 hover:bg-white/[0.05]">Explain current card in my language</button>
-            </div>
-          </div>
-
-          <div className="space-y-4">
+          <div className={studyMode ? "xl:col-span-2" : ""}>
             <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><p className="text-xs text-gray-500">{activeDeck} · Card {visible.length ? index + 1 : 0} of {visible.length}</p><h2 className="mt-1 text-base font-medium">Practice card</h2></div>
+                <div>
+                  <p className="text-xs text-gray-500">
+                    {activeDeckTitle} · Card {visible.length ? safeIndex + 1 : 0} of {visible.length}
+                  </p>
+                  <h2 className="mt-1 text-base font-medium">Practice card</h2>
+                </div>
                 <div className="flex items-center gap-2">
-                  <button onClick={handleShuffle} className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Shuffle"><Shuffle size={16} /></button>
-                  <button onClick={() => { setFlipped(false); setIndex(0); }} className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-white" title="Restart"><RotateCcw size={16} /></button>
+                  <button
+                    onClick={handleShuffle}
+                    disabled={visible.length < 2}
+                    className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-white disabled:opacity-40"
+                    title="Shuffle"
+                  >
+                    <Shuffle size={16} />
+                  </button>
+                  <button
+                    onClick={() => {
+                      setShuffledOrder(null);
+                      setFlipped(false);
+                      setIndex(0);
+                    }}
+                    className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-white/5 hover:text-white"
+                    title="Restart"
+                  >
+                    <RotateCcw size={16} />
+                  </button>
+                  {current && (
+                    <button
+                      onClick={handleDeleteCurrent}
+                      className="rounded-lg border border-white/10 p-2 text-gray-400 hover:bg-red-500/10 hover:text-red-300"
+                      title="Delete card"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </div>
               </div>
 
               {current ? (
                 <>
                   <button onClick={() => setFlipped((f) => !f)} className="group mt-6 w-full [perspective:1200px]">
-                    <div className="relative min-h-[300px] w-full rounded-2xl border border-white/10 bg-gradient-to-b from-[#171c28] to-[#121620] p-8 text-center transition duration-300" style={{ transformStyle: "preserve-3d" }}>
-                      <p className="mb-4 text-[10px] font-semibold uppercase tracking-[2px] text-violet-400">{flipped ? "Answer" : "Question"}</p>
-                      <div className="flex min-h-[180px] items-center justify-center">
-                        <p className="max-w-[560px] text-xl leading-9 text-gray-100 sm:text-2xl">{flipped ? localize(current.back ?? current.question) : current.front}</p>
+                    <div
+                      className="relative min-h-[300px] w-full rounded-2xl border border-white/10 bg-gradient-to-b from-[#171c28] to-[#121620] p-8 text-center transition duration-300"
+                      style={{ transformStyle: "preserve-3d" }}
+                    >
+                      <div className="mb-4 flex items-center justify-center gap-2">
+                        <span className="text-[10px] font-semibold uppercase tracking-[2px] text-violet-400">
+                          {flipped ? "Answer" : "Question"}
+                        </span>
+                        {current.sourcePage && (
+                          <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-300">
+                            Page {current.sourcePage}
+                          </span>
+                        )}
                       </div>
-                      <p className="mt-4 text-xs text-gray-500">Click card to {flipped ? "see question" : "reveal answer"}</p>
+                      <div className="flex min-h-[180px] flex-col items-center justify-center gap-3">
+                        <p className="max-w-[580px] text-xl leading-9 text-gray-100 sm:text-2xl">
+                          {flipped ? current.answer : current.question}
+                        </p>
+                        {flipped && current.explanation && (
+                          <p className="max-w-[540px] text-xs leading-6 text-gray-400">{current.explanation}</p>
+                        )}
+                      </div>
+                      <p className="mt-4 text-xs text-gray-500">
+                        Click card to {flipped ? "see question" : "reveal answer"}
+                      </p>
                     </div>
                   </button>
-                  {aiHelp && <p className="mt-4 whitespace-pre-wrap rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-xs leading-6 text-gray-400">{aiHelp}</p>}
-                  {showNative && flipped && lang !== "en" && lang !== "same_as_input" && <p className="mt-3 text-[11px] text-gray-500">Original answer: <span className="text-gray-300">{current.back}</span></p>}
 
                   <div className="mt-5 flex items-center justify-between gap-3">
-                    <button onClick={prev} className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5"><ChevronLeft size={16} /> Previous</button>
+                    <button
+                      onClick={prev}
+                      className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5"
+                    >
+                      <ChevronLeft size={16} /> Previous
+                    </button>
                     <div className="hidden items-center gap-2 sm:flex">
-                      <button onClick={() => rate("hard")} className="rounded-lg bg-red-500/15 px-4 py-2 text-xs font-medium text-red-300 hover:bg-red-500/25">Hard</button>
-                      <button onClick={() => rate("good")} className="rounded-lg bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/25">Medium</button>
-                      <button onClick={() => rate("easy")} className="rounded-lg bg-emerald-500/15 px-4 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-300/25">Easy</button>
+                      <button
+                        onClick={() => rate("hard")}
+                        className="rounded-lg bg-red-500/15 px-4 py-2 text-xs font-medium text-red-300 hover:bg-red-500/25"
+                      >
+                        Hard
+                      </button>
+                      <button
+                        onClick={() => rate("good")}
+                        className="rounded-lg bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+                      >
+                        Medium
+                      </button>
+                      <button
+                        onClick={() => rate("easy")}
+                        className="rounded-lg bg-emerald-500/15 px-4 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25"
+                      >
+                        Easy (Mastered)
+                      </button>
                     </div>
-                    <button onClick={next} className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5">Next <ChevronRight size={16} /></button>
+                    <button
+                      onClick={next}
+                      className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5"
+                    >
+                      Next <ChevronRight size={16} />
+                    </button>
                   </div>
                   <div className="mt-4 flex items-center justify-center gap-2 sm:hidden">
-                    <button onClick={() => rate("hard")} className="rounded-lg bg-red-500/15 px-4 py-2 text-xs font-medium text-red-300">Hard</button>
-                    <button onClick={() => rate("good")} className="rounded-lg bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-300">Medium</button>
-                    <button onClick={() => rate("easy")} className="rounded-lg bg-emerald-500/15 px-4 py-2 text-xs font-medium text-emerald-300">Easy</button>
+                    <button
+                      onClick={() => rate("hard")}
+                      className="rounded-lg bg-red-500/15 px-4 py-2 text-xs font-medium text-red-300"
+                    >
+                      Hard
+                    </button>
+                    <button
+                      onClick={() => rate("good")}
+                      className="rounded-lg bg-amber-500/15 px-4 py-2 text-xs font-medium text-amber-300"
+                    >
+                      Medium
+                    </button>
+                    <button
+                      onClick={() => rate("easy")}
+                      className="rounded-lg bg-emerald-500/15 px-4 py-2 text-xs font-medium text-emerald-300"
+                    >
+                      Easy
+                    </button>
                   </div>
                 </>
               ) : (
                 <div className="mt-6 flex flex-col items-center rounded-2xl border border-dashed border-white/10 py-16 text-center">
                   <Layers size={30} className="text-gray-600" />
-                  <p className="mt-4 text-sm text-gray-400">No cards in this deck yet.</p>
-                  <button onClick={() => setShowCreate(true)} className="mt-4 text-sm text-violet-400">Create a card</button>
+                  <p className="mt-4 text-sm text-gray-400">No flashcards in this deck yet.</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    Generate cards from an uploaded book on the left or create one manually.
+                  </p>
+                  <button onClick={() => setShowCreate(true)} className="mt-4 text-sm text-violet-400 hover:underline">
+                    Create a card
+                  </button>
                 </div>
               )}
             </div>
@@ -181,27 +570,74 @@ export default function FlashcardsPage() {
         </div>
 
         {showCreate && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setShowCreate(false)}>
-            <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#171c27] p-6" onClick={(e) => e.stopPropagation()}>
-              <div className="flex items-center justify-between"><h3 className="text-lg font-semibold">Create flashcard</h3><button onClick={() => setShowCreate(false)} className="rounded-lg p-2 text-gray-400 hover:bg-white/10"><X size={18} /></button></div>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+            onClick={() => setShowCreate(false)}
+          >
+            <div
+              className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#171c27] p-6"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold">Create flashcard</h3>
+                <button
+                  onClick={() => setShowCreate(false)}
+                  className="rounded-lg p-2 text-gray-400 hover:bg-white/10"
+                >
+                  <X size={18} />
+                </button>
+              </div>
               <div className="mt-5 space-y-4">
                 <label className="block">
-                  <span className="mb-2 block text-xs text-gray-400">Deck</span>
-                  <select className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50">
-                    {[...decks].map((d) => (
-                      <option key={d.id} className="bg-[#121620]">{d.title}</option>
+                  <span className="mb-2 block text-xs text-gray-400">Book / Deck</span>
+                  <select
+                    value={newCardBookId}
+                    onChange={(e) => setNewCardBookId(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+                  >
+                    <option value="__general__" className="bg-[#121620]">
+                      General Study Cards
+                    </option>
+                    {books.map((b) => (
+                      <option key={b.id} value={b.id} className="bg-[#121620]">
+                        {b.title}
+                      </option>
                     ))}
                   </select>
                 </label>
                 <label className="block">
                   <span className="mb-2 block text-xs text-gray-400">Front (question)</span>
-                  <textarea className="w-full resize-none rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50" rows={3} />
+                  <textarea
+                    value={newFront}
+                    onChange={(e) => setNewFront(e.target.value)}
+                    className="w-full resize-none rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+                    rows={3}
+                  />
                 </label>
                 <label className="block">
                   <span className="mb-2 block text-xs text-gray-400">Back (answer)</span>
-                  <textarea className="w-full resize-none rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50" rows={3} />
+                  <textarea
+                    value={newBack}
+                    onChange={(e) => setNewBack(e.target.value)}
+                    className="w-full resize-none rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+                    rows={3}
+                  />
                 </label>
-                <button onClick={() => setShowCreate(false)} className="w-full rounded-xl bg-violet-600 py-3 text-sm font-medium hover:bg-violet-500">Create card</button>
+                <label className="block">
+                  <span className="mb-2 block text-xs text-gray-400">Explanation (optional)</span>
+                  <input
+                    value={newExplanation}
+                    onChange={(e) => setNewExplanation(e.target.value)}
+                    className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm outline-none focus:border-violet-500/50"
+                  />
+                </label>
+                <button
+                  onClick={handleCreateManualCard}
+                  disabled={!newFront.trim() || !newBack.trim()}
+                  className="w-full rounded-xl bg-violet-600 py-3 text-sm font-medium hover:bg-violet-500 disabled:opacity-50"
+                >
+                  Create card
+                </button>
               </div>
             </div>
           </div>

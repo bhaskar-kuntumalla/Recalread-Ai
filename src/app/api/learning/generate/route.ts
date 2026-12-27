@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { resolveDocumentOwner } from "@/lib/document-owner";
+import { getOwnedDocument, UUID_PATTERN } from "@/lib/pdf-documents";
+import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
+import { getCachedDocumentPages, setCachedDocumentPages } from "@/lib/document-cache";
 
 // Dedicated learning artifact generator using existing Sarvam 105B (leaves /api/chat/route.ts untouched).
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v2/chat/completions";
@@ -9,6 +13,8 @@ const SARVAM_MODEL = "sarvam-105b";
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_PAGES = 25;
 const MAX_CONTEXT_CHARS = 30000;
+
+export const maxDuration = 60;
 
 function jsonError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -18,11 +24,38 @@ function normalizeWhitespace(text: string): string {
   return text.replace(/\r/g, "\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-async function extractPagesFromPdf(
-  bytes: Uint8Array,
+function formatPagesWithinBudget(
+  pages: Array<{ page: number; text: string }>,
   fromPage?: number | null,
   toPage?: number | null
-): Promise<{ text: string; totalPages: number }> {
+): string {
+  const filtered = pages.filter((p) => {
+    if (fromPage && p.page < fromPage) return false;
+    if (toPage && p.page > toPage) return false;
+    return p.text.trim().length > 0;
+  });
+
+  const chunks: string[] = [];
+  let total = 0;
+  for (const p of filtered) {
+    const block = `[Page ${p.page}]\n${p.text.trim()}`;
+    if (total + block.length > MAX_CONTEXT_CHARS) {
+      const remaining = MAX_CONTEXT_CHARS - total;
+      if (remaining > 80) {
+        chunks.push(block.slice(0, remaining));
+      }
+      break;
+    }
+    chunks.push(block);
+    total += block.length + 2;
+  }
+  return chunks.join("\n\n").trim();
+}
+
+async function extractAllPagesFromPdfBytes(
+  bytes: Uint8Array,
+  maxPagesToRead = 500
+): Promise<{ pages: Array<{ page: number; text: string }>; totalPages: number }> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const data = new Uint8Array(bytes);
   type PdfDoc = {
@@ -42,36 +75,147 @@ async function extractPagesFromPdf(
   const pdf = await task.promise;
   const totalPages = pdf.numPages || 0;
   if (totalPages < 1) throw new Error("PDF has no readable pages.");
-  if (totalPages > MAX_PAGES) {
-    throw new Error(`PDF has ${totalPages} pages. AI generation currently supports up to ${MAX_PAGES} pages.`);
-  }
 
-  const start = fromPage && fromPage >= 1 ? Math.min(fromPage, totalPages) : 1;
-  const end = toPage && toPage >= start ? Math.min(toPage, totalPages) : totalPages;
-
-  const chunks: string[] = [];
-  let total = 0;
-  for (let p = start; p <= end; p++) {
+  const limit = Math.min(totalPages, maxPagesToRead);
+  const pages: Array<{ page: number; text: string }> = [];
+  for (let p = 1; p <= limit; p++) {
     const page = await pdf.getPage(p);
     const content = await page.getTextContent();
     const pageText = normalizeWhitespace(
       (content.items || []).map((i) => (typeof i?.str === "string" ? i.str : "")).join(" ")
     );
-    if (!pageText) continue;
-    const block = `[Page ${p}]\n${pageText}`;
-    if (total + block.length > MAX_CONTEXT_CHARS) {
-      chunks.push(block.slice(0, MAX_CONTEXT_CHARS - total));
-      break;
+    if (pageText) {
+      pages.push({ page: p, text: pageText });
     }
-    chunks.push(block);
-    total += block.length;
   }
+  return { pages, totalPages };
+}
 
-  const combined = chunks.join("\n\n").trim();
+async function extractPagesFromPdf(
+  bytes: Uint8Array,
+  fromPage?: number | null,
+  toPage?: number | null
+): Promise<{ text: string; totalPages: number }> {
+  const { pages, totalPages } = await extractAllPagesFromPdfBytes(bytes, MAX_PAGES + 1);
+  if (totalPages > MAX_PAGES) {
+    throw new Error(`PDF has ${totalPages} pages. Direct file generation supports up to ${MAX_PAGES} pages; use a stored document ID for larger books.`);
+  }
+  const combined = formatPagesWithinBudget(pages, fromPage, toPage);
   if (!combined) {
     throw new Error("No selectable text found in the selected PDF pages.");
   }
   return { text: combined, totalPages };
+}
+
+async function loadAuthorizedDocumentContext(params: {
+  request: NextRequest;
+  documentId: string;
+  fromPage: number | null;
+  toPage: number | null;
+}): Promise<{ ok: true; text: string; fileName: string } | { ok: false; status: number; error: string }> {
+  const { request, documentId, fromPage, toPage } = params;
+  if (!UUID_PATTERN.test(documentId)) {
+    return { ok: false, status: 404, error: "Document not found." };
+  }
+
+  const owner = resolveDocumentOwner(request);
+  if (owner.issuedToken) {
+    return { ok: false, status: 404, error: "Document not found." };
+  }
+
+  let service;
+  try {
+    service = getServiceSupabase();
+  } catch (e) {
+    if (e instanceof ServiceConfigError) {
+      return { ok: false, status: 503, error: "Document storage is not configured on the server." };
+    }
+    throw e;
+  }
+
+  const doc = await getOwnedDocument(service, documentId, owner.ownerKey).catch(() => null);
+  if (!doc) {
+    return { ok: false, status: 404, error: "Document not found." };
+  }
+  if (doc.status === "failed") {
+    return {
+      ok: false,
+      status: 422,
+      error: doc.last_error || `"${doc.file_name}" failed processing. Please retry or re-upload.`,
+    };
+  }
+  if (doc.status !== "ready") {
+    return {
+      ok: false,
+      status: 409,
+      error: `"${doc.file_name}" is still being processed. Please wait until it is ready.`,
+    };
+  }
+
+  let cached = getCachedDocumentPages(doc.id);
+  if (!cached) {
+    if (doc.has_extractable_text === false) {
+      const { data: chunks, error: chunkErr } = await service
+        .from("pdf_ocr_chunks")
+        .select("chunk_index, page_texts")
+        .eq("document_id", doc.id)
+        .eq("status", "done")
+        .order("chunk_index", { ascending: true });
+      if (chunkErr) {
+        return { ok: false, status: 500, error: `Unable to load OCR text for "${doc.file_name}".` };
+      }
+      const merged: Array<{ page: number; text: string }> = [];
+      for (const chunk of chunks ?? []) {
+        const pts = Array.isArray((chunk as { page_texts?: unknown }).page_texts)
+          ? ((chunk as { page_texts: Array<{ page?: unknown; text?: unknown }> }).page_texts)
+          : [];
+        for (const pt of pts) {
+          const pNum = Number(pt?.page);
+          const pText = typeof pt?.text === "string" ? normalizeWhitespace(pt.text) : "";
+          if (Number.isInteger(pNum) && pNum >= 1 && pText) {
+            merged.push({ page: pNum, text: pText });
+          }
+        }
+      }
+      merged.sort((a, b) => a.page - b.page);
+      cached = {
+        pages: merged,
+        totalPages: doc.page_count || (merged.length > 0 ? merged[merged.length - 1].page : 0),
+        usedOcr: true,
+        cachedAt: Date.now(),
+      };
+    } else {
+      const { data: blob, error: downloadError } = await service.storage
+        .from(PDF_BUCKET)
+        .download(doc.storage_path);
+      if (downloadError || !blob) {
+        return { ok: false, status: 502, error: `Could not retrieve "${doc.file_name}" from storage.` };
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      try {
+        const extracted = await extractAllPagesFromPdfBytes(bytes, 500);
+        cached = {
+          pages: extracted.pages,
+          totalPages: doc.page_count || extracted.totalPages,
+          usedOcr: false,
+          cachedAt: Date.now(),
+        };
+      } catch {
+        return { ok: false, status: 400, error: `Could not read "${doc.file_name}". It may be damaged or unsupported.` };
+      }
+    }
+    setCachedDocumentPages(doc.id, {
+      pages: cached.pages,
+      totalPages: cached.totalPages,
+      usedOcr: cached.usedOcr,
+    });
+  }
+
+  const text = formatPagesWithinBudget(cached.pages, fromPage, toPage);
+  if (!text) {
+    return { ok: false, status: 422, error: `No readable text found in "${doc.file_name}" for the selected pages.` };
+  }
+  return { ok: true, text, fileName: doc.file_name };
 }
 
 function extractJsonObject(raw: string): Record<string, unknown> | null {
@@ -100,34 +244,81 @@ export async function POST(request: NextRequest) {
     return jsonError("AI service is not configured. Missing SARVAM_API_KEY.", 500);
   }
 
-  let form: FormData;
-  try {
-    form = await request.formData();
-  } catch {
-    return jsonError("Expected multipart/form-data request.");
+  let mode = "";
+  let scope = "book";
+  let difficulty = "medium";
+  let count = 5;
+  let fromPage: number | null = null;
+  let toPage: number | null = null;
+  let languageHint = "auto";
+  let chapterLabel = "";
+  let rawText = "";
+  let documentId = "";
+  let file: File | null = null;
+
+  const contentType = request.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    let body: Record<string, unknown>;
+    try {
+      const parsed: unknown = await request.json();
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return jsonError("Invalid JSON request body.");
+      }
+      body = parsed as Record<string, unknown>;
+    } catch {
+      return jsonError("Invalid JSON request body.");
+    }
+    mode = typeof body.mode === "string" ? body.mode.trim() : "";
+    scope = typeof body.scope === "string" && body.scope.trim() ? body.scope.trim() : "book";
+    difficulty = typeof body.difficulty === "string" && body.difficulty.trim() ? body.difficulty.trim() : "medium";
+    count = Math.max(2, Math.min(12, Number.parseInt(String(body.count ?? "5"), 10) || 5));
+    const fp = Number.parseInt(String(body.fromPage ?? ""), 10);
+    const tp = Number.parseInt(String(body.toPage ?? ""), 10);
+    fromPage = Number.isFinite(fp) && fp >= 1 ? fp : null;
+    toPage = Number.isFinite(tp) && tp >= 1 ? tp : null;
+    languageHint = typeof body.language === "string" && body.language.trim() ? body.language.trim().slice(0, 40) : "auto";
+    chapterLabel = typeof body.chapterLabel === "string" ? body.chapterLabel.trim().slice(0, 120) : "";
+    rawText = typeof body.text === "string" ? body.text.trim() : "";
+    documentId = typeof body.documentId === "string" ? body.documentId.trim() : "";
+  } else {
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return jsonError("Expected multipart/form-data or application/json request.");
+    }
+    mode = String(form.get("mode") || "").trim();
+    scope = String(form.get("scope") || "book").trim();
+    difficulty = String(form.get("difficulty") || "medium").trim();
+    count = Math.max(2, Math.min(12, Number.parseInt(String(form.get("count") || "5"), 10) || 5));
+    const fp = Number.parseInt(String(form.get("fromPage") || ""), 10);
+    const tp = Number.parseInt(String(form.get("toPage") || ""), 10);
+    fromPage = Number.isFinite(fp) && fp >= 1 ? fp : null;
+    toPage = Number.isFinite(tp) && tp >= 1 ? tp : null;
+    languageHint = String(form.get("language") || "auto").trim().slice(0, 40);
+    chapterLabel = String(form.get("chapterLabel") || "").trim().slice(0, 120);
+    rawText = String(form.get("text") || "").trim();
+    documentId = String(form.get("documentId") || "").trim();
+    const formFile = form.get("file");
+    if (formFile instanceof File && formFile.size > 0) {
+      file = formFile;
+    }
   }
 
-  const mode = String(form.get("mode") || "").trim();
   if (mode !== "summary" && mode !== "flashcards" && mode !== "quiz") {
     return jsonError("Invalid generation mode. Use summary, flashcards, or quiz.");
   }
 
-  const scope = String(form.get("scope") || "book").trim();
-  const difficulty = String(form.get("difficulty") || "medium").trim();
-  const count = Math.max(2, Math.min(12, Number.parseInt(String(form.get("count") || "5"), 10) || 5));
-  const fromPageRaw = Number.parseInt(String(form.get("fromPage") || ""), 10);
-  const toPageRaw = Number.parseInt(String(form.get("toPage") || ""), 10);
-  const fromPage = Number.isFinite(fromPageRaw) && fromPageRaw >= 1 ? fromPageRaw : null;
-  const toPage = Number.isFinite(toPageRaw) && toPageRaw >= 1 ? toPageRaw : null;
-  const languageHint = String(form.get("language") || "auto").trim().slice(0, 40);
-  const chapterLabel = String(form.get("chapterLabel") || "").trim().slice(0, 120);
-  const rawText = String(form.get("text") || "").trim();
-  const file = form.get("file");
-
   let contextText = rawText.slice(0, MAX_CONTEXT_CHARS);
-  if (file instanceof File && file.size > 0) {
+  if (documentId) {
+    const loaded = await loadAuthorizedDocumentContext({ request, documentId, fromPage, toPage });
+    if (!loaded.ok) {
+      return jsonError(loaded.error, loaded.status);
+    }
+    contextText = loaded.text;
+  } else if (file) {
     if (file.size > MAX_PDF_BYTES) {
-      return jsonError("PDF exceeds the 10 MB limit for AI learning generation.");
+      return jsonError("PDF exceeds the 10 MB limit for direct AI learning generation.");
     }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
@@ -139,7 +330,7 @@ export async function POST(request: NextRequest) {
   }
 
   if (!contextText) {
-    return jsonError("Provide a PDF file or text content to generate learning material.");
+    return jsonError("Provide an authorized documentId, a PDF file, or text content to generate learning material.");
   }
 
   const resolvedLang = resolveLanguagePreference(languageHint, chapterLabel || contextText.slice(0, 400));

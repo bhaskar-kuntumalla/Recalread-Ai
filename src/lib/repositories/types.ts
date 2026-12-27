@@ -123,6 +123,8 @@ export type BookRecord = {
   sha256Hash: string;
   /** Content-addressed key into BlobStore (collision-safe). */
   blobKey: string;
+  /** Optional server-side pdf_documents.id when uploaded to private Supabase Storage. */
+  documentId?: string;
   pageCount: number | null;
   folderId: string | null;
   collectionIds: string[];
@@ -213,7 +215,7 @@ export interface LibraryRepository {
   getBook(id: string): BookRecord | null;
   findBookByHashAndSize(sha256Hash: string, fileSizeBytes: number): BookRecord | null;
   saveBook(record: BookRecord): StorageSaveResult<BookRecord>;
-  updateBook(id: string, patch: Partial<Pick<BookRecord, "title" | "author" | "folderId" | "collectionIds" | "tags" | "pageCount" | "extractionStatus" | "extractionError" | "lastOpenedAt">>): StorageSaveResult<BookRecord | null>;
+  updateBook(id: string, patch: Partial<Pick<BookRecord, "title" | "author" | "folderId" | "collectionIds" | "tags" | "pageCount" | "documentId" | "extractionStatus" | "extractionError" | "lastOpenedAt">>): StorageSaveResult<BookRecord | null>;
   deleteBook(id: string): StorageSaveResult<BookRecord | null>;
 
   listImages(): ImageRecord[];

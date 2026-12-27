@@ -29,6 +29,7 @@ import LinkImagesModal from "@/components/library/LinkImagesModal";
 import { formatRelativeTime } from "@/lib/conversation-utils";
 import { formatFileSize } from "@/lib/file-validation";
 import { getLanguagePreferences } from "@/lib/language-preferences";
+import { generateBookLearningMaterial } from "@/lib/learning-client";
 import { getBlobStore, getConversationRepository, getLibraryRepository } from "@/lib/repositories";
 import {
   addFlashcardsBatch,
@@ -186,34 +187,17 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
     setBusyGen(true);
     setGenError(null);
     try {
-      const pdfBlob = await blobs.getBlob(book.blobKey);
-      if (!pdfBlob) {
-        setGenError("Local PDF binary is missing. Re-upload this book in My Library first.");
-        return;
-      }
       const langPrefs = getLanguagePreferences();
-      const form = new FormData();
-      form.append("file", new File([pdfBlob], book.fileName, { type: "application/pdf" }));
-      form.append("mode", params.mode);
-      form.append("language", langPrefs.responseLanguage || "same_as_input");
-      if (params.scope) form.append("scope", params.scope);
-      if (params.fromPage) form.append("fromPage", params.fromPage);
-      if (params.toPage) form.append("toPage", params.toPage);
-      if (params.label) form.append("chapterLabel", params.label);
-      if (params.count) form.append("count", String(params.count));
-      if (params.difficulty) form.append("difficulty", params.difficulty);
-
-      const resp = await fetch("/api/learning/generate", { method: "POST", body: form });
-      const data = (await resp.json()) as {
-        error?: string;
-        summary?: string;
-        cards?: Array<{ question: string; answer: string; explanation?: string; sourcePage?: number | null }>;
-        questions?: Omit<QuizQuestion, "id">[];
-      };
-      if (!resp.ok) {
-        setGenError(data.error || "Generation failed. Please retry.");
-        return;
-      }
+      const data = await generateBookLearningMaterial(book, {
+        mode: params.mode,
+        language: langPrefs.responseLanguage || "same_as_input",
+        scope: params.scope,
+        fromPage: params.fromPage,
+        toPage: params.toPage,
+        label: params.label,
+        count: params.count,
+        difficulty: params.difficulty,
+      });
       if (params.mode === "summary" && data.summary) {
         addSummary({
           bookId: book.id,
@@ -241,8 +225,8 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         setQuizSubmitted(null);
       }
       reload();
-    } catch {
-      setGenError("Network error while generating learning material. Please retry.");
+    } catch (err) {
+      setGenError(err instanceof Error ? err.message : "Network error while generating learning material. Please retry.");
     } finally {
       setBusyGen(false);
     }
