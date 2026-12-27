@@ -15,9 +15,18 @@ const AUDIO_START_EVENT = "rr-audio-start";
 const MAX_SPEECH_CHARS = 2500;
 
 function cleanTextForSpeech(text: string): string {
+  // Strip ATX Markdown heading markers (# .. ######) only at the start of lines,
+  // preserving legitimate # characters inside code or normal text.
   return text
     .replace(/\[(?:Pages?|pages?)\s*\d+(?:\s*[-–]\s*\d+)?\]/g, " ")
+    .replace(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*$/gm, "$1.")
+    .replace(/^ {0,3}[-*+][ \t]+/gm, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\r?\n+/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/\.\./g, ".")
     .trim();
 }
 
