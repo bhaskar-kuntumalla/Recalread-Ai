@@ -4,7 +4,6 @@ import { resolveDocumentOwner } from "@/lib/document-owner";
 import { ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { UUID_PATTERN, getOwnedDocument, jsonError, toPublicDocument } from "@/lib/pdf-documents";
 
-export const runtime = "nodejs";
 export const maxDuration = 15;
 
 type RouteContext = { params: Promise<{ id: string }> };

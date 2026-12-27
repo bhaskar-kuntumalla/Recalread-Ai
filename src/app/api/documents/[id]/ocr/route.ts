@@ -5,7 +5,6 @@ import { ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { UUID_PATTERN, getOwnedDocument, jsonError } from "@/lib/pdf-documents";
 import { DEFAULT_OCR_LANGUAGE, getOcrProgress, runOcrStep } from "@/lib/pdf-ocr-orchestrator";
 
-export const runtime = "nodejs";
 // One bounded step: a few short Sarvam calls plus at most one chunk download and submit.
 export const maxDuration = 60;
 

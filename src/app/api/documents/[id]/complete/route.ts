@@ -14,7 +14,6 @@ import {
   type PdfDocumentRow,
 } from "@/lib/pdf-documents";
 
-export const runtime = "nodejs";
 // Validation downloads at most 20 MB and counts pages. Well within the 60 s budget.
 export const maxDuration = 60;
 

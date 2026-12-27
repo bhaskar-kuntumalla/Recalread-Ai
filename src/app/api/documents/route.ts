@@ -7,7 +7,6 @@ import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supaba
 import { PDF_MAX_BYTES, PDF_MESSAGES } from "@/lib/pdf-validation";
 import { jsonError } from "@/lib/pdf-documents";
 
-export const runtime = "nodejs";
 export const maxDuration = 15;
 
 const MAX_FILE_NAME_LENGTH = 180;
