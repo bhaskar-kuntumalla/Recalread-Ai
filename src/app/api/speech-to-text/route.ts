@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 // Official Sarvam Saaras REST speech-to-text API.
 // Docs: https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/rest-api
@@ -35,6 +36,9 @@ function jsonError(message: string, status = 400) {
 }
 
 export async function POST(request: NextRequest) {
+  const limited = await enforceRateLimit(request, "light");
+  if (limited) return limited;
+
   const apiKey = process.env.SARVAM_API_KEY;
   if (!apiKey) {
     return jsonError(

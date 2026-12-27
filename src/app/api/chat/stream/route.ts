@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 // Separate streaming chat endpoint for ChatGPT-style progressive rendering.
 // The existing non-streaming src/app/api/chat/route.ts remains completely untouched.
@@ -72,6 +73,9 @@ function extractSafeDeltaContent(rawLine: string): {
 }
 
 export async function POST(request: NextRequest) {
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
+
   const apiKey = process.env.SARVAM_API_KEY;
   if (!apiKey) {
     return NextResponse.json({ error: "Sarvam API key is not configured." }, { status: 500 });

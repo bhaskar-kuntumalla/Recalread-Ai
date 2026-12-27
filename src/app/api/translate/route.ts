@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 // Official Sarvam Translate (Mayura) REST API.
 // Docs: https://docs.sarvam.ai/api/api-guides-tutorials/models/mayura
@@ -66,6 +67,9 @@ function pickString(...values: unknown[]): string | null {
 }
 
 export async function POST(request: NextRequest) {
+  const limited = await enforceRateLimit(request, "light");
+  if (limited) return limited;
+
   const apiKey = process.env.SARVAM_API_KEY;
   if (!apiKey) {
     return jsonError(

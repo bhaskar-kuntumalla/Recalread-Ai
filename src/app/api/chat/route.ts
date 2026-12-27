@@ -1,8 +1,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
+
   try {
     const apiKey = process.env.SARVAM_API_KEY;
 

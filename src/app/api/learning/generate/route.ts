@@ -3,6 +3,7 @@ import { createRequire } from "module";
 import { pathToFileURL } from "url";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 // Dedicated learning artifact generator using existing Sarvam 105B (leaves /api/chat/route.ts untouched).
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v2/chat/completions";
@@ -105,6 +106,9 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 }
 
 export async function POST(request: NextRequest) {
+  const limited = await enforceRateLimit(request, "ai");
+  if (limited) return limited;
+
   const apiKey = process.env.SARVAM_API_KEY;
   if (!apiKey) {
     return jsonError("AI service is not configured. Missing SARVAM_API_KEY.", 500);
