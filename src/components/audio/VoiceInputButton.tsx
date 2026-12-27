@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Loader2, Mic, Square } from "lucide-react";
+import { getLanguagePreferences } from "@/lib/language-preferences";
+import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
+
+const MAX_RECORD_SECONDS = 30;
+
+export default function VoiceInputButton({
+  languageHint,
+  disabled = false,
+  onTranscript,
+  onError,
+}: {
+  languageHint?: string;
+  disabled?: boolean;
+  onTranscript: (text: string) => void;
+  onError?: (message: string | null) => void;
+}) {
+  const [status, setStatus] = useState<"idle" | "recording" | "transcribing">("idle");
+  const [seconds, setSeconds] = useState(0);
+
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopTracks = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
+      stopTracks();
+    };
+  }, []);
+
+  const transcribeBlob = async (blob: Blob, mimeType: string) => {
+    setStatus("transcribing");
+    onError?.(null);
+    try {
+      const ext = mimeType.includes("mp4")
+        ? "mp4"
+        : mimeType.includes("ogg")
+          ? "ogg"
+          : mimeType.includes("wav")
+            ? "wav"
+            : "webm";
+      const file = new File([blob], `voice-question.${ext}`, {
+        type: mimeType || "audio/webm",
+      });
+
+      const prefs = getLanguagePreferences();
+      const effectiveLang =
+        languageHint && languageHint !== "same_as_input" && languageHint !== "auto"
+          ? languageHint
+          : prefs.voiceLanguage && prefs.voiceLanguage !== "auto" && prefs.voiceLanguage !== "same_as_input"
+            ? prefs.voiceLanguage
+            : "";
+      const sarvamCode = effectiveLang ? mapAppLanguageToSarvamCode(effectiveLang) || "unknown" : "unknown";
+
+      const form = new FormData();
+      form.append("file", file);
+      form.append("languageCode", sarvamCode);
+      form.append("mode", "codemix");
+
+      const resp = await fetch("/api/speech-to-text", { method: "POST", body: form });
+      const data = (await resp.json().catch(() => ({}))) as {
+        transcript?: unknown;
+        error?: unknown;
+      };
+      if (!resp.ok) {
+        onError?.(
+          typeof data.error === "string" && data.error.trim()
+            ? data.error
+            : "Could not transcribe voice input. Please try again."
+        );
+        return;
+      }
+      if (typeof data.transcript === "string" && data.transcript.trim()) {
+        onTranscript(data.transcript.trim());
+      } else {
+        onError?.("No speech detected. Please speak clearly and try again.");
+      }
+    } catch {
+      onError?.("Network error while transcribing voice input.");
+    } finally {
+      setStatus("idle");
+      setSeconds(0);
+    }
+  };
+
+  const handleToggle = async () => {
+    if (disabled || status === "transcribing") return;
+
+    if (status === "recording") {
+      recorderRef.current?.stop();
+      return;
+    }
+
+    onError?.(null);
+    if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      onError?.("Voice recording is not supported in this browser.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : "";
+
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+
+      chunksRef.current = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const mime = recorder.mimeType || preferredMime || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: mime });
+        chunksRef.current = [];
+        stopTracks();
+        recorderRef.current = null;
+        if (blob.size > 0) {
+          void transcribeBlob(blob, mime);
+        } else {
+          setStatus("idle");
+          setSeconds(0);
+        }
+      };
+
+      recorderRef.current = recorder;
+      setSeconds(0);
+      setStatus("recording");
+      recorder.start();
+
+      timerRef.current = setInterval(() => {
+        setSeconds((prev) => {
+          const next = prev + 1;
+          if (next >= MAX_RECORD_SECONDS && recorder.state !== "inactive") {
+            recorder.stop();
+          }
+          return next;
+        });
+      }, 1000);
+    } catch {
+      stopTracks();
+      onError?.("Microphone access was denied. Please allow mic permission in your browser.");
+      setStatus("idle");
+    }
+  };
+
+  const formattedTime = `0:${String(seconds).padStart(2, "0")}`;
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleToggle()}
+      disabled={disabled || status === "transcribing"}
+      className={`inline-flex items-center gap-1.5 rounded-lg p-2 text-xs transition ${
+        status === "recording"
+          ? "bg-red-500/20 px-2.5 text-red-200 ring-1 ring-red-400/40 hover:bg-red-500/30"
+          : status === "transcribing"
+            ? "bg-violet-500/15 px-2.5 text-violet-200"
+            : "text-gray-400 hover:bg-white/10 hover:text-white"
+      } disabled:cursor-not-allowed disabled:opacity-50`}
+      title={
+        status === "recording"
+          ? "Stop recording and transcribe (Saaras v4)"
+          : status === "transcribing"
+            ? "Transcribing speech..."
+            : "Voice input (Sarvam Saaras v4 · up to 30s)"
+      }
+      aria-label={
+        status === "recording"
+          ? "Stop recording"
+          : status === "transcribing"
+            ? "Transcribing speech"
+            : "Start voice input"
+      }
+    >
+      {status === "recording" ? (
+        <>
+          <Square size={12} fill="currentColor" />
+          <span className="tabular-nums text-[11px]">{formattedTime}</span>
+        </>
+      ) : status === "transcribing" ? (
+        <>
+          <Loader2 size={14} className="animate-spin" />
+          <span className="hidden text-[11px] sm:inline">Listening...</span>
+        </>
+      ) : (
+        <Mic size={18} />
+      )}
+    </button>
+  );
+}

@@ -9,11 +9,11 @@ import {
   Globe,
   Image as ImageIcon,
   Languages,
-  Mic,
   Paperclip,
   Square,
   X,
 } from "lucide-react";
+import VoiceInputButton from "@/components/audio/VoiceInputButton";
 import LanguageSelector from "@/components/language/LanguageSelector";
 import TranslationPanel from "@/components/translation/TranslationPanel";
 import { getLanguageLabel, getStyleLabel, type ExplanationStyle } from "@/lib/languages";
@@ -82,6 +82,7 @@ export default function ChatComposer({
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [modeOpen, setModeOpen] = useState(false);
   const [chatLangOpen, setChatLangOpen] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   return (
     <div className="shrink-0 px-4 pb-5 pt-2">
@@ -227,6 +228,20 @@ export default function ChatComposer({
             </div>
           )}
 
+          {voiceError && (
+            <div className="mx-3 mt-3 flex items-center justify-between gap-2 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-[11px] text-red-200">
+              <span>{voiceError}</span>
+              <button
+                type="button"
+                onClick={() => setVoiceError(null)}
+                className="rounded p-0.5 text-red-200/80 hover:bg-white/10"
+                aria-label="Dismiss voice error"
+              >
+                <X size={12} />
+              </button>
+            </div>
+          )}
+
           {isLoading && selectedPdf && (
             <div className="mx-3 mt-3 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-gray-300">
               Reading PDF and generating a document-grounded answer...
@@ -340,13 +355,16 @@ export default function ChatComposer({
             </div>
 
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                title="Voice input (coming soon)"
-                className="rounded-lg p-2 text-gray-400 hover:bg-white/10"
-              >
-                <Mic size={18} />
-              </button>
+              <VoiceInputButton
+                languageHint={chatLang}
+                disabled={isLoading}
+                onError={setVoiceError}
+                onTranscript={(transcript) => {
+                  const next = input.trim() ? `${input.trim()} ${transcript}` : transcript;
+                  onInputChange(next);
+                  inputRef.current?.focus();
+                }}
+              />
               {isStreaming ? (
                 <button
                   type="button"
