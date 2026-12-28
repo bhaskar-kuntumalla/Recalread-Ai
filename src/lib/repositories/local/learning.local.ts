@@ -1,6 +1,8 @@
 import { generateId } from "@/lib/conversation-utils";
 
-export const LEARNING_STORAGE_KEY = "recallread.learning.v1";
+import type { StudyStudioMode, StudyStudioOutput } from "@/lib/study-studio";
+
+const LEARNING_STORAGE_KEY = "recallread.learning.v1";
 
 export type HighlightColor = "yellow" | "green" | "blue" | "pink";
 
@@ -99,6 +101,19 @@ export type QuizAttemptRecord = {
   createdAt: string;
 };
 
+export type StudyMaterialRecord = {
+  id: string;
+  bookId: string;
+  materialType: StudyStudioMode;
+  title: string;
+  content: StudyStudioOutput;
+  fromPage?: number | null;
+  toPage?: number | null;
+  language?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type LearningStorePayload = {
   version: 1;
   highlights: HighlightRecord[];
@@ -108,6 +123,7 @@ export type LearningStorePayload = {
   flashcards: FlashcardRecord[];
   quizzes: QuizRecord[];
   quizAttempts: QuizAttemptRecord[];
+  studyMaterials?: StudyMaterialRecord[];
 };
 
 function canUseStorage(): boolean {
@@ -124,6 +140,7 @@ function emptyStore(): LearningStorePayload {
     flashcards: [],
     quizzes: [],
     quizAttempts: [],
+    studyMaterials: [],
   };
 }
 
@@ -143,6 +160,7 @@ export function readLearningStore(): LearningStorePayload {
       flashcards: Array.isArray(p.flashcards) ? p.flashcards : [],
       quizzes: Array.isArray(p.quizzes) ? p.quizzes : [],
       quizAttempts: Array.isArray(p.quizAttempts) ? p.quizAttempts : [],
+      studyMaterials: Array.isArray(p.studyMaterials) ? p.studyMaterials : [],
     };
   } catch {
     return emptyStore();
@@ -525,4 +543,106 @@ export function deleteLearningByBookId(bookId: string): void {
 
 export function getLearningSnapshot(): LearningStorePayload {
   return readLearningStore();
+}
+
+function safeWriteLearningStore(store: LearningStorePayload): boolean {
+  if (!canUseStorage()) return false;
+  try {
+    window.localStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(store));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function listStudyMaterials(bookId?: string | null): StudyMaterialRecord[] {
+  const all = readLearningStore().studyMaterials ?? [];
+  const filtered = bookId ? all.filter((m) => m.bookId === bookId) : all;
+  return [...filtered].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export function getStudyMaterialById(id: string): StudyMaterialRecord | null {
+  if (!id || typeof id !== "string") return null;
+  const all = readLearningStore().studyMaterials ?? [];
+  return all.find((m) => m.id === id) ?? null;
+}
+
+export function addStudyMaterial(input: {
+  bookId: string;
+  materialType: StudyStudioMode;
+  title: string;
+  content: StudyStudioOutput;
+  fromPage?: number | null;
+  toPage?: number | null;
+  language?: string;
+}): StudyMaterialRecord | null {
+  const bookId = typeof input.bookId === "string" ? input.bookId.trim() : "";
+  const title = typeof input.title === "string" ? input.title.trim() : "";
+  if (!bookId || !title || !input.content || input.content.mode !== input.materialType) {
+    return null;
+  }
+
+  const now = new Date().toISOString();
+  const record: StudyMaterialRecord = {
+    id: `sm_${generateId()}`,
+    bookId,
+    materialType: input.materialType,
+    title,
+    content: input.content,
+    fromPage: input.fromPage ?? null,
+    toPage: input.toPage ?? null,
+    language: input.language,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const store = readLearningStore();
+  const nextMaterials = [record, ...(store.studyMaterials ?? [])];
+  if (!safeWriteLearningStore({ ...store, studyMaterials: nextMaterials })) {
+    return null;
+  }
+  return record;
+}
+
+export function updateStudyMaterial(
+  id: string,
+  patch: { title?: string; content?: StudyStudioOutput },
+): StudyMaterialRecord | null {
+  if (!id || typeof id !== "string") return null;
+  const store = readLearningStore();
+  const existingList = store.studyMaterials ?? [];
+  const idx = existingList.findIndex((m) => m.id === id);
+  if (idx === -1) return null;
+
+  const current = existingList[idx];
+  const nextTitle =
+    typeof patch.title === "string" ? patch.title.trim() : current.title;
+  if (!nextTitle) return null;
+
+  if (patch.content && patch.content.mode !== current.materialType) {
+    return null;
+  }
+
+  const updated: StudyMaterialRecord = {
+    ...current,
+    title: nextTitle,
+    content: patch.content ?? current.content,
+    updatedAt: new Date().toISOString(),
+  };
+
+  const nextList = [...existingList];
+  nextList[idx] = updated;
+  if (!safeWriteLearningStore({ ...store, studyMaterials: nextList })) {
+    return null;
+  }
+  return updated;
+}
+
+export function deleteStudyMaterial(id: string): boolean {
+  if (!id || typeof id !== "string") return false;
+  const store = readLearningStore();
+  const existingList = store.studyMaterials ?? [];
+  const nextList = existingList.filter((m) => m.id !== id);
+  if (nextList.length === existingList.length) return false;
+  return safeWriteLearningStore({ ...store, studyMaterials: nextList });
 }
