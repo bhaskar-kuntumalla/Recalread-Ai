@@ -82,8 +82,17 @@ export async function getChunkJobState(apiKey: string, jobId: string): Promise<C
   if (resp.status === 404) return errorResult("OCR job was not found.", false);
   if (!resp.ok) return errorResult(`OCR status returned HTTP ${resp.status}. Will retry.`, true);
 
-  const body = (await resp.json().catch(() => null)) as { job_state?: unknown } | null;
-  const state = typeof body?.job_state === "string" ? body.job_state.toLowerCase() : "";
+  const body = (await resp.json().catch(() => null)) as {
+    job_state?: unknown;
+    status?: unknown;
+  } | null;
+  const rawState =
+    typeof body?.job_state === "string"
+      ? body.job_state
+      : typeof body?.status === "string"
+        ? body.status
+        : "";
+  const state = rawState.toLowerCase();
   if (state === "completed") return { ok: true, state: "completed" };
   if (state === "partially_completed") return { ok: true, state: "partially_completed" };
   if (SARVAM_TERMINAL_FAILED.has(state)) return { ok: true, state: "failed" };
