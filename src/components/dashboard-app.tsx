@@ -592,7 +592,11 @@ export default function DashboardApp({
           ) : activePage === "Quizzes" ? (
             <QuizzesPage />
           ) : activePage === "Progress" ? (
-            <AnalyticsPage />
+            <AnalyticsPage
+              onOpenLibrary={() => selectPage("My Library")}
+              onOpenFlashcards={() => selectPage("Flashcards")}
+              onOpenQuizzes={() => selectPage("Quizzes")}
+            />
           ) : activePage === "Smart Revision" ? (
             <SmartRevisionPage />
           ) : activePage === "Settings" ? (
