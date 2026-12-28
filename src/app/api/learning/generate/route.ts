@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { resolveDocumentOwner } from "@/lib/document-owner";
+import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
 import { getOwnedDocument, UUID_PATTERN } from "@/lib/pdf-documents";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { getCachedDocumentPages, setCachedDocumentPages } from "@/lib/document-cache";
@@ -123,7 +123,7 @@ async function loadAuthorizedDocumentContext(params: {
     return { ok: false, status: 404, error: "Document not found." };
   }
 
-  const owner = resolveDocumentOwner(request);
+  const owner = await resolveAuthenticatedDocumentOwner(request);
   if (owner.issuedToken) {
     return { ok: false, status: 404, error: "Document not found." };
   }

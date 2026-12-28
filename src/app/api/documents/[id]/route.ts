@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { resolveDocumentOwner } from "@/lib/document-owner";
+import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
 import { ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { UUID_PATTERN, getOwnedDocument, jsonError, toPublicDocument } from "@/lib/pdf-documents";
 
@@ -18,7 +18,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return jsonError("Document not found.", 404);
   }
 
-  const owner = resolveDocumentOwner(request);
+  const owner = await resolveAuthenticatedDocumentOwner(request);
   if (owner.issuedToken) {
     return jsonError("Document not found.", 404);
   }

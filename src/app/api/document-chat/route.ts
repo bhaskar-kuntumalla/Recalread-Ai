@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { parsePdfWithSarvamDocAi } from "@/lib/sarvam-doc-ai";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { resolveDocumentOwner } from "@/lib/document-owner";
+import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
 import { getCachedDocumentPages, setCachedDocumentPages } from "@/lib/document-cache";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
@@ -419,7 +419,7 @@ export async function POST(request: NextRequest) {
       styleRaw = body.style;
       history = sanitizeHistoryArray(body.history);
 
-      const owner = resolveDocumentOwner(request);
+      const owner = await resolveAuthenticatedDocumentOwner(request);
       if (owner.issuedToken) {
         return jsonError("Document not found.", 404);
       }

@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { applyGuestSessionCookie, resolveDocumentOwner } from "@/lib/document-owner";
+import {
+  applyGuestSessionCookie,
+  resolveAuthenticatedDocumentOwner,
+} from "@/lib/document-owner";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { PDF_MAX_BYTES, PDF_MESSAGES } from "@/lib/pdf-validation";
 import { jsonError } from "@/lib/pdf-documents";
@@ -41,6 +44,55 @@ async function cleanupAbandonedUploads(service: SupabaseClient, ownerKey: string
   }
 }
 
+export async function GET(request: NextRequest) {
+  const limited = await enforceRateLimit(request, "light");
+  if (limited) return limited;
+
+  const owner = await resolveAuthenticatedDocumentOwner(request);
+  let service: SupabaseClient;
+  try {
+    service = getServiceSupabase();
+  } catch (e) {
+    if (e instanceof ServiceConfigError) {
+      return jsonError("Document storage is not configured on the server.", 503, "not_configured");
+    }
+    throw e;
+  }
+
+  const { data, error } = await service
+    .from("pdf_documents")
+    .select("id, file_name, byte_size, page_count, status, has_extractable_text, last_error, created_at, updated_at")
+    .eq("owner_key", owner.ownerKey)
+    .neq("status", "uploaded")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (error) {
+    return jsonError("Could not load documents.", 500);
+  }
+
+  const response = NextResponse.json(
+    {
+      ok: true,
+      ownerKind: owner.ownerKind,
+      documents: (data ?? []).map((d) => ({
+        id: d.id,
+        fileName: d.file_name,
+        byteSize: d.byte_size,
+        pageCount: d.page_count,
+        status: d.status,
+        hasExtractableText: d.has_extractable_text,
+        lastError: d.last_error,
+        createdAt: d.created_at,
+        updatedAt: d.updated_at,
+      })),
+    },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+  applyGuestSessionCookie(response, owner);
+  return response;
+}
+
 /**
  * Creates a document record owned by the caller and returns a short-lived signed upload URL.
  * The browser then PUTs the PDF straight to private storage, so the bytes never pass through Vercel.
@@ -49,7 +101,7 @@ export async function POST(request: NextRequest) {
   const limited = await enforceRateLimit(request, "light");
   if (limited) return limited;
 
-  const owner = resolveDocumentOwner(request);
+  const owner = await resolveAuthenticatedDocumentOwner(request);
 
   let body: unknown;
   try {

@@ -26,6 +26,7 @@ import ResourceMetadataModal from "@/components/library/ResourceMetadataModal";
 import UnifiedUploadButton, { type UploadOutcome } from "@/components/upload/UnifiedUploadButton";
 import { formatFileSize } from "@/lib/file-validation";
 import { getBlobStore, getConversationRepository, getLibraryRepository } from "@/lib/repositories";
+import { syncCloudLibrary } from "@/lib/cloud-library-sync";
 import { deleteLearningByBookId } from "@/lib/repositories/local/learning.local";
 import type {
   BookImageLink,
@@ -99,6 +100,10 @@ export default function LibraryView() {
     const nextCols = lib.listCollections();
     const nextProg: Record<string, ReadingProgressRecord> = {};
     for (const p of lib.listAllReadingProgress()) nextProg[p.bookId] = p;
+
+    void syncCloudLibrary(lib).then((r) => {
+      if (r.count > 0) reload();
+    });
 
     queueMicrotask(() => {
       setBooks(nextBooks);
