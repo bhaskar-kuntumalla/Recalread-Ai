@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidateCachedDocumentPages } from "@/lib/document-cache";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
 import { ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
@@ -55,6 +56,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     .eq("owner_key", owner.ownerKey)
     .eq("status", "failed");
   if (docError) return jsonError("Unable to retry. Please try again.", 500);
+
+  invalidateCachedDocumentPages(doc.id);
 
   return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 }

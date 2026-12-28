@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import AnalyticsPage from "@/components/analytics-page";
 import SyncStatusBadge from "@/components/SyncStatusBadge";
-import { migrateLocalDataToCloud } from "@/lib/cloud-migration";
+import { hasLocalDataToMigrate, migrateLocalDataToCloud } from "@/lib/cloud-migration";
 import { syncCloudLibrary } from "@/lib/cloud-library-sync";
 import { setCloudSyncStatus } from "@/lib/cloud-sync";
 import { hydrateLearningFromCloud } from "@/lib/repositories/local/learning.local";
@@ -140,28 +140,44 @@ export default function DashboardApp({
         );
         setUserEmail(nextUser.email || "");
         if (switchedAccount) {
-          lastSyncedUserIdRef.current = nextUser.id;
+          const signedInUserId = nextUser.id;
+          lastSyncedUserIdRef.current = signedInUserId;
           setActiveConversationId(initialConversationId ?? null);
           setConversations(repo.listConversations());
           setCloudSyncStatus("saving");
+
+          // Hydrate existing cloud data immediately; never wait for local->cloud migration.
           void (async () => {
-            const migRes = await migrateLocalDataToCloud(nextUser.id);
             const [learnOk, convOk, libRes] = await Promise.all([
               hydrateLearningFromCloud(),
               hydrateConversationsFromCloud(),
               syncCloudLibrary(getLibraryRepository() as LocalLibraryRepository),
             ]);
-            if (cancelled) return;
+            if (cancelled || lastSyncedUserIdRef.current !== signedInUserId) return;
             setConversations(repo.listConversations());
             setSyncRevision((v) => v + 1);
-            if (migRes.failed > 0 || !learnOk || !convOk || !libRes.synced) {
-              setCloudSyncStatus(
-                typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error",
-              );
-            } else {
-              setCloudSyncStatus("synced");
-            }
+            setCloudSyncStatus(
+              !learnOk || !convOk || !libRes.synced
+                ? typeof navigator !== "undefined" && !navigator.onLine
+                  ? "offline"
+                  : "error"
+                : "synced",
+            );
           })();
+
+          // Upload local-only data in the background with bounded concurrency.
+          // collectMigrationTasks() snapshots local storage synchronously before
+          // hydration can write anything, so both paths run safely in parallel.
+          if (hasLocalDataToMigrate(signedInUserId)) {
+            void migrateLocalDataToCloud(signedInUserId).then((migRes) => {
+              if (cancelled || lastSyncedUserIdRef.current !== signedInUserId) return;
+              if (migRes.failed > 0) {
+                setCloudSyncStatus(
+                  typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error",
+                );
+              }
+            });
+          }
         }
       } else {
         lastSyncedUserIdRef.current = null;

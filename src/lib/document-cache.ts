@@ -11,8 +11,8 @@ export type CachedDocumentEntry = {
   cachedAt: number;
 };
 
-const MAX_ENTRIES = 25;
-const TTL_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_ENTRIES = 50;
+const TTL_MS = 30 * 60 * 1000; // 30 minutes; PDF page text is immutable once ready
 
 const cache = new Map<string, CachedDocumentEntry>();
 
@@ -39,4 +39,8 @@ export function setCachedDocumentPages(
     if (oldestKey) cache.delete(oldestKey);
   }
   cache.set(documentId, { ...entry, cachedAt: Date.now() });
+}
+
+export function invalidateCachedDocumentPages(documentId: string): void {
+  cache.delete(documentId);
 }
