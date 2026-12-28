@@ -25,6 +25,7 @@ import {
   Unlink,
 } from "lucide-react";
 import MarkdownRenderer from "@/components/chat/MarkdownRenderer";
+import StudyStudioPanel from "@/components/library/StudyStudioPanel";
 import LinkImagesModal from "@/components/library/LinkImagesModal";
 import { formatRelativeTime } from "@/lib/conversation-utils";
 import { formatFileSize } from "@/lib/file-validation";
@@ -72,7 +73,7 @@ import type {
   ReadingProgressRecord,
 } from "@/lib/repositories/types";
 
-type TabKey = "overview" | "summaries" | "notes" | "annotations" | "flashcards" | "quizzes";
+type TabKey = "overview" | "summaries" | "notes" | "annotations" | "flashcards" | "quizzes" | "studio";
 
 const COLOR_BADGE: Record<HighlightColor, string> = {
   yellow: "border-yellow-400/40 bg-yellow-400/10 text-yellow-200",
@@ -355,6 +356,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
             { key: "annotations", label: `Highlights (${highlights.length + bookmarks.length})`, icon: Highlighter },
             { key: "flashcards", label: `Flashcards (${flashcards.length})`, icon: Layers },
             { key: "quizzes", label: `Quizzes (${quizzes.length})`, icon: Brain },
+            { key: "studio", label: "Study Studio", icon: Sparkles },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -971,6 +973,16 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
           </div>
         )}
       </div>
+
+      {tab === "studio" && (
+        <StudyStudioPanel
+          bookId={book.id}
+          bookTitle={book.title}
+          documentId={book.documentId}
+          pageCount={book.pageCount}
+          onSavedToNotes={reload}
+        />
+      )}
 
       {linkModalOpen && (
         <LinkImagesModal

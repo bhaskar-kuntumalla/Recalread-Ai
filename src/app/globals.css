@@ -117,3 +117,21 @@ body {
 .rr-markdown .hljs-params,
 .rr-markdown .hljs-meta { color: #f9a8d4; }
 .rr-markdown .hljs-deletion { color: #fca5a5; }
+
+@media print {
+  .no-print,
+  nav,
+  aside {
+    display: none !important;
+  }
+  .study-studio-print-area {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+  .study-studio-print-area * {
+    color: #111827 !important;
+    background: transparent !important;
+  }
+}
