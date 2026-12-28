@@ -14,12 +14,15 @@ import {
   Italic,
   List,
   ListOrdered,
+  Loader2,
+  Mic,
   NotebookPen,
   PenTool,
   Pin,
   Plus,
   Redo2,
   Search,
+  Sparkles,
   Square,
   Strikethrough,
   Trash2,
@@ -29,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
+import VoiceInputButton from "@/components/audio/VoiceInputButton";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
@@ -90,6 +94,38 @@ function writeExtras(storageKey: string, map: NoteExtraMap): void {
 
 function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+const ALLOWED_PREVIEW_TAGS = new Set([
+  "h1",
+  "h2",
+  "h3",
+  "p",
+  "br",
+  "strong",
+  "b",
+  "em",
+  "i",
+  "u",
+  "s",
+  "ul",
+  "ol",
+  "li",
+]);
+
+function sanitizeClientNoteHtml(input: string): string {
+  const withoutDangerousBlocks = input
+    .replace(/<(script|style|iframe|object|embed|svg|math)[\s\S]*?<\/\1>/gi, "")
+    .replace(/<!--[\s\S]*?-->/g, "");
+
+  return withoutDangerousBlocks
+    .replace(/<\/?([a-zA-Z0-9]+)(?:\s[^>]*)?\/?>/g, (match, rawTag: string) => {
+      const tag = rawTag.toLowerCase();
+      if (!ALLOWED_PREVIEW_TAGS.has(tag)) return "";
+      if (tag === "br") return "<br>";
+      return match.startsWith("</") ? `</${tag}>` : `<${tag}>`;
+    })
+    .trim();
 }
 
 function formatDate(iso: string | undefined): string {
@@ -309,6 +345,13 @@ export default function NotesPage() {
     block: "p",
   });
   const [floatingPos, setFloatingPos] = useState<{ top: number; left: number } | null>(null);
+  const [dictateOpen, setDictateOpen] = useState(false);
+  const [dictateText, setDictateText] = useState("");
+  const [dictateError, setDictateError] = useState<string | null>(null);
+  const [dictateOrganizing, setDictateOrganizing] = useState(false);
+  const [dictateOrganizedHtml, setDictateOrganizedHtml] = useState<string | null>(null);
+  const [dictateOrganizedChecklist, setDictateOrganizedChecklist] = useState<string[]>([]);
+  const previewEditorRef = useRef<HTMLDivElement | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const historyRef = useRef<Record<string, { past: NoteBlock[][]; future: NoteBlock[][] }>>({});
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -431,9 +474,14 @@ export default function NotesPage() {
     () => (activeNote ? getInitialBlocks(activeNote.content, activeExtra) : []),
     [activeExtra, activeNote]
   );
+  const activeBlocksRef = useRef<NoteBlock[]>(activeBlocks);
+  useEffect(() => {
+    activeBlocksRef.current = activeBlocks;
+  }, [activeBlocks]);
 
   const applyBlocksState = useCallback(
     (noteId: string, nextBlocks: NoteBlock[]) => {
+      activeBlocksRef.current = nextBlocks;
       patchExtra(noteId, { blocks: nextBlocks });
       const plain = nextBlocks
         .map((b) => {
@@ -454,7 +502,7 @@ export default function NotesPage() {
         historyRef.current[noteId] = { past: [], future: [] };
       }
       const stack = historyRef.current[noteId];
-      const prevBlocks = activeBlocks;
+      const prevBlocks = activeBlocksRef.current;
       if (prevBlocks.length > 0) {
         stack.past.push(JSON.parse(JSON.stringify(prevBlocks)) as NoteBlock[]);
         if (stack.past.length > 40) stack.past.shift();
@@ -462,7 +510,7 @@ export default function NotesPage() {
       stack.future = [];
       applyBlocksState(noteId, nextBlocks);
     },
-    [activeBlocks, applyBlocksState]
+    [applyBlocksState]
   );
 
   const handleGlobalUndo = useCallback(() => {
@@ -470,20 +518,20 @@ export default function NotesPage() {
     const stack = historyRef.current[activeNote.id];
     if (!stack || stack.past.length === 0) return;
     const previous = stack.past.pop()!;
-    stack.future.push(JSON.parse(JSON.stringify(activeBlocks)) as NoteBlock[]);
+    stack.future.push(JSON.parse(JSON.stringify(activeBlocksRef.current)) as NoteBlock[]);
     applyBlocksState(activeNote.id, previous);
     setHistoryVersion((v) => v + 1);
-  }, [activeBlocks, activeNote, applyBlocksState]);
+  }, [activeNote, applyBlocksState]);
 
   const handleGlobalRedo = useCallback(() => {
     if (!activeNote) return;
     const stack = historyRef.current[activeNote.id];
     if (!stack || stack.future.length === 0) return;
     const next = stack.future.pop()!;
-    stack.past.push(JSON.parse(JSON.stringify(activeBlocks)) as NoteBlock[]);
+    stack.past.push(JSON.parse(JSON.stringify(activeBlocksRef.current)) as NoteBlock[]);
     applyBlocksState(activeNote.id, next);
     setHistoryVersion((v) => v + 1);
-  }, [activeBlocks, activeNote, applyBlocksState]);
+  }, [activeNote, applyBlocksState]);
 
   const applyRichCommand = (command: string, value?: string) => {
     document.execCommand(command, false, value);
@@ -604,10 +652,10 @@ export default function NotesPage() {
 
         {/* Single unified smart formatting toolbar */}
         <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] bg-[#10131b] px-4 py-2 sm:px-6">
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleGlobalUndo(); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Undo (Ctrl+Z)">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={handleGlobalUndo} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Undo (Ctrl+Z)" aria-label="Undo">
             <Undo2 size={14} />
           </button>
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); handleGlobalRedo(); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Redo (Ctrl+Y)">
+          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={handleGlobalRedo} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Redo (Ctrl+Y)" aria-label="Redo">
             <Redo2 size={14} />
           </button>
           <div className="mx-1 h-4 w-px bg-white/10" />
@@ -725,6 +773,19 @@ export default function NotesPage() {
           >
             <PenTool size={13} /> Drawing
           </button>
+          <button
+            type="button"
+            onClick={() => setDictateOpen((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] transition ${
+              dictateOpen
+                ? "bg-violet-600 text-white"
+                : "border border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20"
+            }`}
+            title="Dictate notes with Sarvam Saaras v4"
+            aria-pressed={dictateOpen}
+          >
+            <Mic size={13} /> Dictate
+          </button>
 
           <div className="mx-1 h-4 w-px bg-white/10" />
 
@@ -743,6 +804,245 @@ export default function NotesPage() {
             <input type="range" min={1} max={12} value={penSize} onChange={(e) => setPenSize(Number(e.target.value))} className="w-16 accent-violet-500" />
           </label>
         </div>
+
+        {/* Sarvam Dictate panel */}
+        {dictateOpen && (
+          <div className="mb-5 rounded-2xl border border-violet-500/25 bg-[#121622] p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Mic size={14} className="text-violet-400" />
+                <span className="text-xs font-medium text-white">Dictate Note (Sarvam Saaras v4)</span>
+                <span className="text-[10px] text-gray-500">Clips append automatically (up to 30s each)</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDictateOpen(false)}
+                className="rounded p-1 text-gray-400 hover:bg-white/10 hover:text-white"
+                aria-label="Close Dictate panel"
+              >
+                <X size={14} />
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1">
+                <VoiceInputButton
+                  onError={setDictateError}
+                  onTranscript={(transcript) => {
+                    setDictateError(null);
+                    setDictateText((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+                  }}
+                />
+                <span className="text-[11px] text-gray-300">Tap mic to record (English, Telugu, or mixed)</span>
+              </div>
+              {dictateText && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDictateText("");
+                    setDictateOrganizedHtml(null);
+                    setDictateOrganizedChecklist([]);
+                    setDictateError(null);
+                  }}
+                  className="ml-auto rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-400 hover:bg-white/5 hover:text-white"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <textarea
+              rows={3}
+              value={dictateText}
+              onChange={(e) => setDictateText(e.target.value)}
+              placeholder="Your spoken transcription will appear here. Multiple recordings append without overwriting..."
+              className="mt-3 w-full resize-y rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2 text-xs leading-5 text-gray-100 outline-none focus:border-violet-500/50"
+            />
+
+            {dictateError && (
+              <p className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-[11px] text-red-200">
+                {dictateError}
+              </p>
+            )}
+
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={!dictateText.trim()}
+                onClick={() => {
+                  const escaped = dictateText
+                    .trim()
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/\n/g, "<br>");
+                  saveBlocks(activeNote.id, [...activeBlocks, { id: uid("txt"), type: "text", html: escaped }]);
+                  setDictateText("");
+                  setDictateOrganizedHtml(null);
+                  setDictateOrganizedChecklist([]);
+                  setDictateOpen(false);
+                }}
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-medium text-gray-200 hover:bg-white/10 disabled:opacity-40"
+              >
+                Insert Raw Text
+              </button>
+
+              <button
+                type="button"
+                disabled={!dictateText.trim()}
+                onClick={() => {
+                  const lines = dictateText
+                    .split(/\r?\n|(?:\.\s+)/)
+                    .map((l) => l.trim())
+                    .filter(Boolean);
+                  if (lines.length === 0) return;
+                  saveBlocks(activeNote.id, [
+                    ...activeBlocks,
+                    { id: uid("chk"), type: "checklist", items: lines.map((text) => ({ id: uid("item"), text, done: false })) },
+                  ]);
+                  setDictateText("");
+                  setDictateOrganizedHtml(null);
+                  setDictateOrganizedChecklist([]);
+                  setDictateOpen(false);
+                }}
+                className="rounded-lg border border-white/15 px-3 py-1.5 text-[11px] font-medium text-gray-200 hover:bg-white/10 disabled:opacity-40"
+              >
+                Insert as Checklist
+              </button>
+
+              <button
+                type="button"
+                disabled={!dictateText.trim() || dictateOrganizing}
+                onClick={async () => {
+                  setDictateOrganizing(true);
+                  setDictateError(null);
+                  try {
+                    const resp = await fetch("/api/notes/organize", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        transcript: dictateText.trim(),
+                        title: activeNote.title,
+                      }),
+                    });
+                    const data = (await resp.json().catch(() => ({}))) as {
+                      html?: string;
+                      checklist?: string[];
+                      error?: string;
+                    };
+                    if (!resp.ok) {
+                      setDictateError(data.error || "Could not organize note. Your raw transcript is preserved.");
+                      return;
+                    }
+                    setDictateOrganizedHtml(typeof data.html === "string" ? data.html : null);
+                    setDictateOrganizedChecklist(Array.isArray(data.checklist) ? data.checklist : []);
+                  } catch {
+                    setDictateError("Network error while organizing note. Your raw transcript is preserved.");
+                  } finally {
+                    setDictateOrganizing(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+              >
+                {dictateOrganizing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                {dictateOrganizing ? "Organizing..." : "Organize with AI (Sarvam 105B)"}
+              </button>
+            </div>
+
+            {(dictateOrganizedHtml !== null || dictateOrganizedChecklist.length > 0) && (
+              <div className="mt-3 rounded-xl border border-violet-500/20 bg-[#0b0d12] p-3">
+                <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-violet-300">
+                  Structured Preview (Editable)
+                </p>
+                {dictateOrganizedHtml !== null && (
+                  <div
+                    ref={(el) => {
+                      previewEditorRef.current = el;
+                      if (el && el.innerHTML !== dictateOrganizedHtml && document.activeElement !== el) {
+                        el.innerHTML = dictateOrganizedHtml;
+                      }
+                    }}
+                    contentEditable
+                    suppressContentEditableWarning
+                    onInput={(e) => setDictateOrganizedHtml((e.target as HTMLDivElement).innerHTML)}
+                    aria-label="Editable structured preview"
+                    className="prose prose-invert min-h-[56px] max-w-none rounded-lg border border-white/10 bg-[#121622]/60 px-2.5 py-2 text-xs leading-6 text-gray-200 outline-none focus:border-violet-500/50 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_h2]:text-sm [&_h2]:font-semibold"
+                  />
+                )}
+                <div className="mt-2 space-y-1.5">
+                  {dictateOrganizedChecklist.map((item, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <span className="text-xs text-gray-500">☐</span>
+                      <input
+                        type="text"
+                        value={item}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDictateOrganizedChecklist((prev) =>
+                            prev.map((it, idx) => (idx === i ? val : it))
+                          );
+                        }}
+                        placeholder="Checklist item..."
+                        aria-label={`Preview checklist item ${i + 1}`}
+                        className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#121622]/60 px-2.5 py-1 text-xs text-gray-200 outline-none focus:border-violet-500/50"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDictateOrganizedChecklist((prev) => prev.filter((_, idx) => idx !== i))
+                        }
+                        className="rounded p-1 text-gray-500 hover:bg-white/10 hover:text-red-300"
+                        aria-label={`Remove preview checklist item ${i + 1}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setDictateOrganizedChecklist((prev) => [...prev, ""])}
+                    className="inline-flex items-center gap-1 text-[11px] text-violet-300 hover:text-violet-200"
+                  >
+                    <Plus size={12} /> Add checklist item
+                  </button>
+                </div>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextBlocks: NoteBlock[] = [...activeBlocksRef.current];
+                      const rawEdited = previewEditorRef.current
+                        ? previewEditorRef.current.innerHTML
+                        : dictateOrganizedHtml || "";
+                      const sanitizedHtml = sanitizeClientNoteHtml(rawEdited);
+                      if (sanitizedHtml) {
+                        nextBlocks.push({ id: uid("txt"), type: "text", html: sanitizedHtml });
+                      }
+                      const cleanChecklist = dictateOrganizedChecklist
+                        .map((text) => text.trim())
+                        .filter(Boolean);
+                      if (cleanChecklist.length > 0) {
+                        nextBlocks.push({
+                          id: uid("chk"),
+                          type: "checklist",
+                          items: cleanChecklist.map((text) => ({ id: uid("item"), text, done: false })),
+                        });
+                      }
+                      saveBlocks(activeNote.id, nextBlocks);
+                      setDictateText("");
+                      setDictateOrganizedHtml(null);
+                      setDictateOrganizedChecklist([]);
+                      setDictateOpen(false);
+                    }}
+                    className="rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-500"
+                  >
+                    Insert Organized Note
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Notebook body — all blocks together */}
         <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-6">
