@@ -23,6 +23,8 @@ import { formatFileSize } from "@/lib/file-validation";
 import { recordReadingActivity } from "@/lib/learning-profile";
 import { getBlobStore, getLibraryRepository } from "@/lib/repositories";
 import { ensureBookBlob } from "@/lib/cloud-library-sync";
+import { scopedStorageKey, setActiveStorageScope } from "@/lib/storage-scope";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   addBookmark,
   addHighlight,
@@ -58,7 +60,7 @@ const HIGHLIGHT_BORDER: Record<HighlightColor, string> = {
 function loadReaderPrefs(): ReaderPrefs {
   if (typeof window === "undefined") return DEFAULT_PREFS;
   try {
-    const raw = window.localStorage.getItem(READER_PREFS_KEY);
+    const raw = window.localStorage.getItem(scopedStorageKey(READER_PREFS_KEY));
     if (!raw) return DEFAULT_PREFS;
     const p = JSON.parse(raw) as Partial<ReaderPrefs>;
     return {
@@ -75,7 +77,7 @@ function loadReaderPrefs(): ReaderPrefs {
 function saveReaderPrefs(prefs: ReaderPrefs): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(READER_PREFS_KEY, JSON.stringify(prefs));
+    window.localStorage.setItem(scopedStorageKey(READER_PREFS_KEY), JSON.stringify(prefs));
   } catch {
     // non-fatal
   }
@@ -97,6 +99,8 @@ export default function PdfReaderWorkspace({
   const citationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pageNumberRef = useRef(1);
 
+  const [authResolved, setAuthResolved] = useState(false);
+  const [userId, setUserId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [book, setBook] = useState<BookRecord | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
@@ -144,6 +148,36 @@ export default function PdfReaderWorkspace({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const supabase = getSupabaseBrowserClient();
+    const applyUser = (nextUserId: string | null) => {
+      if (cancelled) return;
+      setActiveStorageScope(nextUserId);
+      setUserId(nextUserId);
+      setAuthResolved(true);
+    };
+
+    if (!supabase) {
+      queueMicrotask(() => applyUser(null));
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void supabase.auth.getUser().then(({ data }) => {
+      applyUser(data.user?.id ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      applyUser(session?.user?.id ?? null);
+    });
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authResolved) return;
     let cancelled = false;
     const loadedBook = lib.getBook(bookId);
     const savedPrefs = loadReaderPrefs();
@@ -194,7 +228,7 @@ export default function PdfReaderWorkspace({
       cancelled = true;
       if (citationTimerRef.current) clearTimeout(citationTimerRef.current);
     };
-  }, [blobs, bookId, initialPageParam, lib]);
+  }, [authResolved, blobs, bookId, initialPageParam, lib, userId]);
 
   const updatePrefs = useCallback((patch: Partial<ReaderPrefs>) => {
     setPrefs((prev) => {

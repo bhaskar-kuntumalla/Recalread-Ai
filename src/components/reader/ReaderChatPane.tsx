@@ -17,6 +17,8 @@ import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
 import { getBlobStore, getConversationRepository } from "@/lib/repositories";
 import { ensureBookBlob } from "@/lib/cloud-library-sync";
 import type { BookRecord, ConversationRecord } from "@/lib/repositories/types";
+import { setActiveStorageScope } from "@/lib/storage-scope";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type VoiceTutorStage =
   | "idle"
@@ -45,6 +47,8 @@ export default function ReaderChatPane({
 
   const [bookConvs, setBookConvs] = useState<ConversationRecord[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const [authResolved, setAuthResolved] = useState(false);
+  const [isGuest, setIsGuest] = useState(false);
   const [chatLang, setChatLang] = useState(DEFAULT_LANGUAGE_PREFERENCES.responseLanguage);
   const [chatStyle, setChatStyle] = useState<ExplanationStyle>(
     DEFAULT_LANGUAGE_PREFERENCES.explanationStyle
@@ -73,6 +77,43 @@ export default function ReaderChatPane({
     setBookConvs(list);
     return list;
   }, [book.id, convRepo]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const supabase = getSupabaseBrowserClient();
+
+    const applyUser = (nextUserId: string | null) => {
+      if (cancelled) return;
+      setActiveStorageScope(nextUserId);
+      setIsGuest(nextUserId === null);
+      setAuthResolved(true);
+      const list = reloadBookConvs();
+      setActiveConvId((prev) => {
+        if (prev && list.some((c) => c.id === prev)) return prev;
+        const validInitial =
+          initialConvId && list.some((c) => c.id === initialConvId) ? initialConvId : null;
+        return validInitial ?? list[0]?.id ?? null;
+      });
+    };
+
+    if (!supabase) {
+      queueMicrotask(() => applyUser(null));
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    void supabase.auth.getUser().then(({ data }) => {
+      applyUser(data.user?.id ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      applyUser(session?.user?.id ?? null);
+    });
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
+  }, [initialConvId, reloadBookConvs]);
 
   // Strict context isolation: reject any ?conv= ID belonging to a DIFFERENT book or general chat,
   // and reset any active Voice Tutor state when switching books.
@@ -448,7 +489,7 @@ export default function ReaderChatPane({
             setChatLanguageOverride(null);
             setHasChatOverride(false);
           }}
-          isGuest={true}
+          isGuest={authResolved ? isGuest : false}
           lockedBook={{
             id: book.id,
             fileName: book.fileName,
