@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, Mic, Plus, Send, Trash2, Volume2, X } from "lucide-react";
 import ChatWorkspace from "@/components/chat/ChatWorkspace";
+import ListenControls from "@/components/audio/ListenControls";
+import VoiceInputButton from "@/components/audio/VoiceInputButton";
 import { MAX_PDF_AI_CHAT_BYTES } from "@/lib/file-validation";
 import {
   DEFAULT_LANGUAGE_PREFERENCES,
@@ -11,8 +13,18 @@ import {
   setChatLanguageOverride,
 } from "@/lib/language-preferences";
 import type { ExplanationStyle } from "@/lib/languages";
+import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
 import { getBlobStore, getConversationRepository } from "@/lib/repositories";
 import type { BookRecord, ConversationRecord } from "@/lib/repositories/types";
+
+type VoiceTutorStage =
+  | "idle"
+  | "recording"
+  | "transcribing"
+  | "review"
+  | "answering"
+  | "speaking"
+  | "error";
 
 export default function ReaderChatPane({
   book,
@@ -38,6 +50,20 @@ export default function ReaderChatPane({
   );
   const [hasChatOverride, setHasChatOverride] = useState(false);
 
+  // Hands-Free Voice Tutor state (strictly scoped to the currently opened book)
+  const [voiceTutorOpen, setVoiceTutorOpen] = useState(false);
+  const [tutorStage, setTutorStage] = useState<VoiceTutorStage>("idle");
+  const [tutorDraft, setTutorDraft] = useState("");
+  const [tutorError, setTutorError] = useState<string | null>(null);
+  const [autoSendVoice, setAutoSendVoice] = useState(false);
+  const [voicePrompt, setVoicePrompt] = useState<{
+    id: string;
+    text: string;
+    autoSend?: boolean;
+  } | null>(null);
+  const [tutorAnswer, setTutorAnswer] = useState<{ id: string; content: string } | null>(null);
+  const awaitingVoiceAnswerRef = useRef(false);
+
   const reloadBookConvs = useCallback(() => {
     const list = convRepo
       .listConversations()
@@ -46,7 +72,8 @@ export default function ReaderChatPane({
     return list;
   }, [book.id, convRepo]);
 
-  // Strict context isolation: reject any ?conv= ID belonging to a DIFFERENT book or general chat.
+  // Strict context isolation: reject any ?conv= ID belonging to a DIFFERENT book or general chat,
+  // and reset any active Voice Tutor state when switching books.
   useEffect(() => {
     const list = convRepo
       .listConversations()
@@ -57,12 +84,18 @@ export default function ReaderChatPane({
     const validInitial =
       initialConvId && list.some((c) => c.id === initialConvId) ? initialConvId : null;
 
+    awaitingVoiceAnswerRef.current = false;
     queueMicrotask(() => {
       setBookConvs(list);
       setActiveConvId(validInitial ?? list[0]?.id ?? null);
       setChatLang(override?.responseLanguage || prefs.responseLanguage);
       setChatStyle(override?.explanationStyle || prefs.explanationStyle);
       setHasChatOverride(override !== null);
+      setTutorStage("idle");
+      setTutorDraft("");
+      setTutorError(null);
+      setVoicePrompt(null);
+      setTutorAnswer(null);
     });
   }, [book.id, convRepo, initialConvId]);
 
@@ -89,9 +122,59 @@ export default function ReaderChatPane({
     setActiveConvId(null);
   };
 
+  const submitVoiceQuestion = useCallback(
+    (questionText: string) => {
+      const clean = questionText.trim();
+      if (!clean || !aiEligible) return;
+      setTutorError(null);
+      setTutorAnswer(null);
+      awaitingVoiceAnswerRef.current = true;
+      setTutorStage("answering");
+      setVoicePrompt({
+        id: `vt-${book.id}-${Date.now()}`,
+        text: clean,
+        autoSend: true,
+      });
+    },
+    [aiEligible, book.id]
+  );
+
+  const handleAssistantResponse = useCallback(
+    (msg: { id: string; content: string; status: "complete" | "error" }) => {
+      if (!awaitingVoiceAnswerRef.current) return;
+      awaitingVoiceAnswerRef.current = false;
+
+      if (msg.status === "error" || !msg.content.trim()) {
+        setTutorStage("error");
+        setTutorError("Could not generate an answer from the book. Check the message below to retry.");
+        return;
+      }
+
+      setTutorError(null);
+      setTutorDraft("");
+      setTutorAnswer({ id: msg.id, content: msg.content });
+      setTutorStage("speaking");
+    },
+    []
+  );
+
+  const activeExternalPrompt = voicePrompt ?? externalPrompt;
+  const handleExternalPromptConsumed = useCallback(() => {
+    if (voicePrompt) {
+      setVoicePrompt(null);
+    } else {
+      onExternalPromptConsumed?.();
+    }
+  }, [onExternalPromptConsumed, voicePrompt]);
+
+  const defaultSpeechLang =
+    chatLang !== "auto" && chatLang !== "same_as_input"
+      ? mapAppLanguageToSarvamCode(chatLang) || undefined
+      : undefined;
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#0d1017]">
-      {/* Book-scoped conversation switcher */}
+      {/* Book-scoped conversation switcher + Voice Tutor toggle */}
       <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#10131b] px-3 py-2">
         <select
           value={activeConvId || "__new__"}
@@ -106,6 +189,22 @@ export default function ReaderChatPane({
             </option>
           ))}
         </select>
+
+        <button
+          type="button"
+          onClick={() => setVoiceTutorOpen((v) => !v)}
+          disabled={!aiEligible}
+          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
+            voiceTutorOpen
+              ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
+              : "border-white/10 text-gray-300 hover:bg-white/10 hover:text-white"
+          } disabled:cursor-not-allowed disabled:opacity-40`}
+          title={aiEligible ? "Hands-Free Voice Tutor (Saaras + 105B + Bulbul)" : aiIneligibleReason}
+          aria-pressed={voiceTutorOpen}
+        >
+          <Mic size={13} />
+          <span className="hidden sm:inline">Voice Tutor</span>
+        </button>
 
         <button
           type="button"
@@ -133,6 +232,159 @@ export default function ReaderChatPane({
           </button>
         )}
       </div>
+
+      {/* Voice Tutor Panel */}
+      {voiceTutorOpen && (
+        <div className="shrink-0 border-b border-violet-500/20 bg-[#121622] px-3 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Volume2 size={14} className="shrink-0 text-violet-400" />
+              <span className="truncate text-xs font-medium text-white">
+                Voice Tutor · {book.title}
+              </span>
+              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-300">
+                {tutorStage === "recording"
+                  ? "Recording"
+                  : tutorStage === "transcribing"
+                    ? "Transcribing"
+                    : tutorStage === "review"
+                      ? "Review"
+                      : tutorStage === "answering"
+                        ? "Answering"
+                        : tutorStage === "speaking"
+                          ? "Audio Ready"
+                          : tutorStage === "error"
+                            ? "Error"
+                            : "Ready"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                awaitingVoiceAnswerRef.current = false;
+                setVoiceTutorOpen(false);
+                setTutorAnswer(null);
+                setTutorStage("idle");
+              }}
+              className="rounded p-1 text-gray-400 hover:bg-white/10 hover:text-white"
+              aria-label="Close Voice Tutor"
+            >
+              <X size={13} />
+            </button>
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1">
+              <VoiceInputButton
+                languageHint={chatLang}
+                disabled={!aiEligible || tutorStage === "answering"}
+                onStatusChange={(s) => {
+                  if (s === "recording") {
+                    setTutorError(null);
+                    setTutorStage("recording");
+                  } else if (s === "transcribing") {
+                    setTutorStage("transcribing");
+                  }
+                }}
+                onError={(msg) => {
+                  if (msg) {
+                    setTutorError(msg);
+                    setTutorStage("error");
+                  } else {
+                    setTutorError(null);
+                  }
+                }}
+                onTranscript={(transcript) => {
+                  if (autoSendVoice) {
+                    setTutorDraft(transcript);
+                    submitVoiceQuestion(transcript);
+                  } else {
+                    setTutorDraft(transcript);
+                    setTutorStage("review");
+                  }
+                }}
+              />
+              <span className="text-[11px] text-gray-300">
+                {tutorStage === "recording"
+                  ? "Tap stop when finished"
+                  : tutorStage === "transcribing"
+                    ? "Sarvam Saaras v4..."
+                    : "Tap mic to ask by voice"}
+              </span>
+            </div>
+
+            <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-[11px] text-gray-400">
+              <input
+                type="checkbox"
+                checked={autoSendVoice}
+                onChange={(e) => setAutoSendVoice(e.target.checked)}
+                className="accent-violet-500"
+              />
+              <span>Auto-send</span>
+            </label>
+          </div>
+
+          {(tutorDraft || tutorStage === "review") && tutorStage !== "answering" && (
+            <div className="mt-2.5 space-y-2">
+              <textarea
+                rows={2}
+                value={tutorDraft}
+                onChange={(e) => setTutorDraft(e.target.value)}
+                placeholder="Review or edit your spoken question..."
+                className="w-full resize-none rounded-lg border border-white/10 bg-[#0b0d12] px-2.5 py-2 text-xs text-gray-100 outline-none focus:border-violet-500/50"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTutorDraft("");
+                    setTutorStage("idle");
+                  }}
+                  className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-400 hover:bg-white/5 hover:text-white"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  disabled={!tutorDraft.trim() || !aiEligible}
+                  onClick={() => submitVoiceQuestion(tutorDraft)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-violet-500 disabled:opacity-40"
+                >
+                  <Send size={11} />
+                  <span>Ask &amp; Speak Answer</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {tutorStage === "answering" && (
+            <div className="mt-2.5 flex items-center gap-2 text-xs text-violet-200">
+              <Loader2 size={13} className="animate-spin" />
+              <span>Answering from &ldquo;{book.title}&rdquo; with Sarvam 105B...</span>
+            </div>
+          )}
+
+          {tutorError && (
+            <p className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-200">
+              {tutorError}
+            </p>
+          )}
+
+          {tutorAnswer && (
+            <div className="mt-2.5 rounded-lg border border-white/10 bg-[#0b0d12] p-2.5">
+              <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-violet-300">
+                Bulbul Spoken Answer
+              </p>
+              <ListenControls
+                text={tutorAnswer.content}
+                defaultLanguageCode={defaultSpeechLang}
+                autoPlayKey={tutorAnswer.id}
+                label="Speak answer"
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col">
         <ChatWorkspace
@@ -176,8 +428,9 @@ export default function ReaderChatPane({
             loadFile: loadBookFile,
           }}
           onPageCitationClick={onPageCitationClick}
-          externalPrompt={externalPrompt}
-          onExternalPromptConsumed={onExternalPromptConsumed}
+          externalPrompt={activeExternalPrompt}
+          onExternalPromptConsumed={handleExternalPromptConsumed}
+          onAssistantResponse={handleAssistantResponse}
           compact
         />
       </div>

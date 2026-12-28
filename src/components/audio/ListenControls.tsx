@@ -11,10 +11,9 @@ import {
 type ListenStatus = "idle" | "loading" | "playing" | "paused" | "stopped" | "error";
 
 const AUDIO_START_EVENT = "rr-audio-start";
-
 const MAX_SPEECH_CHARS = 2500;
 
-function cleanTextForSpeech(text: string): string {
+export function cleanTextForSpeech(text: string): string {
   // Strip ATX Markdown heading markers (# .. ######) only at the start of lines,
   // preserving legitimate # characters inside code or normal text.
   return text
@@ -28,6 +27,56 @@ function cleanTextForSpeech(text: string): string {
     .replace(/\s+/g, " ")
     .replace(/\.\./g, ".")
     .trim();
+}
+
+/**
+ * Splits speech text into chunks that respect Sarvam Bulbul's 2,500-character limit,
+ * preferring sentence boundaries, then clause/word boundaries.
+ */
+export function splitSpeechChunks(text: string, maxChars = MAX_SPEECH_CHARS): string[] {
+  const clean = text.trim();
+  if (!clean) return [];
+  if (clean.length <= maxChars) return [clean];
+
+  const chunks: string[] = [];
+  let remaining = clean;
+
+  while (remaining.length > maxChars) {
+    const windowSlice = remaining.slice(0, maxChars + 1);
+    let splitAt = -1;
+
+    // Prefer sentence-ending punctuation with space.
+    for (const sep of [". ", "? ", "! ", "। ", "; "]) {
+      const idx = windowSlice.lastIndexOf(sep);
+      if (idx > Math.floor(maxChars * 0.45)) {
+        splitAt = Math.max(splitAt, idx + 1);
+      }
+    }
+
+    // Fallback to comma or whitespace boundary.
+    if (splitAt === -1) {
+      const commaIdx = windowSlice.lastIndexOf(", ");
+      if (commaIdx > Math.floor(maxChars * 0.45)) {
+        splitAt = commaIdx + 1;
+      }
+    }
+    if (splitAt === -1) {
+      const spaceIdx = windowSlice.lastIndexOf(" ");
+      if (spaceIdx > Math.floor(maxChars * 0.3)) {
+        splitAt = spaceIdx;
+      }
+    }
+    if (splitAt <= 0) {
+      splitAt = maxChars;
+    }
+
+    const piece = remaining.slice(0, splitAt).trim();
+    if (piece) chunks.push(piece);
+    remaining = remaining.slice(splitAt).trim();
+  }
+
+  if (remaining) chunks.push(remaining);
+  return chunks;
 }
 
 async function parseSpeechError(resp: Response): Promise<string> {
@@ -53,11 +102,16 @@ export default function ListenControls({
   defaultLanguageCode,
   className,
   label,
+  autoPlayKey,
+  onStatusChange,
 }: {
   text: string;
   defaultLanguageCode?: string;
   className?: string;
   label?: string;
+  /** Change to a new non-empty value to auto-trigger playback (e.g., Voice Tutor). */
+  autoPlayKey?: string;
+  onStatusChange?: (status: ListenStatus, errorMessage: string | null) => void;
 }) {
   const initialLanguage = useMemo(() => {
     if (defaultLanguageCode && getSarvamLanguageByCode(defaultLanguageCode)) {
@@ -72,16 +126,26 @@ export default function ListenControls({
   const [status, setStatus] = useState<ListenStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [chunkProgress, setChunkProgress] = useState<{ current: number; total: number } | null>(null);
 
   const ownerRef = useRef<symbol>(Symbol("listen-owner"));
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const urlRef = useRef<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef(0);
+  const chunksRef = useRef<string[]>([]);
+  const chunkIndexRef = useRef(0);
+  const lastAutoPlayKeyRef = useRef<string | undefined>(undefined);
+  const playChunkAtRef = useRef<((idx: number, seq: number, lang: string, speaker: string) => Promise<void>) | null>(null);
 
   const currentLanguage = getSarvamLanguageByCode(languageCode) || SARVAM_LANGUAGES[0];
   const speechText = useMemo(() => cleanTextForSpeech(text), [text]);
+  const speechChunks = useMemo(() => splitSpeechChunks(speechText, MAX_SPEECH_CHARS), [speechText]);
   const audioLoaded = status === "playing" || status === "paused" || status === "stopped";
+
+  useEffect(() => {
+    onStatusChange?.(status, error);
+  }, [status, error, onStatusChange]);
 
   const detachAudio = useCallback(() => {
     const audio = audioRef.current;
@@ -128,15 +192,18 @@ export default function ListenControls({
     };
   }, [detachAudio]);
 
-  const resetAudio = () => {
+  const resetAudio = useCallback(() => {
     requestSeqRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
+    chunksRef.current = [];
+    chunkIndexRef.current = 0;
     detachAudio();
+    setChunkProgress(null);
     setStatus("idle");
     setError(null);
     setHint(null);
-  };
+  }, [detachAudio]);
 
   const switchLanguage = (nextCode: string) => {
     const nextLang = getSarvamLanguageByCode(nextCode);
@@ -152,15 +219,134 @@ export default function ListenControls({
     setVoice(nextVoice);
   };
 
-  const announceAudioStart = () => {
+  const announceAudioStart = useCallback(() => {
     window.dispatchEvent(
       new CustomEvent(AUDIO_START_EVENT, { detail: { owner: ownerRef.current } })
     );
-  };
+  }, []);
+
+  const playChunkAt = useCallback(
+    async (idx: number, seq: number, lang: string, speaker: string) => {
+      const chunks = chunksRef.current;
+      if (seq !== requestSeqRef.current || idx < 0 || idx >= chunks.length) return;
+
+      chunkIndexRef.current = idx;
+      setChunkProgress(chunks.length > 1 ? { current: idx + 1, total: chunks.length } : null);
+      setStatus("loading");
+      setError(null);
+      setHint(null);
+
+      abortRef.current?.abort();
+      detachAudio();
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const resp = await fetch("/api/speech", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: chunks[idx], languageCode: lang, voice: speaker }),
+          signal: controller.signal,
+        });
+        if (seq !== requestSeqRef.current) return;
+        if (!resp.ok) {
+          throw new Error(await parseSpeechError(resp));
+        }
+        const blob = await resp.blob();
+        if (seq !== requestSeqRef.current) return;
+        if (!blob.size) {
+          throw new Error("Speech service returned empty audio. Please try again.");
+        }
+
+        const url = URL.createObjectURL(blob);
+        urlRef.current = url;
+        const audio = new Audio(url);
+        audioRef.current = audio;
+
+        audio.onended = () => {
+          if (seq !== requestSeqRef.current || audioRef.current !== audio) return;
+          const nextIdx = idx + 1;
+          if (nextIdx < chunksRef.current.length) {
+            void playChunkAtRef.current?.(nextIdx, seq, lang, speaker);
+          } else {
+            audio.currentTime = 0;
+            setStatus("stopped");
+          }
+        };
+
+        audio.onerror = () => {
+          if (seq !== requestSeqRef.current || audioRef.current !== audio) return;
+          setStatus("error");
+          setError("Audio playback failed. Please try again.");
+        };
+
+        try {
+          await audio.play();
+          if (seq === requestSeqRef.current) setStatus("playing");
+        } catch (playError) {
+          if (seq === requestSeqRef.current) {
+            const name = playError instanceof Error ? playError.name : "";
+            if (name === "NotAllowedError") {
+              setStatus("paused");
+              setHint("Audio is ready. Press Resume to play.");
+            } else {
+              throw playError;
+            }
+          }
+        }
+      } catch (err) {
+        if (seq !== requestSeqRef.current) return;
+        if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) {
+          setStatus("idle");
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Could not generate audio. Please try again.");
+        setStatus("error");
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+      }
+    },
+    [detachAudio]
+  );
+
+  useEffect(() => {
+    playChunkAtRef.current = playChunkAt;
+  }, [playChunkAt]);
+
+  const startFreshPlayback = useCallback(() => {
+    if (!speechChunks.length) {
+      setError("There is no text to read.");
+      setStatus("error");
+      return;
+    }
+    announceAudioStart();
+    requestSeqRef.current += 1;
+    const seq = requestSeqRef.current;
+    chunksRef.current = speechChunks;
+    chunkIndexRef.current = 0;
+    void playChunkAt(0, seq, languageCode, voice);
+  }, [announceAudioStart, languageCode, playChunkAt, speechChunks, voice]);
+
+  useEffect(() => {
+    if (!autoPlayKey || autoPlayKey === lastAutoPlayKeyRef.current) return;
+    lastAutoPlayKeyRef.current = autoPlayKey;
+    if (!speechChunks.length) return;
+    queueMicrotask(() => {
+      startFreshPlayback();
+    });
+  }, [autoPlayKey, speechChunks.length, startFreshPlayback]);
 
   const handleReplay = async () => {
+    if (chunksRef.current.length > 1) {
+      startFreshPlayback();
+      return;
+    }
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio) {
+      startFreshPlayback();
+      return;
+    }
     announceAudioStart();
     audio.currentTime = 0;
     try {
@@ -175,10 +361,16 @@ export default function ListenControls({
   };
 
   const handleStop = () => {
+    requestSeqRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
     const audio = audioRef.current;
-    if (!audio) return;
-    audio.pause();
-    audio.currentTime = 0;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+    chunkIndexRef.current = 0;
+    setChunkProgress(null);
     setHint(null);
     setError(null);
     setStatus("stopped");
@@ -207,117 +399,37 @@ export default function ListenControls({
       return;
     }
 
-    if (status === "stopped" && audioRef.current) {
-      announceAudioStart();
-      audioRef.current.currentTime = 0;
-      try {
-        await audioRef.current.play();
-        setHint(null);
-        setError(null);
-        setStatus("playing");
-      } catch {
-        setError("Audio playback failed. Please try again.");
-        setStatus("error");
-      }
-      return;
-    }
-
-    // Generate fresh audio (idle / error).
-    if (!speechText) {
-      setError("There is no text to read.");
-      setStatus("error");
-      return;
-    }
-    if (speechText.length > MAX_SPEECH_CHARS) {
-      setError(
-        `This text is too long for speech (maximum ${MAX_SPEECH_CHARS} characters per request).`
-      );
-      setStatus("error");
-      return;
-    }
-
-    // Stop any other message that is currently loading or playing audio.
-    announceAudioStart();
-
-    requestSeqRef.current += 1;
-    const seq = requestSeqRef.current;
-    abortRef.current?.abort();
-    detachAudio();
-    setError(null);
-    setHint(null);
-    setStatus("loading");
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    try {
-      const resp = await fetch("/api/speech", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: speechText, languageCode, voice }),
-        signal: controller.signal,
-      });
-      if (seq !== requestSeqRef.current) return;
-      if (!resp.ok) {
-        throw new Error(await parseSpeechError(resp));
-      }
-      const blob = await resp.blob();
-      if (seq !== requestSeqRef.current) return;
-      if (!blob.size) {
-        throw new Error("Speech service returned empty audio. Please try again.");
-      }
-
-      const url = URL.createObjectURL(blob);
-      urlRef.current = url;
-      const audio = new Audio(url);
-      audioRef.current = audio;
-      audio.onended = () => {
-        if (audioRef.current === audio) {
-          audio.currentTime = 0;
-          setStatus("stopped");
-        }
-      };
-      audio.onerror = () => {
-        if (audioRef.current === audio) {
-          setStatus("error");
+    if (status === "stopped") {
+      if (chunksRef.current.length <= 1 && audioRef.current) {
+        announceAudioStart();
+        audioRef.current.currentTime = 0;
+        try {
+          await audioRef.current.play();
+          setHint(null);
+          setError(null);
+          setStatus("playing");
+        } catch {
           setError("Audio playback failed. Please try again.");
+          setStatus("error");
         }
-      };
-
-      try {
-        await audio.play();
-        if (seq === requestSeqRef.current) setStatus("playing");
-      } catch (playError) {
-        if (seq === requestSeqRef.current) {
-          const name = playError instanceof Error ? playError.name : "";
-          if (name === "NotAllowedError") {
-            setStatus("paused");
-            setHint("Audio is ready. Press Resume to play.");
-          } else {
-            throw playError;
-          }
-        }
-      }
-    } catch (err) {
-      if (seq !== requestSeqRef.current) return;
-      if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) {
-        setStatus("idle");
         return;
       }
-      setError(err instanceof Error ? err.message : "Could not generate audio. Please try again.");
-      setStatus("error");
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
+      startFreshPlayback();
+      return;
     }
+
+    startFreshPlayback();
   };
 
+  const chunkSuffix =
+    chunkProgress && chunkProgress.total > 1 ? ` (${chunkProgress.current}/${chunkProgress.total})` : "";
   const primaryLabel =
     status === "loading"
-      ? "Generating audio..."
+      ? `Generating audio${chunkSuffix}...`
       : status === "playing"
-        ? "Pause"
+        ? `Pause${chunkSuffix}`
         : status === "paused"
-          ? "Resume"
+          ? `Resume${chunkSuffix}`
           : label || "Listen";
 
   return (

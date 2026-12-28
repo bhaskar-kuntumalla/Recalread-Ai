@@ -70,7 +70,10 @@ export async function POST(request: NextRequest) {
 
   const outgoing = new FormData();
   const fileName = file.name && file.name.trim() ? file.name : "recording.webm";
-  outgoing.append("file", file, fileName);
+  // Sarvam Saaras rejects MIME types with codec parameters (e.g. "audio/webm;codecs=opus").
+  const baseMime = (file.type || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
+  const normalizedBlob = new Blob([await file.arrayBuffer()], { type: baseMime });
+  outgoing.append("file", normalizedBlob, fileName);
   outgoing.append("model", SAARAS_MODEL);
   outgoing.append("mode", mode);
   if (languageCode !== "unknown") {
@@ -113,7 +116,11 @@ export async function POST(request: NextRequest) {
   }
 
   if (!upstream.ok) {
-    console.error("Sarvam Saaras API error:", upstream.status);
+    const upstreamErr =
+      data && typeof data.error === "object" && data.error !== null
+        ? (data.error as { code?: unknown; message?: unknown; request_id?: unknown })
+        : null;
+    console.error("Sarvam Saaras API error:", upstream.status, upstreamErr?.code, upstreamErr?.message);
     if (upstream.status === 401 || upstream.status === 403) {
       return jsonError(
         "Speech recognition authentication failed. Check the Sarvam API key configuration.",

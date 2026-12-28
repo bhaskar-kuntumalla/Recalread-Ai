@@ -144,6 +144,7 @@ export default function ChatWorkspace({
   compact = false,
   externalPrompt,
   onExternalPromptConsumed,
+  onAssistantResponse,
 }: {
   conversationId: string | null;
   conversationMeta: ConversationRecord | null;
@@ -171,6 +172,7 @@ export default function ChatWorkspace({
   compact?: boolean;
   externalPrompt?: { id: string; text: string; autoSend?: boolean } | null;
   onExternalPromptConsumed?: () => void;
+  onAssistantResponse?: (msg: { id: string; content: string; status: "complete" | "error" }) => void;
 }) {
   const { addNote } = useWorkspaceContext();
   const repo = getConversationRepository();
@@ -1525,6 +1527,29 @@ export default function ChatWorkspace({
   };
 
   const consumedPromptIdRef = useRef<string | null>(null);
+  const onAssistantResponseRef = useRef(onAssistantResponse);
+  useEffect(() => {
+    onAssistantResponseRef.current = onAssistantResponse;
+  }, [onAssistantResponse]);
+  const prevLoadingRef = useRef(false);
+  const lastNotifiedMsgIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const wasLoading = prevLoadingRef.current;
+    prevLoadingRef.current = isLoading;
+    if (wasLoading && !isLoading && !streamingMessageId) {
+      const last = messages[messages.length - 1];
+      if (last && last.role === "assistant" && last.id !== lastNotifiedMsgIdRef.current) {
+        lastNotifiedMsgIdRef.current = last.id;
+        onAssistantResponseRef.current?.({
+          id: last.id,
+          content: last.content,
+          status: last.status,
+        });
+      }
+    }
+  }, [isLoading, streamingMessageId, messages]);
+
   useEffect(() => {
     if (!externalPrompt || externalPrompt.id === consumedPromptIdRef.current) return;
     consumedPromptIdRef.current = externalPrompt.id;

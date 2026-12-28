@@ -12,14 +12,20 @@ export default function VoiceInputButton({
   disabled = false,
   onTranscript,
   onError,
+  onStatusChange,
 }: {
   languageHint?: string;
   disabled?: boolean;
   onTranscript: (text: string) => void;
   onError?: (message: string | null) => void;
+  onStatusChange?: (status: "idle" | "recording" | "transcribing") => void;
 }) {
   const [status, setStatus] = useState<"idle" | "recording" | "transcribing">("idle");
   const [seconds, setSeconds] = useState(0);
+
+  useEffect(() => {
+    onStatusChange?.(status);
+  }, [status, onStatusChange]);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -57,8 +63,9 @@ export default function VoiceInputButton({
           : mimeType.includes("wav")
             ? "wav"
             : "webm";
+      const baseMime = (mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
       const file = new File([blob], `voice-question.${ext}`, {
-        type: mimeType || "audio/webm",
+        type: baseMime,
       });
 
       const prefs = getLanguagePreferences();
