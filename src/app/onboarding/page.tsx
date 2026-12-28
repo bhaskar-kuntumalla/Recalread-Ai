@@ -23,11 +23,11 @@ import {
   Files,
   Languages,
 } from "lucide-react";
-import { getMockUser, mockUpdateUser, isMockAuthenticated } from "@/lib/auth";
 import LanguageSelector from "@/components/language/LanguageSelector";
 import ExplanationStyleSelector from "@/components/language/ExplanationStyleSelector";
 import { getLanguagePreferences, setLanguagePreferences } from "@/lib/language-preferences";
 import { ALL_LANGUAGES, MIXED_LANGUAGES, type ExplanationStyle } from "@/lib/languages";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const purposeOptions = [
   { id: "academic", label: "Academic learning", icon: GraduationCap },
@@ -58,10 +58,8 @@ const timeOptions = ["30 minutes", "1–2 hours", "2–3 hours", "More than 3 ho
 export default function OnboardingPage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
-  const [name] = useState(() => {
-    if (typeof window === "undefined") return "there";
-    return getMockUser()?.name?.split(" ")[0] || "there";
-  });
+  const [name, setName] = useState("there");
+  const [saving, setSaving] = useState(false);
   const [purpose, setPurpose] = useState("academic");
   const [goals, setGoals] = useState<string[]>(["understand", "remember"]);
   const [contentTypes, setContentTypes] = useState<string[]>(["books", "pdfs"]);
@@ -73,13 +71,29 @@ export default function OnboardingPage() {
   const [mixedLanguageMode, setMixedLanguageMode] = useState(() => (typeof window === "undefined" ? true : getLanguagePreferences().mixedLanguageMode));
 
   useEffect(() => {
-    // Mock guard: in a real app this would be a server/session check.
-    if (!isMockAuthenticated()) {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
       router.replace("/login");
       return;
     }
-    const u = getMockUser();
-    if (u?.onboarded) router.replace("/dashboard");
+    void supabase.auth.getUser().then(({ data }) => {
+      const user = data.user;
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+      const meta = user.user_metadata as Record<string, unknown> | undefined;
+      if (meta?.onboarded === true) {
+        router.replace("/dashboard");
+        return;
+      }
+      const rawName =
+        (typeof meta?.full_name === "string" && meta.full_name) ||
+        (typeof meta?.name === "string" && meta.name) ||
+        user.email?.split("@")[0] ||
+        "there";
+      setName(rawName.split(" ")[0] || "there");
+    });
   }, [router]);
 
   const total = 7;
@@ -92,7 +106,9 @@ export default function OnboardingPage() {
   const next = () => setStep((s) => Math.min(total - 1, s + 1));
   const back = () => setStep((s) => Math.max(0, s - 1));
 
-  const finish = () => {
+  const finish = async () => {
+    if (saving) return;
+    setSaving(true);
     setLanguagePreferences({
       primaryLanguage,
       responseLanguage,
@@ -103,23 +119,28 @@ export default function OnboardingPage() {
       inputLanguage: "auto",
       voiceLanguage: primaryLanguage,
     });
-    mockUpdateUser({
-      purpose,
-      goals,
-      contentTypes,
-      dailyTime,
-      language: ALL_LANGUAGES.find((l) => l.id === primaryLanguage)?.label || "English",
-      responseStyle: explanationStyle,
-      primaryLanguage,
-      inputLanguage: "auto",
-      responseLanguage,
-      scriptPreference,
-      explanationStyle,
-      mixedLanguageMode,
-      voiceLanguage: primaryLanguage,
-      autoDetectEnabled: true,
-      onboarded: true,
-    });
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.updateUser({
+        data: {
+          purpose,
+          goals,
+          contentTypes,
+          dailyTime,
+          language: ALL_LANGUAGES.find((l) => l.id === primaryLanguage)?.label || "English",
+          responseStyle: explanationStyle,
+          primaryLanguage,
+          inputLanguage: "auto",
+          responseLanguage,
+          scriptPreference,
+          explanationStyle,
+          mixedLanguageMode,
+          voiceLanguage: primaryLanguage,
+          autoDetectEnabled: true,
+          onboarded: true,
+        },
+      });
+    }
     router.push("/dashboard");
   };
 

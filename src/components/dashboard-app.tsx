@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Logo from "@/components/brand/Logo";
 import {
@@ -26,10 +26,13 @@ import {
   X,
 } from "lucide-react";
 import AnalyticsPage from "@/components/analytics-page";
+import SyncStatusBadge from "@/components/SyncStatusBadge";
 import { migrateLocalDataToCloud } from "@/lib/cloud-migration";
+import { syncCloudLibrary } from "@/lib/cloud-library-sync";
+import { setCloudSyncStatus } from "@/lib/cloud-sync";
 import { hydrateLearningFromCloud } from "@/lib/repositories/local/learning.local";
 import { hydrateConversationsFromCloud } from "@/lib/repositories/local/conversations.local";
-import MigrationBanner from "@/components/auth/MigrationBanner";
+import type { LocalLibraryRepository } from "@/lib/repositories/local/library.local";
 import BookReaderPage from "@/components/book-reader-page";
 import ChatWorkspace from "@/components/chat/ChatWorkspace";
 import ConversationSidebarList from "@/components/chat/ConversationSidebarList";
@@ -40,7 +43,6 @@ import QuizzesPage from "@/components/quizzes-page";
 import SettingsPage from "@/components/settings-page";
 import SmartRevisionPage from "@/components/smart-revision-page";
 import StudyPlannerPage from "@/components/study-planner-page";
-import { getMockUser, isMockAuthenticated, mockSignOut } from "@/lib/auth";
 import {
   DEFAULT_LANGUAGE_PREFERENCES,
   getChatLanguageOverride,
@@ -48,10 +50,10 @@ import {
   setChatLanguageOverride,
 } from "@/lib/language-preferences";
 import type { ExplanationStyle } from "@/lib/languages";
-import { getConversationRepository } from "@/lib/repositories";
+import { getConversationRepository, getLibraryRepository } from "@/lib/repositories";
 import type { ConversationRecord } from "@/lib/repositories/types";
+import { setActiveStorageScope } from "@/lib/storage-scope";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { getPendingGuestSummary, type GuestPendingSummary } from "@/lib/supabase/migration";
 
 const navigation = [
   { name: "New Chat", label: "Home / New Chat", icon: MessageSquare },
@@ -71,13 +73,8 @@ export default function DashboardApp({
   initialConversationId?: string | null;
 }) {
   const router = useRouter();
-
-  useEffect(() => {
-    void migrateLocalDataToCloud().then(() =>
-      Promise.all([hydrateLearningFromCloud(), hydrateConversationsFromCloud()]),
-    );
-  }, []);
   const repo = getConversationRepository();
+  const lastSyncedUserIdRef = useRef<string | null>(null);
 
   const [activePage, setActivePage] = useState("New Chat");
   const [activeConversationId, setActiveConversationId] = useState<string | null>(
@@ -96,26 +93,22 @@ export default function DashboardApp({
   const [userId, setUserId] = useState<string | null>(null);
   const [userName, setUserName] = useState("Guest learner");
   const [userEmail, setUserEmail] = useState("Local browser session");
-  const [pendingMigration, setPendingMigration] = useState<GuestPendingSummary | null>(null);
+  const [syncRevision, setSyncRevision] = useState(0);
 
   const refreshConversations = useCallback(() => {
     setConversations(repo.listConversations());
   }, [repo]);
 
   useEffect(() => {
-    // Hydrate all browser-only state after mount so SSR and client HTML match (no React #418).
-    const authed = isMockAuthenticated();
-    const user = authed ? getMockUser() : null;
+    let cancelled = false;
+
+    // Hydrate browser-only preferences after mount so SSR and client HTML match.
     const prefs = getLanguagePreferences();
     const override = getChatLanguageOverride();
     const savedConversations = repo.listConversations();
 
     queueMicrotask(() => {
-      setIsGuest(!authed);
-      if (user?.name) setUserName(user.name);
-      else setUserName("Guest learner");
-      if (user?.email) setUserEmail(user.email);
-      else setUserEmail("Local browser session");
+      if (cancelled) return;
       setChatLang(override?.responseLanguage || prefs.responseLanguage);
       setChatStyle(override?.explanationStyle || prefs.explanationStyle);
       setHasChatOverride(override !== null);
@@ -124,26 +117,62 @@ export default function DashboardApp({
         setActiveConversationId(initialConversationId);
       }
     });
+
     const supabase = getSupabaseBrowserClient();
-    const applyUser = (nextUser: { id: string; email?: string; user_metadata?: { full_name?: string; name?: string } } | null) => {
+    const applyUser = (
+      nextUser: {
+        id: string;
+        email?: string;
+        user_metadata?: { full_name?: string; name?: string };
+      } | null,
+    ) => {
+      if (cancelled) return;
       if (nextUser) {
+        const switchedAccount = lastSyncedUserIdRef.current !== nextUser.id;
+        setActiveStorageScope(nextUser.id);
         setIsGuest(false);
         setUserId(nextUser.id);
         setUserName(
           nextUser.user_metadata?.full_name ||
             nextUser.user_metadata?.name ||
             nextUser.email?.split("@")[0] ||
-            "Learner"
+            "Learner",
         );
         setUserEmail(nextUser.email || "");
-        const pending = getPendingGuestSummary(nextUser.id);
-        setPendingMigration(pending.total > 0 ? pending : null);
+        if (switchedAccount) {
+          lastSyncedUserIdRef.current = nextUser.id;
+          setActiveConversationId(initialConversationId ?? null);
+          setConversations(repo.listConversations());
+          setCloudSyncStatus("saving");
+          void (async () => {
+            const migRes = await migrateLocalDataToCloud(nextUser.id);
+            const [learnOk, convOk, libRes] = await Promise.all([
+              hydrateLearningFromCloud(),
+              hydrateConversationsFromCloud(),
+              syncCloudLibrary(getLibraryRepository() as LocalLibraryRepository),
+            ]);
+            if (cancelled) return;
+            setConversations(repo.listConversations());
+            setSyncRevision((v) => v + 1);
+            if (migRes.failed > 0 || !learnOk || !convOk || !libRes.synced) {
+              setCloudSyncStatus(
+                typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error",
+              );
+            } else {
+              setCloudSyncStatus("synced");
+            }
+          })();
+        }
       } else {
-        setIsGuest(!authed);
+        lastSyncedUserIdRef.current = null;
+        setActiveStorageScope(null);
+        setIsGuest(true);
         setUserId(null);
-        setUserName(user?.name || "Guest learner");
-        setUserEmail(user?.email || "Local browser session");
-        setPendingMigration(null);
+        setUserName("Guest learner");
+        setUserEmail("Local browser session");
+        setActiveConversationId(initialConversationId ?? null);
+        setConversations(repo.listConversations());
+        setCloudSyncStatus("idle");
       }
     };
 
@@ -155,9 +184,14 @@ export default function DashboardApp({
         applyUser(session?.user ?? null);
       });
       return () => {
+        cancelled = true;
         sub.subscription.unsubscribe();
       };
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [initialConversationId, repo]);
 
   // Derive strictly from hydrated state (never read localStorage synchronously during render).
@@ -213,16 +247,19 @@ export default function DashboardApp({
   };
 
   const handleSignOut = () => {
+    lastSyncedUserIdRef.current = null;
+    setActiveStorageScope(null);
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
       void supabase.auth.signOut();
     }
-    mockSignOut();
     setIsGuest(true);
     setUserId(null);
     setUserName("Guest learner");
     setUserEmail("Local browser session");
-    setPendingMigration(null);
+    setActiveConversationId(null);
+    setConversations(repo.listConversations());
+    setCloudSyncStatus("idle");
     setProfileOpen(false);
   };
 
@@ -516,6 +553,7 @@ export default function DashboardApp({
           </div>
 
           <div className="flex items-center gap-2">
+            {!isGuest && <SyncStatusBadge />}
             {isGuest ? (
               <Link
                 href="/login"
@@ -547,15 +585,7 @@ export default function DashboardApp({
           </div>
         </header>
 
-        {!isGuest && userId && pendingMigration && (
-          <MigrationBanner
-            userId={userId}
-            summary={pendingMigration}
-            onDismiss={() => setPendingMigration(null)}
-          />
-        )}
-
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div key={userId ?? "guest"} className="flex min-h-0 flex-1 flex-col">
           {activePage === "New Chat" ? (
             <ChatWorkspace
               conversationId={activeConversationId}
@@ -589,27 +619,28 @@ export default function DashboardApp({
               isGuest={isGuest}
             />
           ) : activePage === "My Library" ? (
-            <LibraryPage />
+            <LibraryPage key={`lib:${syncRevision}`} />
           ) : activePage === "Book Reader" ? (
-            <BookReaderPage onOpenLibrary={() => selectPage("My Library")} />
+            <BookReaderPage key={`reader:${syncRevision}`} onOpenLibrary={() => selectPage("My Library")} />
           ) : activePage === "Study Planner" ? (
-            <StudyPlannerPage />
+            <StudyPlannerPage key={`planner:${syncRevision}`} />
           ) : activePage === "My Notes" ? (
-            <NotesPage />
+            <NotesPage key={`notes:${syncRevision}`} />
           ) : activePage === "Flashcards" ? (
-            <FlashcardsPage />
+            <FlashcardsPage key={`fc:${syncRevision}`} />
           ) : activePage === "Quizzes" ? (
-            <QuizzesPage />
+            <QuizzesPage key={`qz:${syncRevision}`} />
           ) : activePage === "Progress" ? (
             <AnalyticsPage
+              key={`prog:${syncRevision}`}
               onOpenLibrary={() => selectPage("My Library")}
               onOpenFlashcards={() => selectPage("Flashcards")}
               onOpenQuizzes={() => selectPage("Quizzes")}
             />
           ) : activePage === "Smart Revision" ? (
-            <SmartRevisionPage />
+            <SmartRevisionPage key={`rev:${syncRevision}`} />
           ) : activePage === "Settings" ? (
-            <SettingsPage />
+            <SettingsPage key={`set:${syncRevision}`} />
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center px-5 text-center">
               <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-300">

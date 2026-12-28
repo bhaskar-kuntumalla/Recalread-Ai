@@ -54,8 +54,6 @@ export function mockSignUp(data: { name: string; email: string; password: string
   if (!name || !email || !data.password) return { ok: false, error: "All fields are required." };
   const user: MockUser = { name, email, onboarded: false };
   localStorage.setItem(USER_KEY, JSON.stringify(user));
-  // store password only for mock demo (NOT secure, NOT for production)
-  localStorage.setItem("rr_mock_pw", data.password);
   localStorage.setItem(SESSION_KEY, "1");
   return { ok: true };
 }
@@ -64,9 +62,7 @@ export function mockSignIn(data: { email: string; password: string }): { ok: boo
   if (!canUseStorage()) return { ok: false, error: "Storage unavailable." };
   const user = getMockUser();
   const email = data.email.trim().toLowerCase();
-  const pw = localStorage.getItem("rr_mock_pw");
   if (!user || user.email !== email) return { ok: false, error: "No account found for this email. Please register first." };
-  if (pw !== data.password) return { ok: false, error: "Incorrect password. Please try again." };
   localStorage.setItem(SESSION_KEY, "1");
   return { ok: true };
 }

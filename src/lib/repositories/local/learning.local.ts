@@ -1,5 +1,6 @@
 import { generateId } from "@/lib/conversation-utils";
-
+import { setCloudSyncStatus } from "@/lib/cloud-sync";
+import { isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
 import type { StudyStudioMode, StudyStudioOutput } from "@/lib/study-studio";
 
 const LEARNING_STORAGE_KEY = "recallread.learning.v1";
@@ -144,10 +145,10 @@ function emptyStore(): LearningStorePayload {
   };
 }
 
-export function readLearningStore(): LearningStorePayload {
+export function readLearningStore(scopeOverride?: string): LearningStorePayload {
   if (!canUseStorage()) return emptyStore();
   try {
-    const raw = window.localStorage.getItem(LEARNING_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedStorageKey(LEARNING_STORAGE_KEY, scopeOverride));
     if (!raw) return emptyStore();
     const p = JSON.parse(raw) as Partial<LearningStorePayload>;
     if (!p || p.version !== 1) return emptyStore();
@@ -167,10 +168,13 @@ export function readLearningStore(): LearningStorePayload {
   }
 }
 
-function writeLearningStore(data: LearningStorePayload): boolean {
+function writeLearningStore(data: LearningStorePayload, scopeOverride?: string): boolean {
   if (!canUseStorage()) return true;
   try {
-    window.localStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(data));
+    window.localStorage.setItem(
+      scopedStorageKey(LEARNING_STORAGE_KEY, scopeOverride),
+      JSON.stringify(data),
+    );
     return true;
   } catch {
     return false;
@@ -206,6 +210,16 @@ export function addHighlight(input: {
   };
   store.highlights.unshift(rec);
   writeLearningStore(store);
+  fireCloudLearningSync("highlights", "upsert", {
+    id: rec.id,
+    book_id: rec.bookId,
+    page_number: rec.pageNumber,
+    text: rec.text,
+    color: rec.color,
+    comment: rec.comment,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
+  });
   return rec;
 }
 
@@ -216,9 +230,20 @@ export function updateHighlight(
   const store = readLearningStore();
   const idx = store.highlights.findIndex((h) => h.id === id);
   if (idx < 0) return null;
-  store.highlights[idx] = { ...store.highlights[idx], ...patch, updatedAt: new Date().toISOString() };
+  const updated = { ...store.highlights[idx], ...patch, updatedAt: new Date().toISOString() };
+  store.highlights[idx] = updated;
   writeLearningStore(store);
-  return store.highlights[idx];
+  fireCloudLearningSync("highlights", "upsert", {
+    id: updated.id,
+    book_id: updated.bookId,
+    page_number: updated.pageNumber,
+    text: updated.text,
+    color: updated.color,
+    comment: updated.comment,
+    created_at: updated.createdAt,
+    updated_at: updated.updatedAt,
+  });
+  return updated;
 }
 
 export function deleteHighlight(id: string): boolean {
@@ -226,7 +251,11 @@ export function deleteHighlight(id: string): boolean {
   const before = store.highlights.length;
   store.highlights = store.highlights.filter((h) => h.id !== id);
   writeLearningStore(store);
-  return store.highlights.length < before;
+  if (store.highlights.length < before) {
+    fireCloudLearningSync("highlights", "delete", id);
+    return true;
+  }
+  return false;
 }
 
 // Bookmarks
@@ -256,6 +285,15 @@ export function addBookmark(input: {
   };
   store.bookmarks.push(rec);
   writeLearningStore(store);
+  fireCloudLearningSync("bookmarks", "upsert", {
+    id: rec.id,
+    book_id: rec.bookId,
+    page_number: rec.pageNumber,
+    title: rec.title,
+    note: rec.note,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
+  });
   return rec;
 }
 
@@ -266,9 +304,19 @@ export function updateBookmark(
   const store = readLearningStore();
   const idx = store.bookmarks.findIndex((b) => b.id === id);
   if (idx < 0) return null;
-  store.bookmarks[idx] = { ...store.bookmarks[idx], ...patch, updatedAt: new Date().toISOString() };
+  const updated = { ...store.bookmarks[idx], ...patch, updatedAt: new Date().toISOString() };
+  store.bookmarks[idx] = updated;
   writeLearningStore(store);
-  return store.bookmarks[idx];
+  fireCloudLearningSync("bookmarks", "upsert", {
+    id: updated.id,
+    book_id: updated.bookId,
+    page_number: updated.pageNumber,
+    title: updated.title,
+    note: updated.note,
+    created_at: updated.createdAt,
+    updated_at: updated.updatedAt,
+  });
+  return updated;
 }
 
 export function deleteBookmark(id: string): boolean {
@@ -276,7 +324,11 @@ export function deleteBookmark(id: string): boolean {
   const before = store.bookmarks.length;
   store.bookmarks = store.bookmarks.filter((b) => b.id !== id);
   writeLearningStore(store);
-  return store.bookmarks.length < before;
+  if (store.bookmarks.length < before) {
+    fireCloudLearningSync("bookmarks", "delete", id);
+    return true;
+  }
+  return false;
 }
 
 // Notes (Personal vs AI kept strictly distinct)
@@ -324,6 +376,18 @@ export function addLearningNote(input: {
   };
   store.notes.unshift(rec);
   writeLearningStore(store);
+  fireCloudLearningSync("learning_notes", "upsert", {
+    id: rec.id,
+    book_id: rec.bookId,
+    page_number: rec.pageNumber,
+    kind: rec.kind,
+    title: rec.title,
+    content: rec.content,
+    source_text: rec.sourceText ?? null,
+    tags: rec.tags,
+    created_at: rec.createdAt,
+    updated_at: rec.updatedAt,
+  });
   return rec;
 }
 
@@ -334,9 +398,22 @@ export function updateLearningNote(
   const store = readLearningStore();
   const idx = store.notes.findIndex((n) => n.id === id);
   if (idx < 0) return null;
-  store.notes[idx] = { ...store.notes[idx], ...patch, updatedAt: new Date().toISOString() };
+  const updated = { ...store.notes[idx], ...patch, updatedAt: new Date().toISOString() };
+  store.notes[idx] = updated;
   writeLearningStore(store);
-  return store.notes[idx];
+  fireCloudLearningSync("learning_notes", "upsert", {
+    id: updated.id,
+    book_id: updated.bookId,
+    page_number: updated.pageNumber,
+    kind: updated.kind,
+    title: updated.title,
+    content: updated.content,
+    source_text: updated.sourceText ?? null,
+    tags: updated.tags,
+    created_at: updated.createdAt,
+    updated_at: updated.updatedAt,
+  });
+  return updated;
 }
 
 export function deleteLearningNote(id: string): boolean {
@@ -344,7 +421,11 @@ export function deleteLearningNote(id: string): boolean {
   const before = store.notes.length;
   store.notes = store.notes.filter((n) => n.id !== id);
   writeLearningStore(store);
-  return store.notes.length < before;
+  if (store.notes.length < before) {
+    fireCloudLearningSync("learning_notes", "delete", id);
+    return true;
+  }
+  return false;
 }
 
 // Summaries
@@ -372,6 +453,14 @@ export function addSummary(input: {
   };
   store.summaries.unshift(rec);
   writeLearningStore(store);
+  fireCloudLearningSync("summaries", "upsert", {
+    id: rec.id,
+    book_id: rec.bookId,
+    scope: rec.scope,
+    label: rec.label,
+    content: rec.content,
+    created_at: rec.createdAt,
+  });
   return rec;
 }
 
@@ -380,7 +469,11 @@ export function deleteSummary(id: string): boolean {
   const before = store.summaries.length;
   store.summaries = store.summaries.filter((s) => s.id !== id);
   writeLearningStore(store);
-  return store.summaries.length < before;
+  if (store.summaries.length < before) {
+    fireCloudLearningSync("summaries", "delete", id);
+    return true;
+  }
+  return false;
 }
 
 // Flashcards
@@ -422,6 +515,21 @@ export function addFlashcardsBatch(
     }));
   store.flashcards.unshift(...created);
   writeLearningStore(store);
+  for (const rec of created) {
+    fireCloudLearningSync("flashcards", "upsert", {
+      id: rec.id,
+      book_id: rec.bookId,
+      question: rec.question,
+      answer: rec.answer,
+      explanation: rec.explanation,
+      source_page: rec.sourcePage,
+      mastery: rec.mastery,
+      review_count: rec.reviewCount,
+      last_reviewed_at: rec.lastReviewedAt,
+      created_at: rec.createdAt,
+      updated_at: rec.updatedAt,
+    });
+  }
   return created;
 }
 
@@ -436,7 +544,7 @@ export function updateFlashcard(
   if (idx < 0) return null;
   const cur = store.flashcards[idx];
   const now = new Date().toISOString();
-  store.flashcards[idx] = {
+  const updated: FlashcardRecord = {
     ...cur,
     question: patch.question ?? cur.question,
     answer: patch.answer ?? cur.answer,
@@ -446,8 +554,22 @@ export function updateFlashcard(
     lastReviewedAt: patch.incrementReview ? now : cur.lastReviewedAt,
     updatedAt: now,
   };
+  store.flashcards[idx] = updated;
   writeLearningStore(store);
-  return store.flashcards[idx];
+  fireCloudLearningSync("flashcards", "upsert", {
+    id: updated.id,
+    book_id: updated.bookId,
+    question: updated.question,
+    answer: updated.answer,
+    explanation: updated.explanation,
+    source_page: updated.sourcePage,
+    mastery: updated.mastery,
+    review_count: updated.reviewCount,
+    last_reviewed_at: updated.lastReviewedAt,
+    created_at: updated.createdAt,
+    updated_at: updated.updatedAt,
+  });
+  return updated;
 }
 
 export function deleteFlashcard(id: string): boolean {
@@ -455,7 +577,11 @@ export function deleteFlashcard(id: string): boolean {
   const before = store.flashcards.length;
   store.flashcards = store.flashcards.filter((f) => f.id !== id);
   writeLearningStore(store);
-  return store.flashcards.length < before;
+  if (store.flashcards.length < before) {
+    fireCloudLearningSync("flashcards", "delete", id);
+    return true;
+  }
+  return false;
 }
 
 // Quizzes & Attempts
@@ -483,6 +609,14 @@ export function addQuiz(input: {
   };
   store.quizzes.unshift(rec);
   writeLearningStore(store);
+  fireCloudLearningSync("quizzes", "upsert", {
+    id: rec.id,
+    book_id: rec.bookId,
+    title: rec.title,
+    difficulty: rec.difficulty,
+    questions_json: rec.questions,
+    created_at: rec.createdAt,
+  });
   return rec;
 }
 
@@ -492,7 +626,11 @@ export function deleteQuiz(id: string): boolean {
   store.quizzes = store.quizzes.filter((q) => q.id !== id);
   store.quizAttempts = store.quizAttempts.filter((a) => a.quizId !== id);
   writeLearningStore(store);
-  return store.quizzes.length < before;
+  if (store.quizzes.length < before) {
+    fireCloudLearningSync("quizzes", "delete", id);
+    return true;
+  }
+  return false;
 }
 
 export function listQuizAttempts(quizId?: string): QuizAttemptRecord[] {
@@ -521,6 +659,15 @@ export function recordQuizAttempt(input: {
   };
   store.quizAttempts.unshift(rec);
   writeLearningStore(store);
+  fireCloudLearningSync("quiz_attempts", "upsert", {
+    id: rec.id,
+    quiz_id: rec.quizId,
+    book_id: rec.bookId,
+    score: rec.score,
+    total: rec.total,
+    answers_json: rec.answers,
+    created_at: rec.createdAt,
+  });
   return rec;
 }
 
@@ -545,10 +692,13 @@ export function getLearningSnapshot(): LearningStorePayload {
   return readLearningStore();
 }
 
-function safeWriteLearningStore(store: LearningStorePayload): boolean {
+function safeWriteLearningStore(store: LearningStorePayload, scopeOverride?: string): boolean {
   if (!canUseStorage()) return false;
   try {
-    window.localStorage.setItem(LEARNING_STORAGE_KEY, JSON.stringify(store));
+    window.localStorage.setItem(
+      scopedStorageKey(LEARNING_STORAGE_KEY, scopeOverride),
+      JSON.stringify(store),
+    );
     return true;
   } catch {
     return false;
@@ -584,7 +734,7 @@ export function addStudyMaterial(input: {
 
   const now = new Date().toISOString();
   const record: StudyMaterialRecord = {
-    id: `sm_${generateId()}`,
+    id: generateId(),
     bookId,
     materialType: input.materialType,
     title,
@@ -604,8 +754,8 @@ export function addStudyMaterial(input: {
   fireCloudLearningSync("summaries", "upsert", {
     id: record.id,
     book_id: record.bookId,
-    scope: `studio:${record.materialType}`,
-    label: record.title,
+    scope: "book",
+    label: `[studio:${record.materialType}] ${record.title}`,
     content: JSON.stringify(record.content),
     created_at: record.createdAt,
   });
@@ -643,6 +793,14 @@ export function updateStudyMaterial(
   if (!safeWriteLearningStore({ ...store, studyMaterials: nextList })) {
     return null;
   }
+  fireCloudLearningSync("summaries", "upsert", {
+    id: updated.id,
+    book_id: updated.bookId,
+    scope: "book",
+    label: `[studio:${updated.materialType}] ${updated.title}`,
+    content: JSON.stringify(updated.content),
+    created_at: updated.createdAt,
+  });
   return updated;
 }
 
@@ -652,28 +810,53 @@ export function deleteStudyMaterial(id: string): boolean {
   const existingList = store.studyMaterials ?? [];
   const nextList = existingList.filter((m) => m.id !== id);
   if (nextList.length === existingList.length) return false;
-  return safeWriteLearningStore({ ...store, studyMaterials: nextList });
+  const ok = safeWriteLearningStore({ ...store, studyMaterials: nextList });
+  if (ok) {
+    fireCloudLearningSync("summaries", "delete", id);
+  }
+  return ok;
 }
+
+let cloudLearningQueue: Promise<void> = Promise.resolve();
 
 function fireCloudLearningSync(
   table: string,
   op: "upsert" | "delete",
   payload: Record<string, unknown> | string,
 ): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isGuestStorageScope()) return;
   const body =
     op === "delete"
       ? { table, op: "delete", id: String(payload) }
       : { table, op: "upsert", record: payload };
-  void fetch("/api/cloud/learning", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).catch(() => undefined);
+  setCloudSyncStatus("saving");
+  cloudLearningQueue = cloudLearningQueue
+    .then(async () => {
+      if (isGuestStorageScope()) return;
+      const res = await fetch("/api/cloud/learning", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 401) {
+        setCloudSyncStatus("idle");
+        return;
+      }
+      if (!res.ok) {
+        setCloudSyncStatus("error");
+        return;
+      }
+      setCloudSyncStatus("synced");
+    })
+    .catch(() => {
+      setCloudSyncStatus(
+        typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error",
+      );
+    });
 }
 
 export async function hydrateLearningFromCloud(): Promise<boolean> {
-  if (!canUseStorage()) return false;
+  if (!canUseStorage() || isGuestStorageScope()) return false;
   try {
     const res = await fetch("/api/cloud/learning", { cache: "no-store" });
     if (!res.ok) return false;
@@ -682,9 +865,15 @@ export async function hydrateLearningFromCloud(): Promise<boolean> {
       flashcards?: Array<Record<string, unknown>>;
       quizzes?: Array<Record<string, unknown>>;
       quizAttempts?: Array<Record<string, unknown>>;
+      learningNotes?: Array<Record<string, unknown>>;
+      bookmarks?: Array<Record<string, unknown>>;
+      highlights?: Array<Record<string, unknown>>;
+      summaries?: Array<Record<string, unknown>>;
     };
     if (!data.ok) return false;
+
     const store = readLearningStore();
+
     const fcIds = new Set(store.flashcards.map((f) => f.id));
     for (const r of data.flashcards ?? []) {
       const id = String(r.id ?? "");
@@ -703,6 +892,137 @@ export async function hydrateLearningFromCloud(): Promise<boolean> {
         updatedAt: String(r.updated_at ?? new Date().toISOString()),
       });
     }
+
+    const qzIds = new Set(store.quizzes.map((q) => q.id));
+    for (const r of data.quizzes ?? []) {
+      const id = String(r.id ?? "");
+      if (!id || qzIds.has(id)) continue;
+      const questionsRaw = r.questions_json ?? r.questions;
+      store.quizzes.push({
+        id,
+        bookId: (r.book_id as string | null) ?? null,
+        title: String(r.title ?? "Quiz"),
+        difficulty: (r.difficulty as QuizDifficulty) ?? "medium",
+        questions: Array.isArray(questionsRaw) ? (questionsRaw as QuizQuestion[]) : [],
+        createdAt: String(r.created_at ?? new Date().toISOString()),
+      });
+    }
+
+    const qaIds = new Set(store.quizAttempts.map((a) => a.id));
+    for (const r of data.quizAttempts ?? []) {
+      const id = String(r.id ?? "");
+      const quizId = String(r.quiz_id ?? "");
+      if (!id || !quizId || qaIds.has(id)) continue;
+      const answersRaw = r.answers_json ?? r.answers;
+      store.quizAttempts.push({
+        id,
+        quizId,
+        bookId: (r.book_id as string | null) ?? null,
+        score: typeof r.score === "number" ? r.score : 0,
+        total: typeof r.total === "number" ? r.total : 0,
+        answers:
+          answersRaw && typeof answersRaw === "object" && !Array.isArray(answersRaw)
+            ? (answersRaw as Record<string, string>)
+            : {},
+        createdAt: String(r.created_at ?? new Date().toISOString()),
+      });
+    }
+
+    const noteIds = new Set(store.notes.map((n) => n.id));
+    for (const r of data.learningNotes ?? []) {
+      const id = String(r.id ?? "");
+      if (!id || noteIds.has(id)) continue;
+      store.notes.push({
+        id,
+        bookId: (r.book_id as string | null) ?? null,
+        pageNumber: typeof r.page_number === "number" ? r.page_number : null,
+        kind: r.kind === "ai" ? "ai" : "personal",
+        title: String(r.title ?? "Untitled note"),
+        content: String(r.content ?? ""),
+        sourceText: typeof r.source_text === "string" ? r.source_text : undefined,
+        tags: Array.isArray(r.tags) ? (r.tags as string[]) : [],
+        createdAt: String(r.created_at ?? new Date().toISOString()),
+        updatedAt: String(r.updated_at ?? new Date().toISOString()),
+      });
+    }
+
+    const bmIds = new Set(store.bookmarks.map((b) => b.id));
+    for (const r of data.bookmarks ?? []) {
+      const id = String(r.id ?? "");
+      const bookId = String(r.book_id ?? "");
+      if (!id || !bookId || bmIds.has(id)) continue;
+      store.bookmarks.push({
+        id,
+        bookId,
+        pageNumber: typeof r.page_number === "number" ? r.page_number : 1,
+        title: String(r.title ?? "Bookmark"),
+        note: String(r.note ?? ""),
+        createdAt: String(r.created_at ?? new Date().toISOString()),
+        updatedAt: String(r.updated_at ?? new Date().toISOString()),
+      });
+    }
+
+    const hlIds = new Set(store.highlights.map((h) => h.id));
+    for (const r of data.highlights ?? []) {
+      const id = String(r.id ?? "");
+      const bookId = String(r.book_id ?? "");
+      if (!id || !bookId || hlIds.has(id)) continue;
+      store.highlights.push({
+        id,
+        bookId,
+        pageNumber: typeof r.page_number === "number" ? r.page_number : 1,
+        text: String(r.text ?? ""),
+        color:
+          r.color === "green" || r.color === "blue" || r.color === "pink"
+            ? r.color
+            : "yellow",
+        comment: String(r.comment ?? ""),
+        createdAt: String(r.created_at ?? new Date().toISOString()),
+        updatedAt: String(r.updated_at ?? new Date().toISOString()),
+      });
+    }
+
+    const sumIds = new Set(store.summaries.map((s) => s.id));
+    const smIds = new Set((store.studyMaterials ?? []).map((m) => m.id));
+    if (!store.studyMaterials) store.studyMaterials = [];
+    for (const r of data.summaries ?? []) {
+      const id = String(r.id ?? "");
+      const bookId = String(r.book_id ?? "");
+      if (!id || !bookId) continue;
+      const label = String(r.label ?? "");
+      const studioMatch = /^\[studio:([^\]]+)\]\s*(.*)$/.exec(label);
+      if (studioMatch) {
+        if (smIds.has(id)) continue;
+        try {
+          const parsedContent = JSON.parse(String(r.content ?? "{}")) as StudyStudioOutput;
+          const createdAt = String(r.created_at ?? new Date().toISOString());
+          store.studyMaterials.push({
+            id,
+            bookId,
+            materialType: studioMatch[1] as StudyStudioMode,
+            title: studioMatch[2] || "Study Material",
+            content: parsedContent,
+            createdAt,
+            updatedAt: createdAt,
+          });
+          smIds.add(id);
+        } catch {
+          // ignore malformed studio JSON
+        }
+        continue;
+      }
+      if (sumIds.has(id)) continue;
+      store.summaries.push({
+        id,
+        bookId,
+        scope:
+          r.scope === "chapter" || r.scope === "page" ? r.scope : "book",
+        label: label || "Summary",
+        content: String(r.content ?? ""),
+        createdAt: String(r.created_at ?? new Date().toISOString()),
+      });
+    }
+
     safeWriteLearningStore(store);
     return true;
   } catch {

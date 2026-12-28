@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
 import { ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
+import { isUuid, resolveBookFk, verifyRowOwnership } from "@/lib/cloud-ownership";
 
 export const maxDuration = 20;
 
@@ -13,6 +14,13 @@ const ALLOWED_TABLES = new Set([
   "bookmarks",
   "highlights",
   "reading_progress",
+  "summaries",
+]);
+
+const TABLES_REQUIRING_BOOK_ID = new Set([
+  "reading_progress",
+  "highlights",
+  "bookmarks",
   "summaries",
 ]);
 
@@ -97,6 +105,38 @@ export async function POST(request: NextRequest) {
     if (!body.id) {
       return NextResponse.json({ ok: false, error: "id is required for delete." }, { status: 400 });
     }
+    if (body.table === "reading_progress") {
+      const bookResolution = await resolveBookFk(
+        service,
+        body.id,
+        owner.userId,
+        owner.ownerKey,
+      );
+      if (bookResolution.status === "forbidden") {
+        return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
+      }
+      if (!bookResolution.bookId) {
+        return NextResponse.json({ ok: true, deletedId: body.id });
+      }
+      const { error } = await service
+        .from("reading_progress")
+        .delete()
+        .eq("book_id", bookResolution.bookId)
+        .eq("user_id", owner.userId);
+      if (error) {
+        return NextResponse.json({ ok: false, error: "Delete failed." }, { status: 500 });
+      }
+      return NextResponse.json({ ok: true, deletedId: body.id });
+    }
+
+    if (!isUuid(body.id)) {
+      return NextResponse.json({ ok: false, error: "Invalid id." }, { status: 400 });
+    }
+    const ownership = await verifyRowOwnership(service, body.table, body.id, owner.userId);
+    if (!ownership.ok) {
+      return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
+    }
+
     const { error } = await service
       .from(body.table)
       .delete()
@@ -112,10 +152,63 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "record is required." }, { status: 400 });
   }
 
-  const payload = { ...body.record, user_id: owner.userId };
+  const record: Record<string, unknown> = { ...body.record };
+
+  if (body.table !== "reading_progress" && typeof record.id === "string" && record.id.trim()) {
+    if (!isUuid(record.id)) {
+      return NextResponse.json({ ok: false, error: "Invalid record id." }, { status: 400 });
+    }
+    const ownership = await verifyRowOwnership(service, body.table, record.id.trim(), owner.userId);
+    if (!ownership.ok) {
+      return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
+    }
+  }
+
+  if (body.table === "quiz_attempts" && typeof record.quiz_id === "string" && record.quiz_id.trim()) {
+    if (!isUuid(record.quiz_id)) {
+      return NextResponse.json({ ok: false, error: "Invalid quiz_id." }, { status: 400 });
+    }
+    const quizOwnership = await verifyRowOwnership(
+      service,
+      "quizzes",
+      record.quiz_id.trim(),
+      owner.userId,
+    );
+    if (!quizOwnership.ok) {
+      return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
+    }
+  }
+
+  if ("book_id" in record || TABLES_REQUIRING_BOOK_ID.has(body.table)) {
+    const bookRes = await resolveBookFk(
+      service,
+      record.book_id,
+      owner.userId,
+      owner.ownerKey,
+    );
+    if (bookRes.status === "forbidden") {
+      return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 });
+    }
+    if (TABLES_REQUIRING_BOOK_ID.has(body.table) && !bookRes.bookId) {
+      return NextResponse.json({ ok: true, skipped: true, reason: "book_not_in_cloud" });
+    }
+    record.book_id = bookRes.bookId;
+  }
+
+  if (body.table === "quizzes" && "questions" in record && !("questions_json" in record)) {
+    record.questions_json = record.questions;
+    delete record.questions;
+  }
+  if (body.table === "quiz_attempts" && "answers" in record && !("answers_json" in record)) {
+    record.answers_json = record.answers;
+    delete record.answers;
+  }
+
+  const payload = { ...record, user_id: owner.userId };
+  const onConflict = body.table === "reading_progress" ? "user_id,book_id" : "id";
   const { data, error } = await service
     .from(body.table)
-    .upsert(payload, { onConflict: "id" })
+    .upsert(payload, { onConflict })
     .select("*")
     .single();
 

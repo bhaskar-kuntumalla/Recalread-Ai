@@ -1,3 +1,5 @@
+import { isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
+
 export type CloudSyncStatus =
   | "idle"
   | "saving"
@@ -50,7 +52,7 @@ export function subscribeCloudSyncStatus(fn: Listener): () => void {
 export function readSyncQueue(): SyncMutation[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(SYNC_QUEUE_KEY);
+    const raw = window.localStorage.getItem(scopedStorageKey(SYNC_QUEUE_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as SyncMutation[]) : [];
@@ -62,7 +64,7 @@ export function readSyncQueue(): SyncMutation[] {
 function writeSyncQueue(queue: SyncMutation[]): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(queue));
+    window.localStorage.setItem(scopedStorageKey(SYNC_QUEUE_KEY), JSON.stringify(queue));
   } catch {
     // ignore quota errors
   }
@@ -99,7 +101,7 @@ export async function flushSyncQueue(): Promise<{
 
   const queue = readSyncQueue();
   if (queue.length === 0) {
-    setCloudSyncStatus("synced");
+    setCloudSyncStatus(isGuestStorageScope() ? "idle" : "synced");
     return { flushed: 0, remaining: 0 };
   }
 

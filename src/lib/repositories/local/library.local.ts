@@ -1,4 +1,6 @@
 import { generateId } from "@/lib/conversation-utils";
+import { isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
+import { fireCloudLearningSync } from "@/lib/repositories/local/learning.local";
 import type {
   BookImageLink,
   BookRecord,
@@ -39,10 +41,10 @@ function emptyLibrary(): StoredLibrary {
   };
 }
 
-function readLibrary(): StoredLibrary {
+export function readLibraryStore(scopeOverride?: string): StoredLibrary {
   if (!canUseStorage()) return emptyLibrary();
   try {
-    const raw = window.localStorage.getItem(LIBRARY_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedStorageKey(LIBRARY_STORAGE_KEY, scopeOverride));
     if (!raw) return emptyLibrary();
     const parsed = JSON.parse(raw) as Partial<StoredLibrary>;
     if (!parsed || parsed.version !== 1) return emptyLibrary();
@@ -60,10 +62,17 @@ function readLibrary(): StoredLibrary {
   }
 }
 
-function writeLibrary(data: StoredLibrary): { ok: boolean; warning?: string } {
+function readLibrary(): StoredLibrary {
+  return readLibraryStore();
+}
+
+function writeLibrary(data: StoredLibrary, scopeOverride?: string): { ok: boolean; warning?: string } {
   if (!canUseStorage()) return { ok: true };
   try {
-    window.localStorage.setItem(LIBRARY_STORAGE_KEY, JSON.stringify(data));
+    window.localStorage.setItem(
+      scopedStorageKey(LIBRARY_STORAGE_KEY, scopeOverride),
+      JSON.stringify(data),
+    );
     return { ok: true };
   } catch {
     return {
@@ -371,6 +380,16 @@ export class LocalLibraryRepository implements LibraryRepository {
     const next = computeProgress(bookId, lastPage, pageCount, lib.progress[bookId]);
     lib.progress[bookId] = next;
     const save = writeLibrary(lib);
+    if (save.ok && !isGuestStorageScope()) {
+      fireCloudLearningSync("reading_progress", "upsert", {
+        book_id: next.bookId,
+        last_page: next.lastPage,
+        max_page_reached: next.maxPageReached,
+        percent_complete: next.percentComplete,
+        status: next.status,
+        updated_at: next.updatedAt,
+      });
+    }
     return { ok: save.ok, data: next, storageWarning: save.warning };
   }
 }

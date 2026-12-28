@@ -38,6 +38,7 @@ import type {
   MessageSource,
 } from "@/lib/repositories/types";
 import { streamChatCompletion } from "@/lib/sse-client";
+import { scopedStorageKey } from "@/lib/storage-scope";
 
 const MAX_CHAT_IMAGE_SIZE = 7 * 1024 * 1024;
 const CONV_DOC_MAP_KEY = "recallread.conv-doc-ids.v1";
@@ -45,7 +46,7 @@ const CONV_DOC_MAP_KEY = "recallread.conv-doc-ids.v1";
 function readConvDocMap(): Record<string, string> {
   if (typeof window === "undefined") return {};
   try {
-    const raw = window.localStorage.getItem(CONV_DOC_MAP_KEY);
+    const raw = window.localStorage.getItem(scopedStorageKey(CONV_DOC_MAP_KEY));
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
@@ -68,7 +69,7 @@ function setStoredDocId(key: string, docId: string | null): void {
     const map = readConvDocMap();
     if (docId) map[key] = docId;
     else delete map[key];
-    window.localStorage.setItem(CONV_DOC_MAP_KEY, JSON.stringify(map));
+    window.localStorage.setItem(scopedStorageKey(CONV_DOC_MAP_KEY), JSON.stringify(map));
   } catch {
     // non-fatal
   }

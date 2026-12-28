@@ -1,4 +1,5 @@
 import { generateId } from "@/lib/conversation-utils";
+import { scopedStorageKey } from "@/lib/storage-scope";
 
 export const LEARNING_PROFILE_KEY = "recallread.learning-profile.v1";
 
@@ -62,10 +63,10 @@ function todayKey(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export function readLearningProfile(): LearningProfile {
+export function readLearningProfile(scopeOverride?: string): LearningProfile {
   if (!canUseStorage()) return DEFAULT_LEARNING_PROFILE;
   try {
-    const raw = window.localStorage.getItem(LEARNING_PROFILE_KEY);
+    const raw = window.localStorage.getItem(scopedStorageKey(LEARNING_PROFILE_KEY, scopeOverride));
     if (!raw) return DEFAULT_LEARNING_PROFILE;
     const p = JSON.parse(raw) as Partial<LearningProfile>;
     if (!p || p.version !== 1) return DEFAULT_LEARNING_PROFILE;
@@ -103,7 +104,7 @@ export function saveLearningProfile(patch: Partial<Omit<LearningProfile, "versio
   };
   if (canUseStorage()) {
     try {
-      window.localStorage.setItem(LEARNING_PROFILE_KEY, JSON.stringify(next));
+      window.localStorage.setItem(scopedStorageKey(LEARNING_PROFILE_KEY), JSON.stringify(next));
     } catch {
       // non-fatal
     }

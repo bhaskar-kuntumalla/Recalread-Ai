@@ -3,6 +3,8 @@ import {
   deriveConversationTitle,
   generateId,
 } from "@/lib/conversation-utils";
+import { setCloudSyncStatus } from "@/lib/cloud-sync";
+import { isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
 import type {
   AddMessageInput,
   ConversationRecord,
@@ -31,10 +33,10 @@ function emptyPayload(): StoredPayload {
   return { version: 1, conversations: [], messagesByConversation: {} };
 }
 
-function readPayload(): StoredPayload {
+export function readConversationsPayload(scopeOverride?: string): StoredPayload {
   if (!canUseStorage()) return emptyPayload();
   try {
-    const raw = window.localStorage.getItem(CONVERSATIONS_STORAGE_KEY);
+    const raw = window.localStorage.getItem(scopedStorageKey(CONVERSATIONS_STORAGE_KEY, scopeOverride));
     if (!raw) return emptyPayload();
     const parsed = JSON.parse(raw) as Partial<StoredPayload>;
     if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.conversations)) {
@@ -54,10 +56,15 @@ function readPayload(): StoredPayload {
   }
 }
 
-function writePayload(payload: StoredPayload): { ok: boolean; warning?: string } {
+function readPayload(): StoredPayload {
+  return readConversationsPayload();
+}
+
+function writePayload(payload: StoredPayload, scopeOverride?: string): { ok: boolean; warning?: string } {
   if (!canUseStorage()) return { ok: true };
+  const key = scopedStorageKey(CONVERSATIONS_STORAGE_KEY, scopeOverride);
   try {
-    window.localStorage.setItem(CONVERSATIONS_STORAGE_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(key, JSON.stringify(payload));
     return { ok: true };
   } catch {
     // Graceful quota handling: trim oldest conversations if localStorage is full.
@@ -74,7 +81,7 @@ function writePayload(payload: StoredPayload): { ok: boolean; warning?: string }
         }
       }
       window.localStorage.setItem(
-        CONVERSATIONS_STORAGE_KEY,
+        key,
         JSON.stringify({
           version: 1,
           conversations: keep,
@@ -168,6 +175,9 @@ export class LocalConversationRepository implements ConversationRepository {
     }
 
     const save = writePayload(payload);
+    if (save.ok) {
+      fireCloudConversationSync("upsert_conversation", toCloudConversation(record));
+    }
     return { ok: save.ok, data: record, storageWarning: save.warning };
   }
 
@@ -181,6 +191,9 @@ export class LocalConversationRepository implements ConversationRepository {
     conv.titleSource = "manual";
     conv.updatedAt = new Date().toISOString();
     const save = writePayload(payload);
+    if (save.ok) {
+      fireCloudConversationSync("upsert_conversation", toCloudConversation(conv));
+    }
     return { ok: save.ok, data: { ...conv }, storageWarning: save.warning };
   }
 
@@ -190,7 +203,11 @@ export class LocalConversationRepository implements ConversationRepository {
     payload.conversations = payload.conversations.filter((c) => c.id !== id);
     delete payload.messagesByConversation[id];
     const save = writePayload(payload);
-    return { ok: save.ok, data: payload.conversations.length < before, storageWarning: save.warning };
+    const deleted = payload.conversations.length < before;
+    if (save.ok && deleted) {
+      fireCloudConversationSync("delete_conversation", id);
+    }
+    return { ok: save.ok, data: deleted, storageWarning: save.warning };
   }
 
   deleteConversationsByBookId(bookId: string): StorageSaveResult<number> {
@@ -208,6 +225,11 @@ export class LocalConversationRepository implements ConversationRepository {
       delete payload.messagesByConversation[id];
     }
     const save = writePayload(payload);
+    if (save.ok) {
+      for (const id of toRemove) {
+        fireCloudConversationSync("delete_conversation", id);
+      }
+    }
     return { ok: save.ok, data: toRemove.size, storageWarning: save.warning };
   }
 
@@ -269,6 +291,10 @@ export class LocalConversationRepository implements ConversationRepository {
     conv.updatedAt = now;
 
     const save = writePayload(payload);
+    if (save.ok) {
+      fireCloudConversationSync("upsert_conversation", toCloudConversation(conv));
+      fireCloudConversationSync("upsert_message", toCloudMessage(record));
+    }
     return { ok: save.ok, data: record, storageWarning: save.warning };
   }
 
@@ -292,6 +318,9 @@ export class LocalConversationRepository implements ConversationRepository {
     const conv = payload.conversations.find((c) => c.id === conversationId);
     if (conv) conv.updatedAt = new Date().toISOString();
     const save = writePayload(payload);
+    if (save.ok) {
+      fireCloudConversationSync("upsert_message", toCloudMessage(updated));
+    }
     return { ok: save.ok, data: updated, storageWarning: save.warning };
   }
 
@@ -320,27 +349,145 @@ export class LocalConversationRepository implements ConversationRepository {
   }
 }
 
+function toCloudConversation(conv: ConversationRecord): Record<string, unknown> {
+  return {
+    id: conv.id,
+    context_type: conv.contextType,
+    book_id: conv.contextType === "book" ? conv.bookId : null,
+    image_id: conv.contextType === "image" ? conv.imageId : null,
+    resource_name: conv.resourceName,
+    title: conv.title,
+    title_source: conv.titleSource,
+    last_message_at: conv.lastMessageAt,
+    created_at: conv.createdAt,
+    updated_at: conv.updatedAt,
+  };
+}
+
+function toCloudMessage(msg: MessageRecord): Record<string, unknown> {
+  return {
+    id: msg.id,
+    conversation_id: msg.conversationId,
+    role: msg.role,
+    content: msg.content,
+    meta: msg.meta ?? null,
+    language_code: msg.languageCode ?? null,
+    sources_json: msg.sources ?? null,
+    document_name: msg.documentName ?? null,
+    model_id: msg.modelId ?? null,
+    status: msg.status,
+    error_message: msg.errorMessage ?? null,
+    created_at: msg.createdAt,
+  };
+}
+
+let cloudConversationQueue: Promise<void> = Promise.resolve();
+
 export function fireCloudConversationSync(
   op: "upsert_conversation" | "upsert_message" | "delete_conversation",
   payload: Record<string, unknown> | string,
 ): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isGuestStorageScope()) return;
   const body =
     op === "delete_conversation"
       ? { op, id: String(payload) }
       : { op, record: payload };
-  void fetch("/api/cloud/conversations", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }).catch(() => undefined);
+  setCloudSyncStatus("saving");
+  cloudConversationQueue = cloudConversationQueue
+    .then(async () => {
+      if (isGuestStorageScope()) return;
+      const res = await fetch("/api/cloud/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.status === 401) {
+        setCloudSyncStatus("idle");
+        return;
+      }
+      if (!res.ok) {
+        setCloudSyncStatus("error");
+        return;
+      }
+      setCloudSyncStatus("synced");
+    })
+    .catch(() => {
+      setCloudSyncStatus(
+        typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error",
+      );
+    });
 }
 
 export async function hydrateConversationsFromCloud(): Promise<boolean> {
-  if (typeof window === "undefined") return false;
+  if (typeof window === "undefined" || isGuestStorageScope()) return false;
   try {
     const res = await fetch("/api/cloud/conversations", { cache: "no-store" });
-    return res.ok;
+    if (!res.ok) return false;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      conversations?: Array<Record<string, unknown>>;
+      messages?: Array<Record<string, unknown>>;
+    };
+    if (!data.ok) return false;
+
+    const payload = readPayload();
+    const convById = new Map(payload.conversations.map((c) => [c.id, c]));
+
+    for (const row of data.conversations ?? []) {
+      const id = String(row.id ?? "");
+      if (!id) continue;
+      const remote: ConversationRecord = {
+        id,
+        contextType:
+          row.context_type === "book" || row.context_type === "image"
+            ? row.context_type
+            : "general",
+        bookId: typeof row.book_id === "string" ? row.book_id : null,
+        imageId: typeof row.image_id === "string" ? row.image_id : null,
+        resourceName: typeof row.resource_name === "string" ? row.resource_name : null,
+        title: String(row.title ?? DEFAULT_CONVERSATION_TITLE),
+        titleSource: row.title_source === "manual" ? "manual" : "auto",
+        lastMessageAt: String(row.last_message_at ?? row.updated_at ?? new Date().toISOString()),
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+        updatedAt: String(row.updated_at ?? new Date().toISOString()),
+      };
+      const local = convById.get(id);
+      if (!local || remote.updatedAt >= local.updatedAt) {
+        convById.set(id, remote);
+      }
+    }
+
+    payload.conversations = Array.from(convById.values());
+
+    for (const row of data.messages ?? []) {
+      const id = String(row.id ?? "");
+      const conversationId = String(row.conversation_id ?? "");
+      if (!id || !conversationId) continue;
+      const existing = payload.messagesByConversation[conversationId] ?? [];
+      if (existing.some((m) => m.id === id)) continue;
+      const remoteMsg: MessageRecord = {
+        id,
+        conversationId,
+        role: row.role === "assistant" ? "assistant" : "user",
+        content: String(row.content ?? ""),
+        meta: typeof row.meta === "string" ? row.meta : undefined,
+        languageCode: typeof row.language_code === "string" ? row.language_code : undefined,
+        sources: Array.isArray(row.sources_json)
+          ? (row.sources_json as MessageRecord["sources"])
+          : undefined,
+        documentName: typeof row.document_name === "string" ? row.document_name : undefined,
+        modelId: typeof row.model_id === "string" ? row.model_id : undefined,
+        status: row.status === "error" ? "error" : "complete",
+        errorMessage: typeof row.error_message === "string" ? row.error_message : undefined,
+        createdAt: String(row.created_at ?? new Date().toISOString()),
+      };
+      payload.messagesByConversation[conversationId] = [...existing, remoteMsg].sort((a, b) =>
+        a.createdAt.localeCompare(b.createdAt),
+      );
+    }
+
+    writePayload(payload);
+    return true;
   } catch {
     return false;
   }
