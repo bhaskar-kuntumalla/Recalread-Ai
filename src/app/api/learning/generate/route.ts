@@ -6,6 +6,11 @@ import { resolveDocumentOwner } from "@/lib/document-owner";
 import { getOwnedDocument, UUID_PATTERN } from "@/lib/pdf-documents";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { getCachedDocumentPages, setCachedDocumentPages } from "@/lib/document-cache";
+import {
+  buildStudyStudioPrompts,
+  isStudyStudioMode,
+  parseStudyStudioOutput,
+} from "@/lib/study-studio";
 
 // Dedicated learning artifact generator using existing Sarvam 105B (leaves /api/chat/route.ts untouched).
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v2/chat/completions";
@@ -305,8 +310,19 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  if (mode !== "summary" && mode !== "flashcards" && mode !== "quiz") {
-    return jsonError("Invalid generation mode. Use summary, flashcards, or quiz.");
+  if (
+    mode !== "summary" &&
+    mode !== "flashcards" &&
+    mode !== "quiz" &&
+    !isStudyStudioMode(mode)
+  ) {
+    return jsonError(
+      "Invalid generation mode. Use summary, flashcards, quiz, revision_sheet, key_concepts, question_bank, or study_guide.",
+    );
+  }
+
+  if (fromPage && toPage && fromPage > toPage) {
+    return jsonError("Invalid page range: fromPage cannot exceed toPage.", 400);
   }
 
   let contextText = rawText.slice(0, MAX_CONTEXT_CHARS);
@@ -346,6 +362,18 @@ export async function POST(request: NextRequest) {
     systemPrompt =
       `You are RecallRead AI. Output ONLY valid JSON matching {"cards":[{"question":"...","answer":"...","explanation":"...","sourcePage":1}]}. Every card must come strictly from the document text. Use null for sourcePage if unknown. Do not fabricate facts. ${resolvedLang.promptInstruction}`;
     userPrompt = `Generate ${count} concise study flashcards (${resolvedLang.label}) from the document below.\n\nDOCUMENT:\n${contextText}`;
+  } else if (isStudyStudioMode(mode)) {
+    const studioPrompts = buildStudyStudioPrompts({
+      mode,
+      contextText,
+      languageLabel: resolvedLang.label,
+      promptInstruction: resolvedLang.promptInstruction,
+      chapterLabel,
+      count,
+      difficulty,
+    });
+    systemPrompt = studioPrompts.systemPrompt;
+    userPrompt = studioPrompts.userPrompt;
   } else {
     systemPrompt =
       `You are RecallRead AI. Output ONLY valid JSON matching {"questions":[{"type":"mcq"|"true_false"|"short_answer","question":"...","options":["A","B","C","D"],"correctAnswer":"...","explanation":"...","sourcePage":1}]}. Include a mix of mcq, true_false, and short_answer. For true_false, options must be ["True","False"]. For short_answer, omit options. Every question and answer must be grounded strictly in the document text. ${resolvedLang.promptInstruction}`;
@@ -392,6 +420,14 @@ export async function POST(request: NextRequest) {
 
     if (mode === "summary") {
       return NextResponse.json({ summary: content });
+    }
+
+    if (isStudyStudioMode(mode)) {
+      const studioOutput = parseStudyStudioOutput(mode, content, { fromPage, toPage });
+      if (!studioOutput) {
+        return jsonError("Could not parse structured Study Studio output. Please retry.", 502);
+      }
+      return NextResponse.json(studioOutput);
     }
 
     const parsed = extractJsonObject(content);
