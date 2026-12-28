@@ -107,14 +107,14 @@ export async function pdfHasExtractableText(bytes: Uint8Array, maxPages = 10): P
   try {
     const limit = Math.min(doc.numPages, maxPages);
     let chars = 0;
-    for (let p = 1; p <= limit && chars < 40; p++) {
+    for (let p = 1; p <= limit && chars < 10; p++) {
       const page = await doc.getPage(p);
       const content = await page.getTextContent();
       for (const item of content.items) {
         chars += (item.str || "").replace(/\s+/g, "").length;
       }
     }
-    return chars >= 40;
+    return chars >= 10;
   } finally {
     await doc.destroy().catch(() => undefined);
   }
