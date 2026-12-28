@@ -217,6 +217,7 @@ export interface LibraryRepository {
   saveBook(record: BookRecord): StorageSaveResult<BookRecord>;
   updateBook(id: string, patch: Partial<Pick<BookRecord, "title" | "author" | "folderId" | "collectionIds" | "tags" | "pageCount" | "documentId" | "extractionStatus" | "extractionError" | "lastOpenedAt">>): StorageSaveResult<BookRecord | null>;
   deleteBook(id: string): StorageSaveResult<BookRecord | null>;
+  deduplicateBooks(): number;
 
   listImages(): ImageRecord[];
   getImage(id: string): ImageRecord | null;

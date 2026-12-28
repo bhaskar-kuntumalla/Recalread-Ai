@@ -1114,8 +1114,81 @@ export default function ChatWorkspace({
     }
 
     if (activeDoc && (pdfPhase === "uploading" || activeDoc.status === "uploaded" || activeDoc.status === "validating")) {
-      setPdfError("Your PDF is still being validated. Please wait a moment and send again.");
-      return;
+      setIsLoading(true);
+      setPdfError(null);
+      setLoadingStatusText("Preparing PDF…");
+
+      const deadline = Date.now() + 15_000;
+      let latestDoc = activeDoc;
+      while (Date.now() < deadline) {
+        try {
+          const pollRes = await fetch(
+            `/api/documents/${encodeURIComponent(activeDoc.id)}`,
+            { cache: "no-store" }
+          );
+          if (pollRes.ok) {
+            const payload = (await pollRes.json()) as {
+              document?: {
+                id: string;
+                fileName: string;
+                byteSize: number;
+                pageCount: number | null;
+                status: UploadedPdfDocument["status"];
+                hasExtractableText: boolean | null;
+                lastError: string | null;
+              };
+            };
+            if (payload.document) {
+              latestDoc = payload.document;
+              setUploadedDoc(payload.document);
+              if (payload.document.status === "ready") {
+                setPdfPhase("ready");
+                if (!resolvedDocIds.includes(payload.document.id)) {
+                  resolvedDocIds.push(payload.document.id);
+                  resolvedDocNames.push(payload.document.fileName);
+                }
+                break;
+              }
+              if (
+                payload.document.status === "ocr_pending" ||
+                payload.document.status === "ocr_running"
+              ) {
+                setPdfPhase("ocr");
+                setIsLoading(false);
+                setLoadingStatusText(null);
+                setPdfError(
+                  "OCR is still processing pages for this PDF. Please wait until it finishes."
+                );
+                return;
+              }
+              if (payload.document.status === "failed") {
+                setPdfPhase("failed");
+                setIsLoading(false);
+                setLoadingStatusText(null);
+                setPdfError(
+                  payload.document.lastError ||
+                    "PDF validation failed. Please re-upload a valid PDF."
+                );
+                return;
+              }
+            }
+          }
+        } catch {
+          // Transient poll error; keep retrying within the 15 s window.
+        }
+        if (Date.now() + 1_500 >= deadline) break;
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+      }
+
+      if (latestDoc.status !== "ready") {
+        setIsLoading(false);
+        setLoadingStatusText(null);
+        setPdfError(
+          "Your PDF is taking longer than expected to prepare. Please wait a moment and send again."
+        );
+        return;
+      }
+      setLoadingStatusText("Preparing relevant context...");
     }
     if (activeDoc && (pdfPhase === "ocr" || activeDoc.status === "ocr_pending" || activeDoc.status === "ocr_running")) {
       setPdfError("OCR is still processing pages for this PDF. Please wait until it finishes.");
@@ -1645,7 +1718,7 @@ export default function ChatWorkspace({
     <>
       <div className="flex-1 overflow-y-auto px-4">
         {storageWarning && (
-          <div className="mx-auto mt-3 max-w-[790px] rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <div className="mx-auto mt-3 max-w-[790px] rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
             {storageWarning}
           </div>
         )}
@@ -1655,10 +1728,10 @@ export default function ChatWorkspace({
             {compact ? (
               <div className="px-2 text-center">
                 <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10">
-                  <Sparkles size={20} className="text-orange-300" />
+                  <Sparkles size={20} className="text-orange-700 dark:text-orange-300" />
                 </div>
-                <h2 className="text-base font-semibold text-white">Ask about this book</h2>
-                <p className="mt-1 text-xs leading-5 text-gray-400">
+                <h2 className="text-base font-semibold text-[var(--foreground)]">Ask about this book</h2>
+                <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
                   {lockedBook
                     ? `Strictly grounded in "${lockedBook.fileName}" with clickable [Page N] citations.`
                     : "Ask a question to start a document-grounded conversation."}
@@ -1676,7 +1749,7 @@ export default function ChatWorkspace({
                         setInput(prompt);
                         inputRef.current?.focus();
                       }}
-                      className="block w-full rounded-xl border border-white/[0.08] bg-[#111113] px-3 py-2 text-xs text-gray-300 transition hover:border-orange-500/40 hover:bg-orange-500/[0.06] hover:text-white"
+                      className="block w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--foreground)]/85 transition hover:border-orange-500/40 hover:bg-orange-500/[0.06] hover:text-[var(--foreground)]"
                     >
                       {prompt}
                     </button>
@@ -1687,7 +1760,7 @@ export default function ChatWorkspace({
               <>
                 <div className="mb-5 flex justify-center">
                   <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 shadow-xl shadow-orange-900/10">
-                    <Sparkles size={26} className="text-orange-300" />
+                    <Sparkles size={26} className="text-orange-700 dark:text-orange-300" />
                   </div>
                 </div>
 
@@ -1698,8 +1771,8 @@ export default function ChatWorkspace({
                   <h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">
                     Read more. <span className="text-orange-400">Understand</span> better.
                   </h2>
-                  <p className="mx-auto mt-3 max-w-[500px] text-sm leading-6 text-gray-400">
-                    Ask any question, paste notes with <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-gray-200">Ctrl+V</kbd>, or attach a PDF for page-cited answers.
+                  <p className="mx-auto mt-3 max-w-[500px] text-sm leading-6 text-[var(--muted)]">
+                    Ask any question, paste notes with <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-[var(--foreground)]">Ctrl+V</kbd>, or attach a PDF for page-cited answers.
                   </p>
                 </div>
 
@@ -1714,13 +1787,13 @@ export default function ChatWorkspace({
                           setInput(item.prompt);
                           inputRef.current?.focus();
                         }}
-                        className="group rounded-2xl border border-white/[0.08] bg-[#111113] p-3.5 text-left transition hover:border-orange-500/40 hover:bg-orange-500/[0.06]"
+                        className="group rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition hover:border-orange-500/40 hover:bg-orange-500/[0.06]"
                       >
-                        <div className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-300 transition group-hover:bg-orange-500/20">
+                        <div className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-700 dark:text-orange-300 transition group-hover:bg-orange-500/20">
                           <Icon size={16} />
                         </div>
-                        <h3 className="text-sm font-medium text-gray-100">{item.title}</h3>
-                        <p className="mt-0.5 text-xs text-gray-500">{item.description}</p>
+                        <h3 className="text-sm font-medium text-[var(--foreground)]">{item.title}</h3>
+                        <p className="mt-0.5 text-xs text-[var(--muted)]">{item.description}</p>
                       </button>
                     );
                   })}

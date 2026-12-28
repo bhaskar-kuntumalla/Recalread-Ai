@@ -174,7 +174,7 @@ export default function QuizzesPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#09090b]">
+    <div className="flex-1 overflow-y-auto bg-[var(--background)]">
       <div className="mx-auto max-w-[1250px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -182,7 +182,7 @@ export default function QuizzesPage() {
               <Brain size={14} /> TEST YOUR KNOWLEDGE
             </div>
             <h1 className="text-3xl font-semibold tracking-tight">Quizzes</h1>
-            <p className="mt-2 text-sm text-gray-500">
+            <p className="mt-2 text-sm text-[var(--muted)]">
               Generate page-cited quizzes directly from your uploaded books with Sarvam 105B.
             </p>
           </div>
@@ -190,17 +190,17 @@ export default function QuizzesPage() {
 
         {stage === "setup" && (
           <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
               <h2 className="text-lg font-semibold">Generate a book quiz</h2>
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="mt-1 text-sm text-[var(--muted)]">
                 Choose an uploaded book, difficulty, and number of questions.
               </p>
 
               {books.length === 0 ? (
-                <div className="mt-6 rounded-xl border border-dashed border-white/10 p-6 text-center">
-                  <FileText size={28} className="mx-auto text-gray-600" />
-                  <p className="mt-3 text-sm text-gray-300">No books in My Library yet</p>
-                  <p className="mt-1 text-xs text-gray-500">
+                <div className="mt-6 rounded-xl border border-dashed border-[var(--border)] p-6 text-center">
+                  <FileText size={28} className="mx-auto text-[var(--muted)]/80" />
+                  <p className="mt-3 text-sm text-[var(--foreground)]/85">No books in My Library yet</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     Upload a PDF book first to generate real, page-cited quizzes.
                   </p>
                   <Link
@@ -214,25 +214,25 @@ export default function QuizzesPage() {
                 <>
                   <div className="mt-6 grid gap-4 sm:grid-cols-2">
                     <label className="block sm:col-span-2">
-                      <span className="mb-2 block text-xs text-gray-400">Book source</span>
+                      <span className="mb-2 block text-xs text-[var(--muted)]">Book source</span>
                       <select
                         value={selectedBookId}
                         onChange={(e) => setSelectedBookId(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-sm outline-none"
                       >
                         {books.map((b) => (
-                          <option key={b.id} value={b.id} className="bg-[#111113]">
+                          <option key={b.id} value={b.id} className="bg-[var(--surface)]">
                             {b.title} ({b.pageCount ?? "?"} pages)
                           </option>
                         ))}
                       </select>
                     </label>
                     <label className="block">
-                      <span className="mb-2 block text-xs text-gray-400">Difficulty</span>
+                      <span className="mb-2 block text-xs text-[var(--muted)]">Difficulty</span>
                       <select
                         value={difficulty}
                         onChange={(e) => setDifficulty(e.target.value as QuizDifficulty)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-sm outline-none"
                       >
                         <option value="easy">Easy</option>
                         <option value="medium">Medium</option>
@@ -240,11 +240,11 @@ export default function QuizzesPage() {
                       </select>
                     </label>
                     <label className="block">
-                      <span className="mb-2 block text-xs text-gray-400">Number of questions</span>
+                      <span className="mb-2 block text-xs text-[var(--muted)]">Number of questions</span>
                       <select
                         value={count}
                         onChange={(e) => setCount(Number(e.target.value))}
-                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-sm outline-none"
                       >
                         <option value={3}>3 questions</option>
                         <option value={5}>5 questions</option>
@@ -252,25 +252,25 @@ export default function QuizzesPage() {
                       </select>
                     </label>
                     <label className="block">
-                      <span className="mb-2 block text-xs text-gray-400">From page (optional)</span>
+                      <span className="mb-2 block text-xs text-[var(--muted)]">From page (optional)</span>
                       <input
                         type="number"
                         min={1}
                         placeholder="1"
                         value={fromPage}
                         onChange={(e) => setFromPage(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-sm outline-none"
                       />
                     </label>
                     <label className="block">
-                      <span className="mb-2 block text-xs text-gray-400">To page (optional)</span>
+                      <span className="mb-2 block text-xs text-[var(--muted)]">To page (optional)</span>
                       <input
                         type="number"
                         min={1}
                         placeholder="All"
                         value={toPage}
                         onChange={(e) => setToPage(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-sm outline-none"
                       />
                     </label>
                   </div>
@@ -285,7 +285,7 @@ export default function QuizzesPage() {
                   </div>
 
                   {genError && (
-                    <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+                    <div className="mt-4 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-200">
                       {genError}
                     </div>
                   )}
@@ -303,54 +303,54 @@ export default function QuizzesPage() {
             </div>
 
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
                 <h3 className="text-sm font-medium">Saved book quizzes</h3>
                 {savedQuizzes.length === 0 ? (
-                  <p className="mt-3 text-xs text-gray-500">No quizzes generated yet.</p>
+                  <p className="mt-3 text-xs text-[var(--muted)]">No quizzes generated yet.</p>
                 ) : (
                   <div className="mt-4 space-y-2.5">
                     {savedQuizzes.slice(0, 6).map((qz) => (
                       <button
                         key={qz.id}
                         onClick={() => launchQuiz(qz)}
-                        className="flex w-full items-center justify-between rounded-xl bg-white/[0.03] p-3 text-left transition hover:bg-white/[0.07]"
+                        className="flex w-full items-center justify-between rounded-xl bg-[var(--surface-elevated)] p-3 text-left transition hover:bg-[var(--surface-elevated)]"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 text-orange-300">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 text-orange-700 dark:text-orange-300">
                             <FileText size={16} />
                           </div>
                           <div className="min-w-0">
-                            <p className="truncate text-sm text-gray-200">{qz.title}</p>
-                            <p className="text-[11px] text-gray-500">{qz.questions.length} questions</p>
+                            <p className="truncate text-sm text-[var(--foreground)]">{qz.title}</p>
+                            <p className="text-[11px] text-[var(--muted)]">{qz.questions.length} questions</p>
                           </div>
                         </div>
-                        <span className="ml-2 shrink-0 text-xs font-medium text-orange-300">Start</span>
+                        <span className="ml-2 shrink-0 text-xs font-medium text-orange-700 dark:text-orange-300">Start</span>
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
                 <h3 className="text-sm font-medium">Your quiz stats</h3>
                 <div className="mt-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-white/[0.03] p-3">
-                    <p className="text-[11px] text-gray-500">Average score</p>
+                  <div className="rounded-xl bg-[var(--surface-elevated)] p-3">
+                    <p className="text-[11px] text-[var(--muted)]">Average score</p>
                     <p className="mt-1 text-xl font-semibold">
                       {quizStats.totalTaken > 0 ? `${quizStats.avg}%` : "—"}
                     </p>
                   </div>
-                  <div className="rounded-xl bg-white/[0.03] p-3">
-                    <p className="text-[11px] text-gray-500">Quizzes taken</p>
+                  <div className="rounded-xl bg-[var(--surface-elevated)] p-3">
+                    <p className="text-[11px] text-[var(--muted)]">Quizzes taken</p>
                     <p className="mt-1 text-xl font-semibold tabular-nums">{quizStats.totalTaken}</p>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
                 <h3 className="text-sm font-medium">Recent quiz attempts</h3>
                 {sortedAttempts.length === 0 ? (
-                  <p className="mt-3 text-xs text-gray-500">No quiz attempts recorded yet.</p>
+                  <p className="mt-3 text-xs text-[var(--muted)]">No quiz attempts recorded yet.</p>
                 ) : (
                   <div className="mt-4 space-y-2.5">
                     {sortedAttempts.slice(0, 8).map((attempt) => {
@@ -368,17 +368,17 @@ export default function QuizzesPage() {
                       return (
                         <div
                           key={attempt.id}
-                          className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5"
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5"
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-medium text-gray-200">{title}</p>
-                            <p className="mt-0.5 text-[11px] tabular-nums text-gray-500">
+                            <p className="truncate text-xs font-medium text-[var(--foreground)]">{title}</p>
+                            <p className="mt-0.5 text-[11px] tabular-nums text-[var(--muted)]">
                               {dateLabel}
                             </p>
                           </div>
                           <div className="shrink-0 text-right tabular-nums">
-                            <p className="text-xs font-semibold text-orange-300">{pct}%</p>
-                            <p className="text-[11px] text-gray-500">
+                            <p className="text-xs font-semibold text-orange-700 dark:text-orange-300">{pct}%</p>
+                            <p className="text-[11px] text-[var(--muted)]">
                               {attempt.score}/{attempt.total}
                             </p>
                           </div>
@@ -394,7 +394,7 @@ export default function QuizzesPage() {
 
         {stage === "active" && q && activeQuiz && (
           <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs text-orange-400">
@@ -405,7 +405,7 @@ export default function QuizzesPage() {
                     Question {current + 1} of {questions.length}
                   </h2>
                 </div>
-                <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-gray-300">
+                <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs text-[var(--foreground)]/85">
                   <Clock3 size={14} className="text-orange-400" />
                   {q.type.replace("_", " ").toUpperCase()}
                 </div>
@@ -418,7 +418,7 @@ export default function QuizzesPage() {
                 />
               </div>
 
-              <p className="mt-8 text-xl leading-9 text-gray-100">{q.question}</p>
+              <p className="mt-8 text-xl leading-9 text-[var(--foreground)]">{q.question}</p>
 
               {q.type === "short_answer" || !q.options || q.options.length === 0 ? (
                 <div className="mt-6">
@@ -427,7 +427,7 @@ export default function QuizzesPage() {
                     value={answers[q.id] || ""}
                     onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
                     placeholder="Type your answer..."
-                    className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm text-gray-100 outline-none focus:border-orange-500/50"
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-sm text-[var(--foreground)] outline-none focus:border-orange-500/50"
                   />
                 </div>
               ) : (
@@ -441,12 +441,12 @@ export default function QuizzesPage() {
                         className={`flex w-full items-center gap-3 rounded-xl border px-4 py-4 text-left text-sm transition ${
                           selected
                             ? "border-orange-500/50 bg-orange-500/10 text-orange-100"
-                            : "border-white/10 bg-white/[0.02] text-gray-300 hover:bg-white/[0.05]"
+                            : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                         }`}
                       >
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs ${
-                            selected ? "border-orange-400 bg-orange-500 text-white" : "border-white/20 text-gray-500"
+                            selected ? "border-orange-400 bg-orange-500 text-white" : "border-[var(--border)] text-[var(--muted)]"
                           }`}
                         >
                           {String.fromCharCode(65 + i)}
@@ -461,7 +461,7 @@ export default function QuizzesPage() {
               <div className="mt-8 flex items-center justify-between">
                 <button
                   onClick={() => setCurrent((c) => Math.max(0, c - 1))}
-                  className="flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5"
+                  className="flex items-center gap-2 rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                 >
                   <ChevronLeft size={16} /> Previous
                 </button>
@@ -483,7 +483,7 @@ export default function QuizzesPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
               <h3 className="text-sm font-medium">Questions</h3>
               <div className="mt-4 grid grid-cols-5 gap-2">
                 {questions.map((qq, i) => {
@@ -497,8 +497,8 @@ export default function QuizzesPage() {
                         active
                           ? "bg-orange-600 text-white"
                           : answered
-                            ? "bg-orange-500/20 text-orange-300"
-                            : "bg-white/[0.04] text-gray-500 hover:bg-white/[0.08]"
+                            ? "bg-orange-500/20 text-orange-700 dark:text-orange-300"
+                            : "bg-[var(--surface-elevated)] text-[var(--muted)] hover:bg-[var(--surface-elevated)]"
                       }`}
                     >
                       {i + 1}
@@ -506,12 +506,12 @@ export default function QuizzesPage() {
                   );
                 })}
               </div>
-              <p className="mt-4 text-[11px] text-gray-500">
+              <p className="mt-4 text-[11px] text-[var(--muted)]">
                 {Object.values(answers).filter((v) => v?.trim()).length}/{questions.length} answered
               </p>
               <button
                 onClick={submit}
-                className="mt-6 w-full rounded-xl border border-white/10 px-4 py-2.5 text-sm text-gray-300 hover:bg-white/5"
+                className="mt-6 w-full rounded-xl border border-[var(--border)] px-4 py-2.5 text-sm text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
               >
                 Submit quiz
               </button>
@@ -522,23 +522,23 @@ export default function QuizzesPage() {
         {stage === "result" && activeQuiz && (
           <div className="mt-8 space-y-6">
             <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6 text-center">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-300">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-700 dark:text-orange-300">
                   <Trophy size={30} />
                 </div>
                 <h2 className="mt-4 text-2xl font-semibold">Quiz complete</h2>
-                <p className="mt-1 text-sm text-gray-500">{activeQuiz.title}</p>
-                <p className="mt-6 text-5xl font-semibold text-orange-300">{percent}%</p>
-                <p className="mt-2 text-sm text-gray-400">
+                <p className="mt-1 text-sm text-[var(--muted)]">{activeQuiz.title}</p>
+                <p className="mt-6 text-5xl font-semibold text-orange-700 dark:text-orange-300">{percent}%</p>
+                <p className="mt-2 text-sm text-[var(--muted)]">
                   {score} out of {questions.length} correct
                 </p>
                 <div className="mt-6 grid grid-cols-2 gap-3 text-left">
-                  <div className="rounded-xl bg-white/[0.03] p-3">
-                    <p className="text-[11px] text-gray-500">Correct</p>
+                  <div className="rounded-xl bg-[var(--surface-elevated)] p-3">
+                    <p className="text-[11px] text-[var(--muted)]">Correct</p>
                     <p className="mt-1 text-lg font-semibold text-emerald-400">{score}</p>
                   </div>
-                  <div className="rounded-xl bg-white/[0.03] p-3">
-                    <p className="text-[11px] text-gray-500">Incorrect</p>
+                  <div className="rounded-xl bg-[var(--surface-elevated)] p-3">
+                    <p className="text-[11px] text-[var(--muted)]">Incorrect</p>
                     <p className="mt-1 text-lg font-semibold text-red-400">{questions.length - score}</p>
                   </div>
                 </div>
@@ -549,14 +549,14 @@ export default function QuizzesPage() {
                   <RotateCcw size={16} /> Back to quizzes
                 </button>
               </div>
-              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
                 <h3 className="text-base font-medium">Answer review</h3>
                 <div className="mt-4 space-y-4">
                   {questions.map((qq, i) => {
                     const user = answers[qq.id];
                     const correct = isCorrectAnswer(qq, user);
                     return (
-                      <div key={qq.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
+                      <div key={qq.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
                         <div className="flex items-start gap-3">
                           {correct ? (
                             <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-400" />
@@ -564,27 +564,27 @@ export default function QuizzesPage() {
                             <XCircle size={18} className="mt-0.5 shrink-0 text-red-400" />
                           )}
                           <div>
-                            <p className="text-sm text-gray-200">
+                            <p className="text-sm text-[var(--foreground)]">
                               {i + 1}. {qq.question}
                               {qq.sourcePage ? (
-                                <span className="ml-2 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] text-orange-300">
+                                <span className="ml-2 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] text-orange-700 dark:text-orange-300">
                                   Page {qq.sourcePage}
                                 </span>
                               ) : null}
                             </p>
-                            <p className="mt-2 text-xs text-gray-400">
+                            <p className="mt-2 text-xs text-[var(--muted)]">
                               Your answer:{" "}
                               <span className={correct ? "text-emerald-400" : "text-red-400"}>
                                 {user?.trim() ? user : "Not answered"}
                               </span>
                             </p>
                             {!correct && (
-                              <p className="mt-1 text-xs text-gray-400">
+                              <p className="mt-1 text-xs text-[var(--muted)]">
                                 Correct answer: <span className="text-emerald-400">{qq.correctAnswer}</span>
                               </p>
                             )}
                             {qq.explanation && (
-                              <p className="mt-2 text-xs leading-6 text-gray-500">{qq.explanation}</p>
+                              <p className="mt-2 text-xs leading-6 text-[var(--muted)]">{qq.explanation}</p>
                             )}
                           </div>
                         </div>

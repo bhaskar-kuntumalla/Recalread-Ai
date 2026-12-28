@@ -158,20 +158,26 @@ function hasReadableCharacters(text: string): boolean {
  * (including prose wrapped in code fences).
  */
 export function extractReadableAnswer(text: string): string | null {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
+  const withoutThink = text
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think\b[^>]*>[\s\S]*$/gi, "")
+    .trim();
+  if (!withoutThink) return null;
 
-  const structured = parseModelAnswer(trimmed);
+  const structured = parseModelAnswer(withoutThink);
   if (structured) return structured.answer;
 
-  const fenced = extractFencedBlocks(trimmed);
+  const fenced = extractFencedBlocks(withoutThink);
   if (fenced.length > 0) {
     const readable = fenced.join("\n\n").trim();
-    if (hasReadableCharacters(readable)) return readable;
+    if (!/^[{\[]/.test(readable) && !/"reasoning_content"\s*:/i.test(readable) && hasReadableCharacters(readable)) {
+      return readable;
+    }
   }
 
-  const unfenced = stripCodeFences(trimmed);
-  // Never surface raw JSON/envy braces as a user-facing answer.
+  const unfenced = stripCodeFences(withoutThink);
+  // Never surface raw JSON, reasoning fields, or dangling braces as a user-facing answer.
   if (/^[{\[]/.test(unfenced)) return null;
+  if (/"(?:answer|sources|reasoning_content)"\s*:/i.test(unfenced)) return null;
   return hasReadableCharacters(unfenced) ? unfenced : null;
 }

@@ -427,7 +427,7 @@ export default function ListenControls({
           type="button"
           onClick={handlePrimary}
           disabled={status === "loading"}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/25 bg-orange-500/10 px-2 py-1 text-[11px] text-orange-200 transition hover:bg-orange-500/20 disabled:cursor-wait disabled:opacity-70"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/25 bg-orange-500/10 px-2 py-1 text-[11px] text-orange-700 dark:text-orange-200 transition hover:bg-orange-500/20 disabled:cursor-wait disabled:opacity-70"
           title={primaryLabel}
         >
           {status === "loading" ? (
@@ -448,7 +448,7 @@ export default function ListenControls({
               type="button"
               onClick={handleStop}
               disabled={status === "stopped"}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[11px] text-gray-300 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--foreground)]/85 transition hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
               title="Stop"
               aria-label="Stop audio"
             >
@@ -458,7 +458,7 @@ export default function ListenControls({
             <button
               type="button"
               onClick={handleReplay}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[11px] text-gray-300 transition hover:bg-white/[0.05]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--foreground)]/85 transition hover:bg-[var(--surface-elevated)]"
               title="Replay"
               aria-label="Replay audio"
             >
@@ -472,11 +472,11 @@ export default function ListenControls({
           aria-label="Speech language"
           value={languageCode}
           onChange={(e) => switchLanguage(e.target.value)}
-          className="max-w-[96px] rounded-md border border-white/10 bg-[#121722] px-1.5 py-1 text-[10px] text-gray-300 outline-none focus:border-orange-500/40"
+          className="max-w-[96px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-[10px] text-[var(--foreground)]/85 outline-none focus:border-orange-500/40"
           title="Speech language"
         >
           {SARVAM_LANGUAGES.map((lang) => (
-            <option key={lang.code} value={lang.code} className="bg-[#121722]">
+            <option key={lang.code} value={lang.code} className="bg-[var(--surface)]">
               {lang.label}
             </option>
           ))}
@@ -486,11 +486,11 @@ export default function ListenControls({
           aria-label="Speech voice"
           value={voice}
           onChange={(e) => switchVoice(e.target.value)}
-          className="max-w-[128px] rounded-md border border-white/10 bg-[#121722] px-1.5 py-1 text-[10px] text-gray-300 outline-none focus:border-orange-500/40"
+          className="max-w-[128px] rounded-md border border-[var(--border)] bg-[var(--surface)] px-1.5 py-1 text-[10px] text-[var(--foreground)]/85 outline-none focus:border-orange-500/40"
           title="Speech voice"
         >
           {currentLanguage.voices.map((v) => (
-            <option key={v.id} value={v.id} className="bg-[#121722]">
+            <option key={v.id} value={v.id} className="bg-[var(--surface)]">
               {v.label}
             </option>
           ))}
@@ -498,7 +498,7 @@ export default function ListenControls({
       </div>
 
       {(error || hint) && (
-        <p className={`text-[10px] leading-4 ${error ? "text-red-300" : "text-orange-200/80"}`}>
+        <p className={`text-[10px] leading-4 ${error ? "text-red-700 dark:text-red-300" : "text-orange-200/80"}`}>
           {error || hint}
         </p>
       )}

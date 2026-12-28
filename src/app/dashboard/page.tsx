@@ -7,7 +7,7 @@ export default function DashboardPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen items-center justify-center bg-white text-sm text-zinc-500 dark:bg-[#09090b] dark:text-zinc-400">
+        <div className="flex h-screen items-center justify-center bg-white text-sm text-zinc-500 dark:bg-[var(--background)] dark:text-zinc-400">
           Loading workspace…
         </div>
       }

@@ -274,7 +274,7 @@ export default function DashboardApp({
   };
 
   return (
-    <main className="flex h-dvh overflow-hidden bg-white text-zinc-900 dark:bg-[#09090b] dark:text-zinc-50">
+    <main className="flex h-dvh overflow-hidden bg-white text-zinc-900 dark:bg-[var(--background)] dark:text-zinc-50">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
@@ -286,7 +286,7 @@ export default function DashboardApp({
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col overflow-x-hidden border-r border-[#E2E8F0] bg-[#F9FAFB] shadow-2xl transition-[width,transform] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#111114] md:relative md:translate-x-0 md:shadow-none ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col overflow-x-hidden border-r border-[#E2E8F0] bg-[#F9FAFB] shadow-2xl transition-[width,transform] duration-200 ease-out dark:border-white/[0.08] dark:bg-[var(--surface)] md:relative md:translate-x-0 md:shadow-none ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
         } ${sidebarCollapsed ? "md:w-[72px]" : "md:w-[260px]"}`}
       >
@@ -302,7 +302,7 @@ export default function DashboardApp({
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-2 text-gray-500 transition hover:bg-white/5 hover:text-gray-300 md:hidden"
+            className="rounded-lg p-2 text-[var(--muted)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)] md:hidden"
             aria-label="Close sidebar"
             title="Close sidebar"
           >
@@ -311,7 +311,7 @@ export default function DashboardApp({
           <button
             type="button"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className={`hidden rounded-lg p-2 text-gray-500 transition hover:bg-white/5 hover:text-gray-300 md:flex ${
+            className={`hidden rounded-lg p-2 text-[var(--muted)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)] md:flex ${
               sidebarCollapsed ? "md:hidden" : ""
             }`}
             aria-label="Collapse sidebar"
@@ -326,7 +326,7 @@ export default function DashboardApp({
             <button
               type="button"
               onClick={() => setSidebarCollapsed(false)}
-              className="rounded-lg p-2 text-gray-500 transition hover:bg-white/5 hover:text-gray-300"
+              className="rounded-lg p-2 text-[var(--muted)] transition hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
               aria-label="Expand sidebar"
               title="Expand sidebar"
             >
@@ -417,7 +417,7 @@ export default function DashboardApp({
 
           <div className={`mt-6 ${sidebarCollapsed ? "md:hidden" : ""}`}>
             <div className="mb-2 flex items-center justify-between px-2">
-              <p className="text-[11px] font-medium text-zinc-500">
+              <p className="text-[11px] font-medium text-[var(--muted)]">
                 Recent conversations
               </p>
               <Clock3 size={12} className="text-zinc-400 dark:text-zinc-600" />
@@ -434,23 +434,23 @@ export default function DashboardApp({
         </div>
 
         <div
-          className={`relative border-t border-zinc-200 dark:border-white/[0.08] ${
+          className={`relative border-t border-[var(--border)] ${
             sidebarCollapsed ? "p-2 md:p-3" : "p-3.5"
           }`}
         >
           {profileOpen && (
             <div
-              className={`absolute bottom-full z-20 mb-2 w-56 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl dark:border-white/[0.1] dark:bg-[#111114] ${
+              className={`absolute bottom-full z-20 mb-2 w-56 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl dark:border-white/[0.1] dark:bg-[var(--surface)] ${
                 sidebarCollapsed ? "left-0 md:left-2" : "left-3.5 right-3.5 w-auto"
               }`}
               role="menu"
               aria-label="Account menu"
             >
               <div className="mb-1 border-b border-[#E2E8F0] px-1.5 pb-1.5 dark:border-white/[0.08]">
-                <p className="mb-1.5 px-1.5 text-[10px] font-medium uppercase tracking-wider text-[#64748B] dark:text-[#A1A1AA]">
+                <p className="mb-1.5 px-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">
                   Theme
                 </p>
-                <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[#F1F5F9] p-0.5 dark:bg-[#09090B]">
+                <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[#F1F5F9] p-0.5 dark:bg-[var(--background)]">
                   {(["light", "dark", "system"] as const).map((mode) => (
                     <button
                       key={mode}
@@ -458,7 +458,7 @@ export default function DashboardApp({
                       onClick={() => setTheme(mode)}
                       className={`rounded-md py-1 text-[11px] font-medium capitalize transition duration-150 ${
                         theme === mode
-                          ? "bg-white text-[#0F172A] shadow-xs dark:bg-[#18181B] dark:text-[#FAFAFA]"
+                          ? "bg-white text-[#0F172A] shadow-xs dark:bg-[var(--surface-elevated)] dark:text-[#FAFAFA]"
                           : "text-[#64748B] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
                       }`}
                     >
@@ -475,7 +475,7 @@ export default function DashboardApp({
                   setProfileOpen(false);
                   setSidebarOpen(false);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#0F172A] transition duration-150 hover:bg-[#F1F5F9] dark:text-zinc-200 dark:hover:bg-[#18181B]"
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#0F172A] transition duration-150 hover:bg-[#F1F5F9] dark:text-zinc-200 dark:hover:bg-[var(--surface-elevated)]"
               >
                 <User size={14} /> Profile / Account
               </button>
@@ -487,7 +487,7 @@ export default function DashboardApp({
                   setProfileOpen(false);
                   setSidebarOpen(false);
                 }}
-                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#0F172A] transition duration-150 hover:bg-[#F1F5F9] dark:text-zinc-200 dark:hover:bg-[#18181B]"
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#0F172A] transition duration-150 hover:bg-[#F1F5F9] dark:text-zinc-200 dark:hover:bg-[var(--surface-elevated)]"
               >
                 <Settings size={14} /> Settings
               </button>
@@ -514,8 +514,8 @@ export default function DashboardApp({
               {(userName || "L").charAt(0).toUpperCase()}
             </div>
             <div className={`min-w-0 flex-1 ${sidebarCollapsed ? "md:hidden" : ""}`}>
-              <p className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-50">{userName || "Learner"}</p>
-              <p className="truncate text-[10px] text-zinc-500">{userEmail}</p>
+              <p className="truncate text-xs font-medium text-[var(--foreground)]">{userName || "Learner"}</p>
+              <p className="truncate text-[10px] text-[var(--muted)]">{userEmail}</p>
             </div>
             <Settings
               size={16}
@@ -527,18 +527,18 @@ export default function DashboardApp({
 
       {/* Main workspace */}
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white/95 px-3 backdrop-blur-xs dark:border-white/[0.08] dark:bg-[#09090B]/95 sm:px-6">
+        <header className="flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white/95 px-3 backdrop-blur-xs dark:border-white/[0.08] dark:bg-[var(--background)]/95 sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] md:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA] md:hidden"
               aria-label="Open sidebar"
             >
               <Menu size={20} />
             </button>
             <Logo variant="symbol" size="sm" className="shrink-0 md:hidden" />
-            <span className="truncate text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA]">
+            <span className="truncate text-sm font-medium text-[var(--foreground)]">
               {activePage === "New Chat" && activeConversation
                 ? activeConversation.title
                 : activePage}
@@ -552,7 +552,7 @@ export default function DashboardApp({
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] md:h-9 md:w-9"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA] md:h-9 md:w-9"
               title={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
               aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
             >
@@ -560,7 +560,7 @@ export default function DashboardApp({
             </button>
             <Link
               href="/history"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] md:h-9 md:w-9"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA] md:h-9 md:w-9"
               title="Search & manage history"
               aria-label="Search conversations"
             >
@@ -635,11 +635,11 @@ export default function DashboardApp({
             <SettingsPage key={`set:${syncRevision}`} />
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center px-5 text-center">
-              <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-300">
+              <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-700 dark:text-orange-300">
                 <BookOpen size={28} />
               </div>
               <h2 className="text-2xl font-semibold">{activePage}</h2>
-              <p className="mt-3 max-w-md text-sm leading-7 text-gray-500">
+              <p className="mt-3 max-w-md text-sm leading-7 text-[var(--muted)]">
                 Select a section from the sidebar to continue.
               </p>
               <button

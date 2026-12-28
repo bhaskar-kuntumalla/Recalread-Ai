@@ -4,15 +4,15 @@ import LibraryView from "@/components/library/LibraryView";
 
 export default function LibraryRoutePage() {
   return (
-    <main className="flex min-h-screen flex-col bg-[#09090b] text-white">
-      <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-white/[0.07] px-4 sm:px-7">
+    <main className="flex min-h-screen flex-col bg-[var(--background)] text-[var(--foreground)]">
+      <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-[var(--border)] px-4 sm:px-7">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs text-gray-300 transition hover:text-white"
+          className="inline-flex items-center gap-2 text-xs text-[var(--foreground)]/85 transition hover:text-[var(--foreground)]"
         >
           <ArrowLeft size={14} /> Back to Chat
         </Link>
-        <span className="text-xs font-medium text-gray-400">RecallRead AI · My Library</span>
+        <span className="text-xs font-medium text-[var(--muted)]">RecallRead AI · My Library</span>
       </header>
       <LibraryView />
     </main>

@@ -11,7 +11,7 @@ export default function BookReaderRoutePage({
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen items-center justify-center bg-[#09090b] text-xs text-gray-500">
+        <div className="flex h-screen items-center justify-center bg-[var(--background)] text-xs text-[var(--muted)]">
           Loading PDF Reader...
         </div>
       }

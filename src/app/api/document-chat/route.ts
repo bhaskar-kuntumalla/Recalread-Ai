@@ -292,9 +292,8 @@ function buildDocumentOutline(pages: { page: number; text: string }[]): string {
 const ROUTE_BUDGET_MS = 55000;
 const MIN_ANSWER_ATTEMPT_MS = 18000;
 // sarvam-105b is a reasoning model; max_tokens includes reasoning_content.
-// A compact first budget returns grounded answers in seconds. Only escalate once
-// when no usable answer text was produced and enough route time remains.
-const ANSWER_TOKEN_BUDGETS = [2800, 4000];
+// Start at 4096 so reasoning tokens don't starve message.content, with one bounded retry.
+const ANSWER_TOKEN_BUDGETS = [4096, 6144];
 
 export async function POST(request: NextRequest) {
   const authCheck = await requireAuthenticatedUser(request);
@@ -679,8 +678,14 @@ export async function POST(request: NextRequest) {
       { role: "user", content: userPrompt },
     ];
 
-    type SarvamChoice = { finish_reason?: unknown; message?: { content?: unknown } };
-    type SarvamData = { choices?: SarvamChoice[] };
+    type SarvamChoice = {
+      finish_reason?: unknown;
+      message?: { content?: unknown; reasoning_content?: unknown };
+    };
+    type SarvamData = {
+      choices?: SarvamChoice[];
+      usage?: unknown;
+    };
 
     let parsed: DocQAResponse | null = null;
 
@@ -737,8 +742,26 @@ export async function POST(request: NextRequest) {
       if (!sarvamResponse.ok) {
         const errorText = await sarvamResponse.text();
         console.error("Sarvam API error (document-chat):", sarvamResponse.status, errorText.slice(0, 500));
+        if (sarvamResponse.status === 401 || sarvamResponse.status === 403) {
+          return NextResponse.json(
+            { error: "AI service authentication failed. Please check the server API key configuration." },
+            { status: sarvamResponse.status }
+          );
+        }
+        if (sarvamResponse.status === 429) {
+          return NextResponse.json(
+            { error: "AI service rate limit reached. Please wait a moment and try again." },
+            { status: 429 }
+          );
+        }
+        if (sarvamResponse.status === 504) {
+          return NextResponse.json(
+            { error: "The answer took too long to complete. Please ask a more specific question." },
+            { status: 504 }
+          );
+        }
         return NextResponse.json(
-          { error: "Sarvam AI request failed. Please check your API access or try again." },
+          { error: "Sarvam AI request failed. Please try again shortly." },
           { status: sarvamResponse.status }
         );
       }
@@ -747,6 +770,9 @@ export async function POST(request: NextRequest) {
       const choice = data?.choices?.[0];
       const finishReason = typeof choice?.finish_reason === "string" ? choice.finish_reason : "";
       const content = typeof choice?.message?.content === "string" ? choice.message.content : "";
+      const hasReasoningContent =
+        typeof choice?.message?.reasoning_content === "string" &&
+        choice.message.reasoning_content.trim().length > 0;
       const trimmedContent = content.trim();
 
       // Only the final message content is considered. reasoning_content is never exposed.
@@ -767,18 +793,32 @@ export async function POST(request: NextRequest) {
         break;
       }
 
-      // No usable text at all. Only retry with the larger budget when enough time remains.
-      if (attempt === ANSWER_TOKEN_BUDGETS.length - 1) {
-        return NextResponse.json(
-          { error: "The answer could not be completed. Please try again or ask a more specific question." },
-          { status: 502 }
-        );
+      // Safe diagnostics only: never log secrets, prompts, or PDF content.
+      console.error("Sarvam document-chat empty/unparseable completion:", {
+        attempt,
+        maxTokens,
+        finish_reason: finishReason || "unknown",
+        contentLength: trimmedContent.length,
+        hasReasoningContent,
+        usage: data?.usage ?? null,
+      });
+
+      // Only retry if content is truly empty and we have budget remaining.
+      const shouldRetry = trimmedContent.length === 0 && attempt < ANSWER_TOKEN_BUDGETS.length - 1;
+      if (!shouldRetry) {
+        const message =
+          trimmedContent.length === 0 && finishReason === "length"
+            ? "The AI ran out of response space before finishing the answer. Try asking a more focused question."
+            : trimmedContent.length === 0
+              ? "The AI returned an empty response. Please try again or rephrase your question."
+              : "The answer could not be completed cleanly. Please try again or ask a more specific question.";
+        return NextResponse.json({ error: message }, { status: 502 });
       }
     }
 
     if (!parsed) {
       return NextResponse.json(
-        { error: "The answer could not be completed. Please try again or ask a more specific question." },
+        { error: "The AI returned an empty response. Please try again or ask a more specific question." },
         { status: 502 }
       );
     }

@@ -9,7 +9,7 @@ export default function ConversationPage({
   return (
     <Suspense
       fallback={
-        <div className="flex h-screen items-center justify-center bg-[#09090b] text-sm text-gray-400">
+        <div className="flex h-screen items-center justify-center bg-[var(--background)] text-sm text-[var(--muted)]">
           Loading conversation...
         </div>
       }

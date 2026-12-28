@@ -422,23 +422,23 @@ export default function PdfReaderWorkspace({
 
   if (!hydrated) {
     return (
-      <div className="flex h-dvh flex-col overflow-hidden bg-[#09090b] lg:flex-row" aria-busy="true" aria-label="Loading PDF Reader">
+      <div className="flex h-dvh flex-col overflow-hidden bg-[var(--background)] lg:flex-row" aria-busy="true" aria-label="Loading PDF Reader">
         <div className="flex flex-1 flex-col lg:w-[70%] lg:flex-none">
-          <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#111113] px-4">
-            <div className="h-4 w-40 animate-pulse rounded-md bg-white/[0.07]" />
-            <div className="h-6 w-24 animate-pulse rounded-md bg-white/[0.07]" />
-            <div className="h-6 w-28 animate-pulse rounded-md bg-white/[0.07]" />
+          <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4">
+            <div className="h-4 w-40 animate-pulse rounded-md bg-[var(--surface-elevated)]" />
+            <div className="h-6 w-24 animate-pulse rounded-md bg-[var(--surface-elevated)]" />
+            <div className="h-6 w-28 animate-pulse rounded-md bg-[var(--surface-elevated)]" />
           </div>
           <div className="flex flex-1 items-center justify-center p-6">
-            <div className="h-full w-full max-w-2xl animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]" />
+            <div className="h-full w-full max-w-2xl animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface-elevated)]" />
           </div>
         </div>
-        <div className="hidden min-w-[300px] flex-1 flex-col border-l border-white/[0.07] bg-[#0c0c0e] p-5 lg:flex">
-          <div className="h-5 w-32 animate-pulse rounded-md bg-white/[0.07]" />
+        <div className="hidden min-w-[300px] flex-1 flex-col border-l border-[var(--border)] bg-[var(--background)] p-5 lg:flex">
+          <div className="h-5 w-32 animate-pulse rounded-md bg-[var(--surface-elevated)]" />
           <div className="mt-6 space-y-3">
-            <div className="h-14 w-3/4 animate-pulse rounded-2xl bg-white/[0.05]" />
+            <div className="h-14 w-3/4 animate-pulse rounded-2xl bg-[var(--surface-elevated)]" />
             <div className="ml-auto h-10 w-2/3 animate-pulse rounded-2xl bg-orange-500/15" />
-            <div className="h-24 w-5/6 animate-pulse rounded-2xl bg-white/[0.05]" />
+            <div className="h-24 w-5/6 animate-pulse rounded-2xl bg-[var(--surface-elevated)]" />
           </div>
         </div>
       </div>
@@ -447,10 +447,10 @@ export default function PdfReaderWorkspace({
 
   if (!book) {
     return (
-      <div className="flex h-dvh flex-col items-center justify-center bg-[#09090b] px-6 text-center text-white">
-        <FileText size={34} className="mb-3 text-gray-600" />
+      <div className="flex h-dvh flex-col items-center justify-center bg-[var(--background)] px-6 text-center text-[var(--foreground)]">
+        <FileText size={34} className="mb-3 text-[var(--muted)]/80" />
         <h1 className="text-lg font-semibold">Book not found</h1>
-        <p className="mt-1.5 max-w-sm text-xs text-gray-500">
+        <p className="mt-1.5 max-w-sm text-xs text-[var(--muted)]">
           This book is not stored in this browser profile. Upload it from My Library to read.
         </p>
         <Link
@@ -464,11 +464,11 @@ export default function PdfReaderWorkspace({
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-[#09090b] text-white">
-      <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#111113]/95 px-3 py-2 backdrop-blur-xs lg:hidden">
+    <div className="flex h-dvh flex-col overflow-hidden bg-[var(--background)] text-[var(--foreground)]">
+      <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)]/95 px-3 py-2 backdrop-blur-xs lg:hidden">
         <Link
           href={`/books/${book.id}`}
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-[var(--foreground)]/85 transition hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
         >
           <ArrowLeft size={14} />
           <span className="hidden sm:inline">Workspace</span>
@@ -477,7 +477,7 @@ export default function PdfReaderWorkspace({
         <div
           role="tablist"
           aria-label="Reader view toggle"
-          className="inline-flex rounded-xl border border-white/10 bg-[#09090b] p-0.5 text-[11px] font-medium"
+          className="inline-flex rounded-xl border border-[var(--border)] bg-[var(--background)] p-0.5 text-[11px] font-medium"
         >
           <button
             type="button"
@@ -487,7 +487,7 @@ export default function PdfReaderWorkspace({
             className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
               mobileTab === "reader"
                 ? "bg-orange-600 text-white shadow-sm"
-                : "text-gray-400 hover:text-gray-200"
+                : "text-[var(--muted)] hover:text-[var(--foreground)]"
             }`}
           >
             <BookOpen size={12} /> Read
@@ -500,13 +500,13 @@ export default function PdfReaderWorkspace({
             className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
               mobileTab === "chat"
                 ? "bg-orange-600 text-white shadow-sm"
-                : "text-gray-400 hover:text-gray-200"
+                : "text-[var(--muted)] hover:text-[var(--foreground)]"
             }`}
           >
             <MessageSquare size={12} /> AI Chat
           </button>
         </div>
-        <span className="hidden shrink-0 tabular-nums text-[11px] text-gray-500 sm:inline">
+        <span className="hidden shrink-0 tabular-nums text-[11px] text-[var(--muted)] sm:inline">
           p.{pageNumber}/{pageCount || 1}
         </span>
       </div>
@@ -554,17 +554,17 @@ export default function PdfReaderWorkspace({
           />
 
           {showLinkedDrawer && (
-            <div className="shrink-0 border-b border-white/[0.07] bg-[#111113] px-4 py-3">
+            <div className="shrink-0 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sky-300">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sky-700 dark:text-sky-300">
                   <ImageIcon size={13} /> Linked Images ({linkedImages.length})
                 </span>
-                <button type="button" onClick={() => setShowLinkedDrawer(false)} className="text-gray-400 hover:text-white" aria-label="Close linked images drawer">
+                <button type="button" onClick={() => setShowLinkedDrawer(false)} className="text-[var(--muted)] hover:text-[var(--foreground)]" aria-label="Close linked images drawer">
                   <X size={14} />
                 </button>
               </div>
               {linkedImages.length === 0 ? (
-                <p className="text-[11px] text-gray-500">
+                <p className="text-[11px] text-[var(--muted)]">
                   No images linked to this book yet. Link images from My Library or the Book Workspace.
                 </p>
               ) : (
@@ -573,7 +573,7 @@ export default function PdfReaderWorkspace({
                     <Link
                       key={img.id}
                       href={`/images/${img.id}`}
-                      className="shrink-0 rounded-lg border border-white/10 bg-[#0c0c0e] px-3 py-1.5 text-[11px] text-gray-200 hover:border-sky-400/40"
+                      className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-1.5 text-[11px] text-[var(--foreground)] hover:border-sky-400/40"
                     >
                       {img.title} · {formatFileSize(img.fileSizeBytes)}
                     </Link>
@@ -584,17 +584,17 @@ export default function PdfReaderWorkspace({
           )}
 
           {showAnnotationsDrawer && (
-            <div className="max-h-56 shrink-0 overflow-y-auto border-b border-white/[0.07] bg-[#111113] px-4 py-3">
+            <div className="max-h-56 shrink-0 overflow-y-auto border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
               <div className="mb-2 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-yellow-200">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-yellow-800 dark:text-yellow-200">
                   <Highlighter size={13} /> Highlights ({highlights.length}) &amp; Bookmarks ({bookmarks.length})
                 </span>
-                <button type="button" onClick={() => setShowAnnotationsDrawer(false)} className="text-gray-400 hover:text-white" aria-label="Close annotations drawer">
+                <button type="button" onClick={() => setShowAnnotationsDrawer(false)} className="text-[var(--muted)] hover:text-[var(--foreground)]" aria-label="Close annotations drawer">
                   <X size={14} />
                 </button>
               </div>
               {bookmarks.length === 0 && highlights.length === 0 ? (
-                <p className="text-[11px] text-gray-500">
+                <p className="text-[11px] text-[var(--muted)]">
                   Select text inside the PDF to highlight/save notes, or click the Bookmark icon in the toolbar.
                 </p>
               ) : (
@@ -606,7 +606,7 @@ export default function PdfReaderWorkspace({
                         onClick={() => handlePageChange(bm.pageNumber)}
                         className="flex min-w-0 flex-1 items-center gap-2 text-left text-amber-100 hover:underline"
                       >
-                        <Bookmark size={12} className="shrink-0 text-amber-300" />
+                        <Bookmark size={12} className="shrink-0 text-amber-700 dark:text-amber-300" />
                         <span className="truncate font-medium">p.{bm.pageNumber}: {bm.title}</span>
                       </button>
                       <button
@@ -615,7 +615,7 @@ export default function PdfReaderWorkspace({
                           deleteBookmark(bm.id);
                           reloadAnnotations();
                         }}
-                        className="rounded p-0.5 text-gray-400 hover:text-red-300"
+                        className="rounded p-0.5 text-[var(--muted)] hover:text-red-300"
                         aria-label={`Delete bookmark ${bm.title}`}
                       >
                         <Trash2 size={12} />
@@ -629,9 +629,9 @@ export default function PdfReaderWorkspace({
                         onClick={() => handlePageChange(hl.pageNumber)}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <span className="font-medium text-white">p.{hl.pageNumber}: </span>
-                        <span className="text-gray-200">{hl.text}</span>
-                        {hl.comment && <p className="mt-0.5 text-[10px] text-gray-400">{hl.comment}</p>}
+                        <span className="font-medium text-[var(--foreground)]">p.{hl.pageNumber}: </span>
+                        <span className="text-[var(--foreground)]">{hl.text}</span>
+                        {hl.comment && <p className="mt-0.5 text-[10px] text-[var(--muted)]">{hl.comment}</p>}
                       </button>
                       <button
                         type="button"
@@ -639,7 +639,7 @@ export default function PdfReaderWorkspace({
                           deleteHighlight(hl.id);
                           reloadAnnotations();
                         }}
-                        className="rounded p-0.5 text-gray-400 hover:text-red-300"
+                        className="rounded p-0.5 text-[var(--muted)] hover:text-red-300"
                         aria-label="Delete highlight"
                       >
                         <Trash2 size={12} />
@@ -653,7 +653,7 @@ export default function PdfReaderWorkspace({
 
           {missingBlob ? (
             <div className="flex flex-1 items-center justify-center p-8 text-center">
-              <div className="max-w-sm rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 text-xs leading-5 text-amber-200">
+              <div className="max-w-sm rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 text-xs leading-5 text-amber-800 dark:text-amber-200">
                 The local PDF file is missing from this browser. Re-upload{" "}
                 <strong>{book.fileName}</strong> in{" "}
                 <Link href="/library" className="underline">
@@ -673,7 +673,7 @@ export default function PdfReaderWorkspace({
               onSelectionAction={handleSelectionAction}
             />
           ) : (
-            <div className="flex flex-1 items-center justify-center text-xs text-gray-500">
+            <div className="flex flex-1 items-center justify-center text-xs text-[var(--muted)]">
               Loading PDF from local storage...
             </div>
           )}
@@ -686,12 +686,12 @@ export default function PdfReaderWorkspace({
           onPointerDown={() => {
             draggingRef.current = true;
           }}
-          className="hidden w-1.5 shrink-0 cursor-col-resize bg-white/[0.05] transition hover:bg-orange-500/50 lg:block"
+          className="hidden w-1.5 shrink-0 cursor-col-resize bg-[var(--surface-elevated)] transition hover:bg-orange-500/50 lg:block"
           title="Drag to resize Reader and Chat"
         />
 
         <aside
-          className={`min-h-0 min-w-0 flex-col overflow-hidden border-white/[0.08] ${
+          className={`min-h-0 min-w-0 flex-col overflow-hidden border-[var(--border)] ${
             mobileTab === "chat" ? "flex flex-1" : "hidden"
           } lg:flex lg:min-w-[300px] lg:flex-1 lg:border-l`}
         >
@@ -717,14 +717,14 @@ export default function PdfReaderWorkspace({
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-4 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl"
           >
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">Translate PDF Excerpt</h2>
+              <h2 className="text-sm font-semibold text-[var(--foreground)]">Translate PDF Excerpt</h2>
               <button
                 type="button"
                 onClick={() => setTranslateExcerpt(null)}
-                className="rounded p-1 text-gray-400 hover:bg-white/10 hover:text-white"
+                className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                 aria-label="Close translation modal"
               >
                 <X size={15} />
@@ -755,9 +755,9 @@ export default function PdfReaderWorkspace({
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
           >
-            <h2 className="text-base font-semibold text-white">
+            <h2 className="text-base font-semibold text-[var(--foreground)]">
               {bookmarkModal.existingId ? "Edit Bookmark" : "Add Bookmark"} (Page {pageNumber})
             </h2>
             <input
@@ -765,14 +765,14 @@ export default function PdfReaderWorkspace({
               value={bookmarkModal.title}
               onChange={(e) => setBookmarkModal({ ...bookmarkModal, title: e.target.value })}
               placeholder="Bookmark title..."
-              className="mt-3 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/50"
+              className="mt-3 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-amber-400/50"
             />
             <textarea
               value={bookmarkModal.note}
               onChange={(e) => setBookmarkModal({ ...bookmarkModal, note: e.target.value })}
               placeholder="Optional note..."
               rows={3}
-              className="mt-2.5 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/50"
+              className="mt-2.5 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-amber-400/50"
             />
             <div className="mt-4 flex items-center justify-between gap-2">
               {bookmarkModal.existingId ? (
@@ -795,7 +795,7 @@ export default function PdfReaderWorkspace({
                 <button
                   type="button"
                   onClick={() => setBookmarkModal(null)}
-                  className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-gray-300 hover:bg-white/5"
+                  className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                 >
                   Cancel
                 </button>
@@ -840,12 +840,12 @@ export default function PdfReaderWorkspace({
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
           >
-            <h2 className="text-base font-semibold text-white">
+            <h2 className="text-base font-semibold text-[var(--foreground)]">
               Save Highlight (Page {highlightCommentModal.pageNumber})
             </h2>
-            <p className={`mt-2 rounded-lg border p-2.5 text-xs text-gray-200 ${HIGHLIGHT_BORDER[highlightCommentModal.color]}`}>
+            <p className={`mt-2 rounded-lg border p-2.5 text-xs text-[var(--foreground)] ${HIGHLIGHT_BORDER[highlightCommentModal.color]}`}>
               &ldquo;{highlightCommentModal.text}&rdquo;
             </p>
             <textarea
@@ -855,13 +855,13 @@ export default function PdfReaderWorkspace({
               }
               placeholder="Optional comment..."
               rows={2}
-              className="mt-3 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
+              className="mt-3 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setHighlightCommentModal(null)}
-                className="rounded-xl border border-white/10 px-3 py-1.5 text-xs text-gray-300 hover:bg-white/5"
+                className="rounded-xl border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
               >
                 Cancel
               </button>

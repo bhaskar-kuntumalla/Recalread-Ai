@@ -13,17 +13,17 @@ export default function ExplanationStyleSelector({
 }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-xs text-gray-400">{label}</span>
+      <span className="mb-2 block text-xs text-[var(--muted)]">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as ExplanationStyle)}
-        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none focus:border-orange-500/50"
+        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 text-sm outline-none focus:border-orange-500/50"
       >
         {EXPLANATION_STYLES.map((s) => (
           <option key={s.id} value={s.id}>{s.label}</option>
         ))}
       </select>
-      <p className="mt-2 text-[11px] text-gray-500">{EXPLANATION_STYLES.find((s) => s.id === value)?.description}</p>
+      <p className="mt-2 text-[11px] text-[var(--muted)]">{EXPLANATION_STYLES.find((s) => s.id === value)?.description}</p>
     </label>
   );
 }

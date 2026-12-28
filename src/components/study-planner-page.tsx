@@ -187,13 +187,13 @@ export default function StudyPlannerPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#09090b] text-zinc-50">
+    <div className="flex-1 overflow-y-auto bg-[var(--background)] text-zinc-50">
       <div className="mx-auto max-w-[1250px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-medium text-orange-400">Your study plan</p>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight">Study Planner</h1>
-            <p className="mt-2 text-sm text-zinc-400">
+            <p className="mt-2 text-sm text-[var(--muted)]">
               Schedule real reading blocks, revision sessions, and exam milestones saved per account.
             </p>
           </div>
@@ -249,14 +249,14 @@ export default function StudyPlannerPage() {
             return (
               <div
                 key={stat.label}
-                className="rounded-xl border border-white/[0.08] bg-[#111113] p-5"
+                className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-zinc-400">{stat.label}</span>
+                  <span className="text-xs text-[var(--muted)]">{stat.label}</span>
                   <Icon size={16} className="text-orange-400" />
                 </div>
                 <p className="mt-3 text-2xl font-semibold tabular-nums">{stat.value}</p>
-                <p className="mt-1 text-xs text-zinc-500">{stat.sub}</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">{stat.sub}</p>
               </div>
             );
           })}
@@ -264,13 +264,13 @@ export default function StudyPlannerPage() {
 
         <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
           <div className="space-y-6">
-            <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h2 className="text-base font-semibold">Next 7 days</h2>
-                  <p className="mt-1 text-xs text-zinc-400">Pick a day to view or add study blocks.</p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">Pick a day to view or add study blocks.</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+                <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
                   <label className="flex items-center gap-2">
                     Target:
                     <input
@@ -279,7 +279,7 @@ export default function StudyPlannerPage() {
                       onChange={(e) =>
                         updateState((prev) => ({ ...prev, examDate: e.target.value }))
                       }
-                      className="rounded-lg border border-white/10 bg-[#09090b] px-2 py-1.5 text-xs text-zinc-100 outline-none focus:border-orange-500"
+                      className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-xs text-[var(--foreground)] outline-none focus:border-orange-500"
                     />
                   </label>
                   <label className="flex items-center gap-2">
@@ -292,7 +292,7 @@ export default function StudyPlannerPage() {
                       onChange={(e) =>
                         updateState((prev) => ({ ...prev, dailyHours: e.target.value }))
                       }
-                      className="w-16 rounded-lg border border-white/10 bg-[#09090b] px-2 py-1.5 text-xs text-zinc-100 outline-none tabular-nums focus:border-orange-500"
+                      className="w-16 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1.5 text-xs text-[var(--foreground)] outline-none tabular-nums focus:border-orange-500"
                     />
                   </label>
                 </div>
@@ -310,16 +310,16 @@ export default function StudyPlannerPage() {
                       className={`rounded-lg border p-3 text-left transition ${
                         active
                           ? "border-orange-500/60 bg-orange-500/12"
-                          : "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05]"
+                          : "border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-elevated)]"
                       }`}
                     >
-                      <p className={`text-[10px] font-medium ${active ? "text-orange-400" : "text-zinc-500"}`}>
+                      <p className={`text-[10px] font-medium ${active ? "text-orange-400" : "text-[var(--muted)]"}`}>
                         {shortDay(d)}
                       </p>
                       <p className="mt-1 text-sm font-semibold tabular-nums">
                         {new Date(d + "T00:00:00").getDate()}
                       </p>
-                      <p className="mt-2 text-[10px] tabular-nums text-zinc-400">
+                      <p className="mt-2 text-[10px] tabular-nums text-[var(--muted)]">
                         {count > 0 ? `${doneCount}/${count}` : "—"}
                       </p>
                     </button>
@@ -328,7 +328,7 @@ export default function StudyPlannerPage() {
               </div>
             </div>
 
-            <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold">Tasks for {dayLabel(selectedDay)}</h2>
                 <button
@@ -344,15 +344,15 @@ export default function StudyPlannerPage() {
               </div>
               <div className="mt-4 space-y-2">
                 {todayTasks.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-white/10 py-10 text-center">
+                  <div className="rounded-xl border border-dashed border-[var(--border)] py-10 text-center">
                     <CalendarDays size={24} className="mx-auto text-zinc-600" />
-                    <p className="mt-2 text-sm text-zinc-400">No tasks scheduled for this day.</p>
+                    <p className="mt-2 text-sm text-[var(--muted)]">No tasks scheduled for this day.</p>
                   </div>
                 ) : (
                   todayTasks.map((t) => (
                     <div
                       key={t.id}
-                      className="flex items-center gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] p-3"
+                      className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-3"
                     >
                       <button
                         type="button"
@@ -367,17 +367,17 @@ export default function StudyPlannerPage() {
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <p className={`text-sm ${t.done ? "text-zinc-500 line-through" : "text-zinc-100"}`}>
+                        <p className={`text-sm ${t.done ? "text-[var(--muted)] line-through" : "text-[var(--foreground)]"}`}>
                           {t.title}
                         </p>
-                        <p className="mt-0.5 text-xs text-zinc-500">
+                        <p className="mt-0.5 text-xs text-[var(--muted)]">
                           {t.subject} · {t.duration} · {t.type}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => removeTask(t.id)}
-                        className="rounded-lg p-2 text-zinc-500 hover:bg-white/5 hover:text-red-400"
+                        className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-400"
                         aria-label={`Delete ${t.title}`}
                       >
                         <Trash2 size={15} />
@@ -389,12 +389,12 @@ export default function StudyPlannerPage() {
             </div>
           </div>
 
-          <div className="rounded-xl border border-white/[0.08] bg-[#111113] p-5 h-fit">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 h-fit">
             <h2 className="text-base font-semibold">Subjects</h2>
-            <p className="mt-1 text-xs text-zinc-400">Organize tasks by book or subject.</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">Organize tasks by book or subject.</p>
             <div className="mt-4 space-y-2">
               {state.subjects.length === 0 ? (
-                <p className="text-xs text-zinc-500">No subjects added yet.</p>
+                <p className="text-xs text-[var(--muted)]">No subjects added yet.</p>
               ) : (
                 state.subjects.map((subject) => {
                   const st = state.tasks.filter((t) => t.subject === subject);
@@ -403,8 +403,8 @@ export default function StudyPlannerPage() {
                   return (
                     <div key={subject} className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-zinc-200">{subject}</span>
-                        <span className="tabular-nums text-zinc-500">
+                        <span className="text-[var(--foreground)]">{subject}</span>
+                        <span className="tabular-nums text-[var(--muted)]">
                           {done}/{st.length}
                         </span>
                       </div>
@@ -427,7 +427,7 @@ export default function StudyPlannerPage() {
                   if (e.key === "Enter") addSubject();
                 }}
                 placeholder="Add a subject…"
-                className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#09090b] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-orange-500"
+                className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500"
               />
               <button
                 type="button"
@@ -449,7 +449,7 @@ export default function StudyPlannerPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-6 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -457,7 +457,7 @@ export default function StudyPlannerPage() {
               <button
                 type="button"
                 onClick={() => setShowAdd(false)}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                 aria-label="Close add task modal"
               >
                 <X size={18} />
@@ -465,21 +465,21 @@ export default function StudyPlannerPage() {
             </div>
             <div className="mt-5 space-y-4">
               <label className="block">
-                <span className="mb-1.5 block text-xs text-zinc-400">Task</span>
+                <span className="mb-1.5 block text-xs text-[var(--muted)]">Task</span>
                 <input
                   value={newTask.title}
                   onChange={(e) => setNewTask({ ...newTask, title: e.target.value })}
                   placeholder="e.g. Revise Chapter 3"
-                  className="w-full rounded-lg border border-white/10 bg-[#09090b] px-3.5 py-2.5 text-sm text-zinc-100 outline-none focus:border-orange-500"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3.5 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="mb-1.5 block text-xs text-zinc-400">Subject</span>
+                  <span className="mb-1.5 block text-xs text-[var(--muted)]">Subject</span>
                   <select
                     value={newTask.subject}
                     onChange={(e) => setNewTask({ ...newTask, subject: e.target.value })}
-                    className="w-full rounded-lg border border-white/10 bg-[#09090b] px-3 py-2.5 text-sm text-zinc-100 outline-none focus:border-orange-500"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500"
                   >
                     <option value="General">General</option>
                     {state.subjects.map((s) => (
@@ -490,11 +490,11 @@ export default function StudyPlannerPage() {
                   </select>
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-xs text-zinc-400">Type</span>
+                  <span className="mb-1.5 block text-xs text-[var(--muted)]">Type</span>
                   <select
                     value={newTask.type}
                     onChange={(e) => setNewTask({ ...newTask, type: e.target.value })}
-                    className="w-full rounded-lg border border-white/10 bg-[#09090b] px-3 py-2.5 text-sm text-zinc-100 outline-none focus:border-orange-500"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500"
                   >
                     <option>Study</option>
                     <option>Revision</option>
@@ -505,21 +505,21 @@ export default function StudyPlannerPage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="mb-1.5 block text-xs text-zinc-400">Date</span>
+                  <span className="mb-1.5 block text-xs text-[var(--muted)]">Date</span>
                   <input
                     type="date"
                     value={newTask.date}
                     onChange={(e) => setNewTask({ ...newTask, date: e.target.value })}
-                    className="w-full rounded-lg border border-white/10 bg-[#09090b] px-3 py-2.5 text-sm text-zinc-100 outline-none focus:border-orange-500"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500"
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1.5 block text-xs text-zinc-400">Duration</span>
+                  <span className="mb-1.5 block text-xs text-[var(--muted)]">Duration</span>
                   <input
                     value={newTask.duration}
                     onChange={(e) => setNewTask({ ...newTask, duration: e.target.value })}
                     placeholder="1h"
-                    className="w-full rounded-lg border border-white/10 bg-[#09090b] px-3 py-2.5 text-sm text-zinc-100 outline-none focus:border-orange-500"
+                    className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500"
                   />
                 </label>
               </div>
@@ -527,7 +527,7 @@ export default function StudyPlannerPage() {
                 <button
                   type="button"
                   onClick={() => setShowAdd(false)}
-                  className="rounded-lg border border-white/10 px-4 py-2 text-xs text-zinc-300 hover:bg-white/5"
+                  className="rounded-lg border border-[var(--border)] px-4 py-2 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                 >
                   Cancel
                 </button>

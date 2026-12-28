@@ -92,7 +92,7 @@ export default function MessageActionBar({
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA]"
           title="Copy answer"
           aria-label="Copy answer"
         >
@@ -104,7 +104,7 @@ export default function MessageActionBar({
           type="button"
           onClick={onRegenerate}
           disabled={disableActions}
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA]"
           title="Regenerate response"
           aria-label="Regenerate response"
         >
@@ -118,7 +118,7 @@ export default function MessageActionBar({
           className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium transition duration-150 ${
             translateOpen
               ? "bg-orange-500/12 text-orange-600 dark:text-orange-300"
-              : "text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+              : "text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA]"
           }`}
           title="Translate this answer with Sarvam Mayura"
           aria-label="Translate answer"
@@ -130,7 +130,7 @@ export default function MessageActionBar({
         <button
           type="button"
           onClick={handleSave}
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA]"
           title="Save this answer to My Notes"
           aria-label="Save answer to My Notes"
         >
@@ -141,7 +141,7 @@ export default function MessageActionBar({
         <button
           type="button"
           onClick={onFollowUp}
-          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA]"
+          className="inline-flex min-h-[32px] items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[var(--surface-elevated)] dark:hover:text-[#FAFAFA]"
           title="Ask a follow-up question"
           aria-label="Ask follow-up question"
         >

@@ -156,6 +156,7 @@ export class LocalLibraryRepository implements LibraryRepository {
         | "collectionIds"
         | "tags"
         | "pageCount"
+        | "documentId"
         | "extractionStatus"
         | "extractionError"
         | "lastOpenedAt"
@@ -174,6 +175,117 @@ export class LocalLibraryRepository implements LibraryRepository {
     lib.books[idx] = updated;
     const save = writeLibrary(lib);
     return { ok: save.ok, data: updated, storageWarning: save.warning };
+  }
+
+  /**
+   * Collapses duplicate book records in place using priority matching:
+   * 1) documentId, 2) sha256Hash + fileSizeBytes, 3) fileName.toLowerCase() + fileSizeBytes.
+   * Prefers local (non-cloud_*) entries so local metadata & blobs are preserved.
+   */
+  deduplicateBooks(): number {
+    const lib = readLibrary();
+    if (lib.books.length <= 1) return 0;
+
+    // Sort so non-cloud local records are processed first and kept as canonical.
+    const sorted = [...lib.books].sort((a, b) => {
+      const aIsCloud = a.id.startsWith("cloud_") ? 1 : 0;
+      const bIsCloud = b.id.startsWith("cloud_") ? 1 : 0;
+      if (aIsCloud !== bIsCloud) return aIsCloud - bIsCloud;
+      const aHasHash = a.sha256Hash ? 0 : 1;
+      const bHasHash = b.sha256Hash ? 0 : 1;
+      if (aHasHash !== bHasHash) return aHasHash - bHasHash;
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+    });
+
+    const kept: BookRecord[] = [];
+    const remap = new Map<string, string>();
+    let removed = 0;
+
+    for (const candidate of sorted) {
+      const candDocId = candidate.documentId || undefined;
+      const candHash = candidate.sha256Hash ? candidate.sha256Hash.trim() : "";
+      const candName = candidate.fileName.trim().toLowerCase();
+
+      const match = kept.find((k) => {
+        if (candDocId && k.documentId && k.documentId === candDocId) return true;
+        if (
+          candHash &&
+          k.sha256Hash &&
+          k.sha256Hash.trim() === candHash &&
+          k.fileSizeBytes === candidate.fileSizeBytes
+        ) {
+          return true;
+        }
+        if (candName && k.fileName.trim().toLowerCase() === candName && k.fileSizeBytes === candidate.fileSizeBytes) {
+          return true;
+        }
+        return false;
+      });
+
+      if (!match) {
+        kept.push({ ...candidate });
+        continue;
+      }
+
+      // Merge metadata into the canonical kept record.
+      if (!match.documentId && candDocId) match.documentId = candDocId;
+      if (!match.sha256Hash && candHash) match.sha256Hash = candHash;
+      if ((!match.pageCount || match.pageCount <= 1) && candidate.pageCount && candidate.pageCount > 1) {
+        match.pageCount = candidate.pageCount;
+      }
+      if (!match.author && candidate.author) match.author = candidate.author;
+      if (!match.folderId && candidate.folderId) match.folderId = candidate.folderId;
+      if (candidate.collectionIds?.length) {
+        match.collectionIds = Array.from(new Set([...match.collectionIds, ...candidate.collectionIds]));
+      }
+      if (candidate.tags?.length) {
+        match.tags = Array.from(new Set([...match.tags, ...candidate.tags]));
+      }
+      if (candidate.extractionStatus === "ready" && match.extractionStatus !== "ready") {
+        match.extractionStatus = "ready";
+        match.extractionError = undefined;
+      }
+      if (
+        candidate.lastOpenedAt &&
+        (!match.lastOpenedAt ||
+          new Date(candidate.lastOpenedAt).getTime() > new Date(match.lastOpenedAt).getTime())
+      ) {
+        match.lastOpenedAt = candidate.lastOpenedAt;
+      }
+      remap.set(candidate.id, match.id);
+      removed++;
+    }
+
+    if (removed === 0) return 0;
+
+    lib.books = kept;
+    // Re-point book-image links and progress safely without creating duplicate links.
+    const seenLinks = new Set<string>();
+    const nextLinks: BookImageLink[] = [];
+    for (const link of lib.bookImages) {
+      const targetBookId = remap.get(link.bookId) ?? link.bookId;
+      const key = `${targetBookId}::${link.imageId}`;
+      if (seenLinks.has(key)) continue;
+      seenLinks.add(key);
+      nextLinks.push(targetBookId === link.bookId ? link : { ...link, bookId: targetBookId });
+    }
+    lib.bookImages = nextLinks;
+
+    for (const [oldId, newId] of remap.entries()) {
+      const oldProg = lib.progress[oldId];
+      if (!oldProg) continue;
+      const existingProg = lib.progress[newId];
+      if (
+        !existingProg ||
+        new Date(oldProg.updatedAt).getTime() > new Date(existingProg.updatedAt).getTime()
+      ) {
+        lib.progress[newId] = { ...oldProg, bookId: newId };
+      }
+      delete lib.progress[oldId];
+    }
+
+    writeLibrary(lib);
+    return removed;
   }
 
   deleteBook(id: string): StorageSaveResult<BookRecord | null> {

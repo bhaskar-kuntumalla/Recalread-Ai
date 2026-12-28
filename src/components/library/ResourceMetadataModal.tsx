@@ -84,19 +84,19 @@ export default function ResourceMetadataModal({
         onSubmit={handleSubmit}
         role="dialog"
         aria-modal="true"
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-white">
+            <h2 className="text-base font-semibold text-[var(--foreground)]">
               Edit {kind === "book" ? "Book" : "Image"} Details
             </h2>
-            <p className="mt-0.5 truncate text-[11px] text-gray-500">{resource.fileName}</p>
+            <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">{resource.fileName}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
             aria-label="Close modal"
           >
             <X size={16} />
@@ -105,19 +105,19 @@ export default function ResourceMetadataModal({
 
         <div className="mt-4 space-y-3">
           <label className="block">
-            <span className="mb-1 block text-[11px] text-gray-400">Title</span>
+            <span className="mb-1 block text-[11px] text-[var(--muted)]">Title</span>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={160}
-              className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
             />
           </label>
 
           {kind === "book" && (
             <label className="block">
-              <span className="mb-1 block text-[11px] text-gray-400">
+              <span className="mb-1 block text-[11px] text-[var(--muted)]">
                 Author (optional — leave empty if unknown)
               </span>
               <input
@@ -126,17 +126,17 @@ export default function ResourceMetadataModal({
                 onChange={(e) => setAuthor(e.target.value)}
                 maxLength={120}
                 placeholder="Unknown"
-                className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none placeholder:text-gray-600 focus:border-orange-500/50"
+                className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]/75 focus:border-orange-500/50"
               />
             </label>
           )}
 
           <label className="block">
-            <span className="mb-1 block text-[11px] text-gray-400">Folder</span>
+            <span className="mb-1 block text-[11px] text-[var(--muted)]">Folder</span>
             <select
               value={folderId}
               onChange={(e) => setFolderId(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
             >
               <option value="">No folder</option>
               {folders.map((f) => (
@@ -149,7 +149,7 @@ export default function ResourceMetadataModal({
 
           {collections.length > 0 && (
             <div>
-              <span className="mb-1.5 block text-[11px] text-gray-400">Collections</span>
+              <span className="mb-1.5 block text-[11px] text-[var(--muted)]">Collections</span>
               <div className="flex flex-wrap gap-1.5">
                 {collections.map((col) => {
                   const active = collectionIds.includes(col.id);
@@ -160,8 +160,8 @@ export default function ResourceMetadataModal({
                       onClick={() => toggleCollection(col.id)}
                       className={`rounded-lg border px-2.5 py-1 text-[11px] transition ${
                         active
-                          ? "border-orange-400/50 bg-orange-500/20 text-orange-200"
-                          : "border-white/10 bg-white/[0.02] text-gray-400 hover:text-white"
+                          ? "border-orange-400/50 bg-orange-500/20 text-orange-700 dark:text-orange-200"
+                          : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)] hover:text-[var(--foreground)]"
                       }`}
                     >
                       {col.name}
@@ -173,7 +173,7 @@ export default function ResourceMetadataModal({
           )}
 
           <label className="block">
-            <span className="mb-1 block text-[11px] text-gray-400">
+            <span className="mb-1 block text-[11px] text-[var(--muted)]">
               Tags (comma-separated, e.g. Cryptography, Java, ML)
             </span>
             <input
@@ -181,7 +181,7 @@ export default function ResourceMetadataModal({
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
               placeholder="Cryptography, Exam"
-              className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none placeholder:text-gray-600 focus:border-orange-500/50"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]/75 focus:border-orange-500/50"
             />
           </label>
         </div>
@@ -190,7 +190,7 @@ export default function ResourceMetadataModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl border border-white/10 px-4 py-2 text-xs text-gray-300 hover:bg-white/5"
+            className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
           >
             Cancel
           </button>

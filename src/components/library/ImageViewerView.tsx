@@ -222,7 +222,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
 
   if (!hydrated) {
     return (
-      <div className="flex flex-1 items-center justify-center p-10 text-xs text-gray-500">
+      <div className="flex flex-1 items-center justify-center p-10 text-xs text-[var(--muted)]">
         Loading image...
       </div>
     );
@@ -231,8 +231,8 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
   if (!image) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-        <ImageIcon size={32} className="mb-3 text-gray-600" />
-        <h1 className="text-lg font-semibold text-white">Image not found</h1>
+        <ImageIcon size={32} className="mb-3 text-[var(--muted)]/80" />
+        <h1 className="text-lg font-semibold text-[var(--foreground)]">Image not found</h1>
         <Link
           href="/library"
           className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500"
@@ -244,28 +244,28 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-[#09090b] lg:flex-row">
+    <div className="flex flex-1 flex-col overflow-hidden bg-[var(--background)] lg:flex-row">
       {/* Left: Image Viewer */}
       <div className="flex min-h-[340px] flex-1 flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#111113] px-4 py-2.5">
+        <div className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <ImageIcon size={15} className="shrink-0 text-sky-400" />
-            <span className="truncate text-xs font-medium text-gray-200">{image.title}</span>
+            <span className="truncate text-xs font-medium text-[var(--foreground)]">{image.title}</span>
           </div>
           <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(50, z - 25))}
-              className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
               aria-label="Zoom out"
             >
               <ZoomOut size={15} />
             </button>
-            <span className="w-11 text-center text-[11px] text-gray-300">{zoom}%</span>
+            <span className="w-11 text-center text-[11px] text-[var(--foreground)]/85">{zoom}%</span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(250, z + 25))}
-              className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+              className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
               aria-label="Zoom in"
             >
               <ZoomIn size={15} />
@@ -275,7 +275,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
 
         <div className="flex flex-1 items-center justify-center overflow-auto p-6">
           {missingBlob ? (
-            <div className="max-w-sm rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 text-center text-xs text-amber-200">
+            <div className="max-w-sm rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 text-center text-xs text-amber-800 dark:text-amber-200">
               Local image binary is missing from this browser. Re-upload this image in My Library to restore preview.
             </div>
           ) : objectUrl ? (
@@ -284,19 +284,19 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
               src={objectUrl}
               alt={image.title}
               style={{ width: `${zoom}%`, maxWidth: zoom <= 100 ? "100%" : "none" }}
-              className="rounded-lg border border-white/10 shadow-2xl transition-[width]"
+              className="rounded-lg border border-[var(--border)] shadow-2xl transition-[width]"
             />
           ) : (
-            <p className="text-xs text-gray-500">Loading preview...</p>
+            <p className="text-xs text-[var(--muted)]">Loading preview...</p>
           )}
         </div>
       </div>
 
       {/* Right: Vision AI Tutor + Details + Linked Books */}
-      <aside className="flex w-full shrink-0 flex-col border-t border-white/[0.07] bg-[#111113] lg:w-[420px] lg:border-l lg:border-t-0">
-        <div className="border-b border-white/[0.07] p-4">
+      <aside className="flex w-full shrink-0 flex-col border-t border-[var(--border)] bg-[var(--surface)] lg:w-[420px] lg:border-l lg:border-t-0">
+        <div className="border-b border-[var(--border)] p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-white">
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[var(--foreground)]">
               <Sparkles size={15} className="text-orange-400" /> Image Intelligence
             </h2>
             {convId && (
@@ -306,7 +306,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                   convRepo.deleteConversation(convId);
                   reload();
                 }}
-                className="rounded p-1 text-gray-500 hover:bg-white/10 hover:text-red-300"
+                className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
                 title="Clear image chat"
                 aria-label="Clear image conversation"
               >
@@ -314,7 +314,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
               </button>
             )}
           </div>
-          <p className="mt-1 text-[10px] text-gray-500">
+          <p className="mt-1 text-[10px] text-[var(--muted)]">
             Powered by Gemma 4 · {formatFileSize(image.fileSizeBytes)}
             {image.width && image.height ? ` · ${image.width}×${image.height}px` : ""}
           </p>
@@ -332,7 +332,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
               type="button"
               disabled={busy || missingBlob}
               onClick={() => void askVision("extract_text")}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-gray-200 hover:bg-white/10 disabled:opacity-60"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs text-[var(--foreground)] hover:bg-[var(--surface-elevated)] disabled:opacity-60"
             >
               <FileText size={13} /> Extract Text
             </button>
@@ -342,17 +342,17 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
         {/* Image chat messages */}
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           {notice && (
-            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-200">
+            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-200">
               {notice}
             </div>
           )}
           {aiError && (
-            <div className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-[11px] text-red-200">
+            <div className="rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-[11px] text-red-700 dark:text-red-200">
               {aiError}
             </div>
           )}
           {messages.length === 0 ? (
-            <p className="py-6 text-center text-xs leading-5 text-gray-500">
+            <p className="py-6 text-center text-xs leading-5 text-[var(--muted)]">
               Click <strong>Explain Image</strong> or <strong>Extract Text</strong>, or ask a follow-up question about this diagram, chart, handwriting, or equation.
             </p>
           ) : (
@@ -363,12 +363,12 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                     {m.content}
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+                  <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3">
                     {m.meta && <p className="mb-1.5 text-[10px] text-orange-300/80">{m.meta}</p>}
-                    <div className="rr-markdown text-xs text-gray-200">
+                    <div className="rr-markdown text-xs text-[var(--foreground)]">
                       <MarkdownRenderer content={m.content} />
                     </div>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-[var(--border)] pt-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -381,14 +381,14 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                           });
                           setNotice("Saved explanation to Notes.");
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-gray-300 hover:bg-white/10"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                       >
                         <NotebookPen size={11} /> Save to Notes
                       </button>
                       <button
                         type="button"
                         onClick={() => setTranslateText(m.content)}
-                        className="rounded-lg border border-white/10 px-2 py-1 text-[10px] text-gray-300 hover:bg-white/10"
+                        className="rounded-lg border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                       >
                         Translate
                       </button>
@@ -407,7 +407,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
             e.preventDefault();
             void askVision("ask");
           }}
-          className="flex items-center gap-2 border-t border-white/[0.07] p-3"
+          className="flex items-center gap-2 border-t border-[var(--border)] p-3"
         >
           <input
             type="text"
@@ -415,7 +415,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Ask a follow-up about this image..."
             disabled={busy || missingBlob}
-            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#09090b] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
+            className="min-w-0 flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
           />
           <button
             type="submit"
@@ -428,9 +428,9 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
         </form>
 
         {/* Linked Books section */}
-        <div className="border-t border-white/[0.07] p-4">
+        <div className="border-t border-[var(--border)] p-4">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-[1.2px] text-gray-500">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[1.2px] text-[var(--muted)]">
               Linked Books ({linkedBooks.length})
             </h3>
             <button
@@ -440,22 +440,22 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                 setAllBooks(lib.listBooks());
                 setShowLinkModal(true);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 px-2.5 py-1 text-[11px] font-medium text-orange-200 transition hover:bg-orange-500/20"
+              className="inline-flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 px-2.5 py-1 text-[11px] font-medium text-orange-700 dark:text-orange-200 transition hover:bg-orange-500/20"
             >
               <Link2 size={12} /> Link to book
             </button>
           </div>
           {linkedBooks.length === 0 ? (
-            <p className="mt-1.5 text-[11px] text-gray-500">Not linked to any book yet.</p>
+            <p className="mt-1.5 text-[11px] text-[var(--muted)]">Not linked to any book yet.</p>
           ) : (
             <div className="mt-2 space-y-1.5">
               {linkedBooks.map((b) => (
                 <div
                   key={b.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-1.5"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-1.5"
                 >
-                  <Link href={`/books/${b.id}`} className="flex min-w-0 items-center gap-2 text-xs text-gray-200 hover:text-orange-200">
-                    <BookOpen size={13} className="shrink-0 text-orange-300" />
+                  <Link href={`/books/${b.id}`} className="flex min-w-0 items-center gap-2 text-xs text-[var(--foreground)] hover:text-orange-200">
+                    <BookOpen size={13} className="shrink-0 text-orange-700 dark:text-orange-300" />
                     <span className="truncate">{b.title}</span>
                   </Link>
                   <button
@@ -464,7 +464,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                       lib.unlinkImageFromBook(b.id, image.id);
                       reload();
                     }}
-                    className="rounded p-1 text-gray-500 hover:bg-white/10 hover:text-amber-300"
+                    className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-amber-300"
                     title="Unlink from book"
                     aria-label={`Unlink from ${b.title}`}
                   >
@@ -487,11 +487,11 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-4 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 shadow-2xl"
           >
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">Translate Image Explanation</h2>
-              <button type="button" onClick={() => setTranslateText(null)} className="rounded p-1 text-gray-400 hover:text-white" aria-label="Close translation modal">
+              <h2 className="text-sm font-semibold text-[var(--foreground)]">Translate Image Explanation</h2>
+              <button type="button" onClick={() => setTranslateText(null)} className="rounded p-1 text-[var(--muted)] hover:text-[var(--foreground)]" aria-label="Close translation modal">
                 <X size={15} />
               </button>
             </div>
@@ -510,16 +510,16 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-white">Link Image to Books</h2>
-                <p className="mt-1 text-xs text-gray-400">
+                <h2 className="text-base font-semibold text-[var(--foreground)]">Link Image to Books</h2>
+                <p className="mt-1 text-xs text-[var(--muted)]">
                   {image.title} · Linking does not duplicate this image or delete it when unlinked.
                 </p>
               </div>
-              <button type="button" onClick={() => setShowLinkModal(false)} className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white" aria-label="Close modal">
+              <button type="button" onClick={() => setShowLinkModal(false)} className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]" aria-label="Close modal">
                 <X size={16} />
               </button>
             </div>
@@ -529,26 +529,26 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
               value={bookQuery}
               onChange={(e) => setBookQuery(e.target.value)}
               placeholder="Search library books..."
-              className="mt-4 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-gray-200 outline-none focus:border-orange-500/50"
+              className="mt-4 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
             />
 
             <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
               {filteredBooks.length === 0 ? (
-                <p className="py-8 text-center text-xs text-gray-500">
+                <p className="py-8 text-center text-xs text-[var(--muted)]">
                   {allBooks.length === 0 ? "No books uploaded to My Library yet." : "No matching books found."}
                 </p>
               ) : (
                 filteredBooks.map((b) => {
                   const linked = linkedBookIds.has(b.id);
                   return (
-                    <div key={b.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
+                    <div key={b.id} className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-300">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-700 dark:text-orange-300">
                           <BookOpen size={15} />
                         </div>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-gray-200">{b.title}</p>
-                          <p className="truncate text-[10px] text-gray-500">
+                          <p className="truncate text-xs font-medium text-[var(--foreground)]">{b.title}</p>
+                          <p className="truncate text-[10px] text-[var(--muted)]">
                             {b.pageCount ? `${b.pageCount} pages · ` : ""}
                             {formatFileSize(b.fileSizeBytes)}
                           </p>
@@ -563,8 +563,8 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                         }}
                         className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                           linked
-                            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200 hover:border-red-500/30 hover:bg-red-500/15 hover:text-red-200"
-                            : "border-white/10 bg-white/[0.04] text-gray-200 hover:border-orange-500/40 hover:bg-orange-500/15 hover:text-orange-200"
+                            ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200 hover:border-red-500/30 hover:bg-red-500/15 hover:text-red-200"
+                            : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)] hover:border-orange-500/40 hover:bg-orange-500/15 hover:text-orange-200"
                         }`}
                       >
                         {linked ? <Unlink size={12} /> : <Link2 size={12} />}

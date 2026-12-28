@@ -264,12 +264,12 @@ export default function PdfCanvasViewer({
   return (
     <div
       ref={containerRef}
-      className="relative flex flex-1 flex-col items-center overflow-auto bg-[#090c11] p-5"
+      className="relative flex flex-1 flex-col items-center overflow-auto bg-[var(--background)] p-5"
     >
       {/* Floating PDF Text Selection Action Bar */}
       {selectedText && onSelectionAction && (
-        <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-orange-500/40 bg-[#111113]/95 px-2.5 py-2 shadow-2xl backdrop-blur">
-          <span className="max-w-[140px] truncate pr-1 text-[10px] text-gray-400">
+        <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-orange-500/40 bg-[var(--surface)]/95 px-2.5 py-2 shadow-2xl backdrop-blur">
+          <span className="max-w-[140px] truncate pr-1 text-[10px] text-[var(--muted)]">
             &ldquo;{selectedText}&rdquo;
           </span>
           <button
@@ -282,26 +282,26 @@ export default function PdfCanvasViewer({
           <button
             type="button"
             onClick={() => dispatchAction({ kind: "explain", text: selectedText, pageNumber })}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-gray-200 hover:bg-white/10"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 text-[11px] text-[var(--foreground)] hover:bg-[var(--surface-elevated)]"
           >
-            <Sparkles size={11} className="text-orange-300" /> Explain
+            <Sparkles size={11} className="text-orange-700 dark:text-orange-300" /> Explain
           </button>
           <button
             type="button"
             onClick={() => dispatchAction({ kind: "translate", text: selectedText, pageNumber })}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-gray-200 hover:bg-white/10"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 text-[11px] text-[var(--foreground)] hover:bg-[var(--surface-elevated)]"
           >
-            <Languages size={11} className="text-sky-300" /> Translate
+            <Languages size={11} className="text-sky-700 dark:text-sky-300" /> Translate
           </button>
           <button
             type="button"
             onClick={() => dispatchAction({ kind: "note", text: selectedText, pageNumber })}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-gray-200 hover:bg-white/10"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2 py-1 text-[11px] text-[var(--foreground)] hover:bg-[var(--surface-elevated)]"
           >
-            <NotebookPen size={11} className="text-emerald-300" /> Note
+            <NotebookPen size={11} className="text-emerald-700 dark:text-emerald-300" /> Note
           </button>
-          <div className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-1.5 py-1">
-            <Highlighter size={11} className="text-gray-400" />
+          <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-1.5 py-1">
+            <Highlighter size={11} className="text-[var(--muted)]" />
             {HIGHLIGHT_DOTS.map((d) => (
               <button
                 key={d.color}
@@ -321,7 +321,7 @@ export default function PdfCanvasViewer({
               setSelectedText("");
               window.getSelection()?.removeAllRanges();
             }}
-            className="rounded p-1 text-gray-500 hover:text-white"
+            className="rounded p-1 text-[var(--muted)] hover:text-[var(--foreground)]"
             aria-label="Clear selection bar"
           >
             <X size={12} />
@@ -330,7 +330,7 @@ export default function PdfCanvasViewer({
       )}
 
       {renderError ? (
-        <div className="my-auto max-w-sm rounded-2xl border border-red-500/25 bg-red-500/10 p-5 text-center text-xs leading-5 text-red-200">
+        <div className="my-auto max-w-sm rounded-2xl border border-red-500/25 bg-red-500/10 p-5 text-center text-xs leading-5 text-red-700 dark:text-red-200">
           {renderError}
         </div>
       ) : (
@@ -340,8 +340,8 @@ export default function PdfCanvasViewer({
           onTouchEnd={handleMouseUp}
         >
           {(!docReady || rendering) && (
-            <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#111113]/90 px-2.5 py-1 text-[10px] text-gray-300 shadow">
-              <Loader2 size={11} className="animate-spin text-orange-300" />
+            <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)]/90 px-2.5 py-1 text-[10px] text-[var(--foreground)]/85 shadow">
+              <Loader2 size={11} className="animate-spin text-orange-700 dark:text-orange-300" />
               <span>{docReady ? "Rendering page..." : "Opening PDF..."}</span>
             </div>
           )}

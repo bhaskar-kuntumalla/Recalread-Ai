@@ -58,21 +58,21 @@ export default function ConversationSidebarList({
   return (
     <div className="space-y-2">
       {!compact && (
-        <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 py-1.5">
-          <Search size={13} className="shrink-0 text-gray-500" />
+        <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-2.5 py-1.5">
+          <Search size={13} className="shrink-0 text-[var(--muted)]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search chats..."
-            className="w-full bg-transparent text-xs text-gray-200 outline-none placeholder:text-gray-600"
+            className="w-full bg-transparent text-xs text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]/75"
             aria-label="Search conversations"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch("")}
-              className="text-gray-500 hover:text-gray-300"
+              className="text-[var(--muted)] hover:text-[var(--foreground)]"
               aria-label="Clear search"
             >
               <X size={12} />
@@ -82,14 +82,14 @@ export default function ConversationSidebarList({
       )}
 
       {groups.length === 0 ? (
-        <p className="px-2 py-2 text-[11px] text-gray-600">
+        <p className="px-2 py-2 text-[11px] text-[var(--muted)]/80">
           {search.trim() ? "No matching conversations." : "No saved conversations yet."}
         </p>
       ) : (
         <div className="space-y-3">
           {groups.map((group) => (
             <div key={group.bucket}>
-              <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-[1.4px] text-gray-600">
+              <p className="mb-1 px-2 text-[10px] font-semibold uppercase tracking-[1.4px] text-[var(--muted)]/80">
                 {group.bucket}
               </p>
               <div className="space-y-0.5">
@@ -117,13 +117,13 @@ export default function ConversationSidebarList({
                           }}
                           autoFocus
                           maxLength={100}
-                          className="min-w-0 flex-1 bg-transparent text-xs text-white outline-none"
+                          className="min-w-0 flex-1 bg-transparent text-xs text-[var(--foreground)] outline-none"
                           aria-label="Rename conversation"
                         />
                         <button
                           type="button"
                           onClick={() => commitRename(conv.id)}
-                          className="rounded p-0.5 text-emerald-300 hover:bg-white/10"
+                          className="rounded p-0.5 text-emerald-700 dark:text-emerald-300 hover:bg-[var(--surface-elevated)]"
                           title="Save name"
                         >
                           <Check size={12} />
@@ -134,7 +134,7 @@ export default function ConversationSidebarList({
                             setEditingId(null);
                             setDraftTitle("");
                           }}
-                          className="rounded p-0.5 text-gray-400 hover:bg-white/10"
+                          className="rounded p-0.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)]"
                           title="Cancel"
                         >
                           <X size={12} />
@@ -149,7 +149,7 @@ export default function ConversationSidebarList({
                         key={conv.id}
                         className="flex items-center justify-between gap-2 rounded-lg border border-red-500/25 bg-red-500/10 px-2.5 py-1.5 text-[11px]"
                       >
-                        <span className="truncate text-red-200">Delete chat?</span>
+                        <span className="truncate text-red-700 dark:text-red-200">Delete chat?</span>
                         <div className="flex shrink-0 items-center gap-1">
                           <button
                             type="button"
@@ -164,7 +164,7 @@ export default function ConversationSidebarList({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="rounded px-1.5 py-0.5 text-[10px] text-gray-300 hover:bg-white/10"
+                            className="rounded px-1.5 py-0.5 text-[10px] text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                           >
                             Cancel
                           </button>
@@ -178,8 +178,8 @@ export default function ConversationSidebarList({
                       key={conv.id}
                       className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs transition ${
                         isActive
-                          ? "bg-orange-500/15 text-orange-200"
-                          : "text-gray-400 hover:bg-white/[0.04] hover:text-gray-200"
+                          ? "bg-orange-500/15 text-orange-700 dark:text-orange-200"
+                          : "text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                       }`}
                     >
                       <button
@@ -205,7 +205,7 @@ export default function ConversationSidebarList({
                             setDraftTitle(conv.title);
                             setConfirmDeleteId(null);
                           }}
-                          className="rounded p-1 text-gray-500 hover:bg-white/10 hover:text-white"
+                          className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                           title="Rename"
                           aria-label={`Rename ${conv.title}`}
                         >
@@ -218,7 +218,7 @@ export default function ConversationSidebarList({
                             setConfirmDeleteId(conv.id);
                             setEditingId(null);
                           }}
-                          className="rounded p-1 text-gray-500 hover:bg-white/10 hover:text-red-300"
+                          className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
                           title="Delete"
                           aria-label={`Delete ${conv.title}`}
                         >
@@ -238,7 +238,7 @@ export default function ConversationSidebarList({
         <button
           type="button"
           onClick={onViewAll}
-          className="mt-1 block w-full rounded-lg px-2 py-1 text-left text-[11px] text-orange-300/80 hover:bg-white/[0.03] hover:text-orange-200"
+          className="mt-1 block w-full rounded-lg px-2 py-1 text-left text-[11px] text-orange-300/80 hover:bg-[var(--surface-elevated)] hover:text-orange-200"
         >
           Manage all history →
         </button>

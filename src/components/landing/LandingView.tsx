@@ -92,15 +92,15 @@ export default function LandingView() {
   const { resolvedTheme, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen bg-white text-[#0F172A] dark:bg-[#09090B] dark:text-[#FAFAFA]">
+    <div className="min-h-screen bg-white text-[#0F172A] dark:bg-[var(--background)] dark:text-[#FAFAFA]">
       {/* Clean 3-zone top bar */}
-      <header className="sticky top-0 z-50 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#09090B]/90">
+      <header className="sticky top-0 z-50 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-md dark:border-white/[0.08] dark:bg-[var(--background)]/90">
         <div className="mx-auto flex h-[64px] max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
           <Link href="/" className="shrink-0 whitespace-nowrap" aria-label="RecallRead AI home">
             <Logo variant="full" size="md" />
           </Link>
 
-          <nav className="hidden items-center gap-7 text-sm font-medium text-zinc-600 dark:text-zinc-400 md:flex">
+          <nav className="hidden items-center gap-7 text-sm font-medium text-[var(--muted)] md:flex">
             <a href="#features" className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
               Features
             </a>
@@ -131,10 +131,10 @@ export default function LandingView() {
             <p className="text-sm font-medium text-orange-600 dark:text-orange-400">
               Read · Learn · Remember
             </p>
-            <h1 className="mt-4 text-balance text-4xl font-bold leading-[1.08] tracking-[-0.02em] text-[#0F172A] dark:text-[#FAFAFA] sm:text-5xl lg:text-6xl">
+            <h1 className="mt-4 text-balance text-4xl font-bold leading-[1.08] tracking-[-0.02em] text-[var(--foreground)] sm:text-5xl lg:text-6xl">
               Read more books. Actually remember what you learn.
             </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-[1.65] text-[#64748B] dark:text-[#A1A1AA] sm:text-lg">
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-[1.65] text-[var(--muted)] sm:text-lg">
               RecallRead AI pairs a distraction-free 70:30 PDF reader with page-cited Q&amp;A, 10+ Indian languages, a hands-free voice tutor, and study tools that sync automatically across devices.
             </p>
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -157,8 +157,8 @@ export default function LandingView() {
           </div>
 
           {/* 70:30 Split-Screen Reader Preview */}
-          <div className="mx-auto mt-14 max-w-5xl overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-[#111113]">
-            <div className="flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-2.5 text-xs text-zinc-500 dark:border-white/[0.08] dark:bg-[#09090b] dark:text-zinc-400">
+          <div className="mx-auto mt-14 max-w-5xl overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-[var(--surface)]">
+            <div className="flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-2.5 text-xs text-zinc-500 dark:border-white/[0.08] dark:bg-[var(--background)] dark:text-zinc-400">
               <span className="truncate font-medium text-zinc-800 dark:text-zinc-200">
                 Designing Data-Intensive Applications.pdf
               </span>
@@ -166,13 +166,13 @@ export default function LandingView() {
             </div>
             <div className="grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
               <div className="border-b border-zinc-200 p-6 md:border-b-0 md:border-r dark:border-white/[0.08]">
-                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                <p className="text-xs font-medium text-[var(--muted)]">
                   Chapter 5 · Replication
                 </p>
-                <h2 className="mt-2 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                <h2 className="mt-2 text-lg font-semibold text-[var(--foreground)]">
                   Leaders and Followers
                 </h2>
-                <div className="mt-3 space-y-2.5 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                <div className="mt-3 space-y-2.5 text-sm leading-6 text-[var(--muted)]">
                   <p>
                     Each node that stores a copy of the database is called a replica. With multiple replicas, the most common solution for ensuring every write reaches every replica is leader-based replication.
                   </p>
@@ -184,16 +184,16 @@ export default function LandingView() {
                   </p>
                 </div>
               </div>
-              <div className="flex flex-col justify-between bg-white p-5 dark:bg-[#0c0c0e]">
+              <div className="flex flex-col justify-between bg-white p-5 dark:bg-[var(--background)]">
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  <div className="flex items-center gap-2 text-xs font-medium text-[var(--muted)]">
                     <MessageSquare size={14} className="text-orange-500" />
                     <span>Book-grounded AI chat</span>
                   </div>
                   <div className="ml-auto max-w-[88%] rounded-lg bg-orange-500 px-3.5 py-2.5 text-xs leading-5 text-white">
                     Summarize leader-based replication in one clear example.
                   </div>
-                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs leading-5 text-zinc-700 dark:border-white/[0.08] dark:bg-[#141417] dark:text-zinc-300">
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs leading-5 text-zinc-700 dark:border-white/[0.08] dark:bg-[var(--surface)] dark:text-zinc-300">
                     All writes go to one leader node first, which saves them locally and streams updates in order to follower replicas for read scaling and failover.{" "}
                     <span className="font-medium text-orange-600 dark:text-orange-400">[Page 142]</span>
                   </div>
@@ -207,7 +207,7 @@ export default function LandingView() {
           </div>
           {/* Ecosystem & Indian-Language Trust Band */}
           <div className="mx-auto mt-10 flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-[#E2E8F0] pt-6 text-xs text-[#64748B] dark:border-white/[0.08] dark:text-[#A1A1AA]">
-            <span className="font-medium text-[#0F172A] dark:text-[#FAFAFA]">Built on Sarvam AI</span>
+            <span className="font-medium text-[var(--foreground)]">Built on Sarvam AI</span>
             <span aria-hidden="true">·</span>
             <span>English</span>
             <span>తెలుగు</span>
@@ -227,12 +227,12 @@ export default function LandingView() {
       {/* Capabilities bento */}
       <section
         id="features"
-        className="border-t border-[#E2E8F0] bg-[#F9FAFB] py-20 dark:border-white/[0.08] dark:bg-[#111114]"
+        className="border-t border-[#E2E8F0] bg-[#F9FAFB] py-20 dark:border-white/[0.08] dark:bg-[var(--surface)]"
       >
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="max-w-2xl">
             <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Capabilities</p>
-            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">
               Everything you need to finish books and retain concepts.
             </h2>
           </div>
@@ -243,16 +243,16 @@ export default function LandingView() {
               return (
                 <div
                   key={item.num}
-                  className={`rounded-xl border border-zinc-200 bg-white p-6 dark:border-white/[0.08] dark:bg-[#09090b] ${item.span}`}
+                  className={`rounded-xl border border-zinc-200 bg-white p-6 dark:border-white/[0.08] dark:bg-[var(--background)] ${item.span}`}
                 >
-                  <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                  <div className="flex items-center justify-between text-xs text-[var(--muted)]">
                     <span className="font-mono tabular-nums">{item.num}</span>
                     <Icon size={18} className="text-orange-500" />
                   </div>
-                  <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                  <h3 className="mt-4 text-lg font-semibold text-[var(--foreground)]">
                     {item.title}
                   </h3>
-                  <p className="mt-2 max-w-prose text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                  <p className="mt-2 max-w-prose text-sm leading-6 text-[var(--muted)]">
                     {item.desc}
                   </p>
                 </div>
@@ -267,7 +267,7 @@ export default function LandingView() {
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="max-w-2xl">
             <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Core product loop</p>
-            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">
               From uploading a PDF to long-term recall.
             </h2>
           </div>
@@ -278,10 +278,10 @@ export default function LandingView() {
                 <p className="font-mono text-xs tabular-nums text-orange-600 dark:text-orange-400">
                   {s.num}
                 </p>
-                <h3 className="mt-2 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                <h3 className="mt-2 text-lg font-semibold text-[var(--foreground)]">
                   {s.title}
                 </h3>
-                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">{s.desc}</p>
+                <p className="mt-2 text-sm leading-6 text-[var(--muted)]">{s.desc}</p>
               </div>
             ))}
           </div>
@@ -291,21 +291,21 @@ export default function LandingView() {
       {/* Privacy & Grounding */}
       <section
         id="privacy"
-        className="border-t border-zinc-200 bg-zinc-50 py-20 dark:border-white/[0.08] dark:bg-[#111113]"
+        className="border-t border-zinc-200 bg-zinc-50 py-20 dark:border-white/[0.08] dark:bg-[var(--surface)]"
       >
         <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-2 lg:items-center">
           <div>
             <p className="text-sm font-medium text-orange-600 dark:text-orange-400">
               Privacy &amp; grounding
             </p>
-            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">
               Grounded in your books. Isolated per account.
             </h2>
-            <p className="mt-4 text-sm leading-7 text-zinc-600 dark:text-zinc-400">
+            <p className="mt-4 text-sm leading-7 text-[var(--muted)]">
               If an answer is not in the uploaded PDF, RecallRead AI says so instead of fabricating citations. Every signed-in account stays strictly isolated across tables, storage, and client caches.
             </p>
           </div>
-          <div className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-[#09090b]">
+          <div className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-[var(--background)]">
             {[
               {
                 icon: Quote,
@@ -333,10 +333,10 @@ export default function LandingView() {
                 <div key={item.title} className="flex items-start gap-4 p-5">
                   <Icon size={18} className="mt-0.5 shrink-0 text-orange-500" />
                   <div>
-                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                    <h3 className="text-sm font-semibold text-[var(--foreground)]">
                       {item.title}
                     </h3>
-                    <p className="mt-1 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+                    <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
                       {item.desc}
                     </p>
                   </div>
@@ -353,10 +353,10 @@ export default function LandingView() {
           <div className="mx-auto flex justify-center">
             <Logo variant="symbol" size="lg" />
           </div>
-          <h2 className="mt-5 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+          <h2 className="mt-5 text-balance text-3xl font-bold tracking-tight text-[var(--foreground)] sm:text-4xl">
             Your next chapter starts here.
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-zinc-600 dark:text-zinc-400">
+          <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-[var(--muted)]">
             Create an account to sync your library, notes, flashcards, and reading progress securely across devices.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -382,9 +382,9 @@ export default function LandingView() {
           <div className="flex items-center gap-3">
             <Logo variant="full" size="sm" />
             <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">Read · Learn · Remember</span>
+            <span className="text-xs text-[var(--muted)]">Read · Learn · Remember</span>
           </div>
-          <div className="flex flex-wrap items-center gap-5 text-xs text-zinc-600 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-5 text-xs text-[var(--muted)]">
             <a href="#features" className="hover:text-zinc-900 dark:hover:text-zinc-50">Features</a>
             <a href="#how-it-works" className="hover:text-zinc-900 dark:hover:text-zinc-50">Workflow</a>
             <a href="#privacy" className="hover:text-zinc-900 dark:hover:text-zinc-50">Privacy</a>

@@ -91,8 +91,8 @@ export default function RegisterPage() {
         )}
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Full name</span>
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
-            <User size={16} className="text-zinc-400" />
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[var(--background)]">
+            <User size={16} className="text-[var(--muted)]" />
             <input
               type="text"
               value={name}
@@ -104,8 +104,8 @@ export default function RegisterPage() {
         </label>
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Email address</span>
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
-            <Mail size={16} className="text-zinc-400" />
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[var(--background)]">
+            <Mail size={16} className="text-[var(--muted)]" />
             <input
               type="email"
               value={email}
@@ -117,8 +117,8 @@ export default function RegisterPage() {
         </label>
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Password</span>
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
-            <Lock size={16} className="text-zinc-400" />
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[var(--background)]">
+            <Lock size={16} className="text-[var(--muted)]" />
             <input
               type={show ? "text" : "password"}
               value={password}
@@ -129,14 +129,14 @@ export default function RegisterPage() {
             <button
               type="button"
               onClick={() => setShow((s) => !s)}
-              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              className="text-[var(--muted)] hover:text-zinc-700 dark:hover:text-zinc-200"
               aria-label={show ? "Hide password" : "Show password"}
             >
               {show ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
           {password && (
-            <div className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500">
+            <div className="mt-2 flex items-center gap-2 text-[11px] text-[var(--muted)]">
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
                 <div className={`h-full ${strengthColor}`} style={{ width: `${(pwStrength / 4) * 100}%` }} />
               </div>
@@ -146,8 +146,8 @@ export default function RegisterPage() {
         </label>
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Confirm password</span>
-          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
-            <Lock size={16} className="text-zinc-400" />
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[var(--background)]">
+            <Lock size={16} className="text-[var(--muted)]" />
             <input
               type={show ? "text" : "password"}
               value={confirm}
@@ -164,7 +164,7 @@ export default function RegisterPage() {
         >
           {loading && <Loader2 size={16} className="animate-spin" />} Create account
         </button>
-        <p className="pt-2 text-center text-sm text-zinc-600 dark:text-zinc-400">
+        <p className="pt-2 text-center text-sm text-[var(--muted)]">
           Already have an account?{" "}
           <Link href="/login" className="font-medium text-orange-600 hover:text-orange-500 dark:text-orange-400">
             Sign in

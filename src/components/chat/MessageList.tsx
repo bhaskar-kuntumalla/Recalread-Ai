@@ -60,35 +60,35 @@ export default function MessageList({
                       att.kind === "image" ? (
                         <div
                           key={att.id}
-                          className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/20 p-1.5 pr-2.5"
+                          className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-black/20 p-1.5 pr-2.5"
                         >
                           {att.previewUrl ? (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
                               src={att.previewUrl}
                               alt={att.name}
-                              className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-white/20"
+                              className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-[var(--border)]"
                             />
                           ) : (
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10">
                               <ImageIcon size={15} className="text-orange-100" />
                             </div>
                           )}
-                          <span className="max-w-[160px] truncate text-xs font-medium text-white">
+                          <span className="max-w-[160px] truncate text-xs font-medium text-[var(--foreground)]">
                             {att.name}
                           </span>
                         </div>
                       ) : (
                         <div
                           key={att.id}
-                          className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/20 px-2.5 py-1.5"
+                          className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-black/20 px-2.5 py-1.5"
                         >
                           {att.kind === "library_book" ? (
                             <BookOpen size={14} className="shrink-0 text-orange-100" />
                           ) : (
                             <FileText size={14} className="shrink-0 text-orange-100" />
                           )}
-                          <span className="max-w-[190px] truncate text-xs font-medium text-white">
+                          <span className="max-w-[190px] truncate text-xs font-medium text-[var(--foreground)]">
                             {att.name}
                           </span>
                         </div>
@@ -126,8 +126,8 @@ export default function MessageList({
         );
       })}
       {isBusy && !streamingMessageId && (
-        <div className="flex items-center gap-2.5 pl-1 text-xs text-gray-400" role="status" aria-live="polite">
-          <Loader2 size={14} className="shrink-0 text-orange-300 motion-safe:animate-spin" />
+        <div className="flex items-center gap-2.5 pl-1 text-xs text-[var(--muted)]" role="status" aria-live="polite">
+          <Loader2 size={14} className="shrink-0 text-orange-700 dark:text-orange-300 motion-safe:animate-spin" />
           <span>{loadingStatusText || "Thinking..."}</span>
         </div>
       )}

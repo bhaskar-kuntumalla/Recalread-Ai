@@ -44,19 +44,19 @@ export default function LinkImagesModal({
       <div
         role="dialog"
         aria-modal="true"
-        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-white">Link Images to Book</h2>
-            <p className="mt-1 text-xs text-gray-400">
+            <h2 className="text-base font-semibold text-[var(--foreground)]">Link Images to Book</h2>
+            <p className="mt-1 text-xs text-[var(--muted)]">
               {book.title} · Linking does not duplicate or delete image files.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
             aria-label="Close modal"
           >
             <X size={16} />
@@ -68,12 +68,12 @@ export default function LinkImagesModal({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search library images..."
-          className="mt-4 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-gray-200 outline-none focus:border-orange-500/50"
+          className="mt-4 w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
         />
 
         <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
           {visible.length === 0 ? (
-            <p className="py-8 text-center text-xs text-gray-500">
+            <p className="py-8 text-center text-xs text-[var(--muted)]">
               {allImages.length === 0
                 ? "No images uploaded to My Library yet. Upload a PNG, JPG, or WebP first."
                 : "No matching images found."}
@@ -84,15 +84,15 @@ export default function LinkImagesModal({
               return (
                 <div
                   key={img.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-300">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-700 dark:text-orange-300">
                       <ImageIcon size={15} />
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-gray-200">{img.title}</p>
-                      <p className="truncate text-[10px] text-gray-500">
+                      <p className="truncate text-xs font-medium text-[var(--foreground)]">{img.title}</p>
+                      <p className="truncate text-[10px] text-[var(--muted)]">
                         {formatFileSize(img.fileSizeBytes)}
                         {img.width && img.height ? ` · ${img.width}×${img.height}` : ""}
                       </p>
@@ -103,8 +103,8 @@ export default function LinkImagesModal({
                     onClick={() => onToggleLink(img.id, !linked)}
                     className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                       linked
-                        ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200 hover:bg-red-500/15 hover:text-red-200 hover:border-red-500/30"
-                        : "border-white/10 bg-white/[0.04] text-gray-200 hover:border-orange-500/40 hover:bg-orange-500/15 hover:text-orange-200"
+                        ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-700 dark:text-emerald-200 hover:bg-red-500/15 hover:text-red-200 hover:border-red-500/30"
+                        : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)] hover:border-orange-500/40 hover:bg-orange-500/15 hover:text-orange-200"
                     }`}
                   >
                     {linked ? <Unlink size={12} /> : <Link2 size={12} />}

@@ -102,6 +102,7 @@ export default function LibraryView() {
   }, [lib]);
 
   useEffect(() => {
+    lib.deduplicateBooks();
     const nextBooks = lib.listBooks();
     const nextImages = lib.listImages();
     const nextLinks = lib.listBookImageLinks();
@@ -306,17 +307,17 @@ export default function LibraryView() {
   }, [linkingBook, links]);
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#09090b]">
+    <div className="flex-1 overflow-y-auto bg-[var(--background)]">
       <div className="mx-auto max-w-[1250px] px-5 py-7 sm:px-8 lg:px-10">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
             <div className="mb-1.5 flex items-center gap-2 text-xs text-orange-400">
               <Library size={14} /> YOUR DIGITAL LIBRARY
             </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+            <h1 className="text-2xl font-semibold tracking-tight text-[var(--foreground)] sm:text-3xl">
               My Library
             </h1>
-            <p className="mt-1 text-xs text-gray-500">
+            <p className="mt-1 text-xs text-[var(--muted)]">
               PDF books and independent images stored locally in this browser (IndexedDB). Connect Supabase credentials in Settings to enable cloud sync.
             </p>
           </div>
@@ -331,8 +332,8 @@ export default function LibraryView() {
           <div
             className={`mt-4 flex items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs ${
               notice.kind === "error"
-                ? "border-red-500/25 bg-red-500/10 text-red-200"
-                : "border-orange-500/20 bg-orange-500/10 text-orange-200"
+                ? "border-red-500/25 bg-red-500/10 text-red-700 dark:text-red-200"
+                : "border-orange-500/20 bg-orange-500/10 text-orange-700 dark:text-orange-200"
             }`}
           >
             <span>{notice.text}</span>
@@ -352,13 +353,13 @@ export default function LibraryView() {
           ].map((stat) => {
             const Icon = stat.icon;
             return (
-              <div key={stat.label} className="rounded-2xl border border-white/[0.08] bg-[#111113] p-4 transition hover:border-white/15">
+              <div key={stat.label} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-white/15">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-gray-500">{stat.label}</span>
+                  <span className="text-xs text-[var(--muted)]">{stat.label}</span>
                   <Icon size={16} className="text-orange-400" />
                 </div>
-                <p className="mt-2 tabular-nums text-2xl font-semibold text-white">
-                  {hydrated ? stat.value : <span className="inline-block h-7 w-10 animate-pulse rounded-md bg-white/[0.08]" />}
+                <p className="mt-2 tabular-nums text-2xl font-semibold text-[var(--foreground)]">
+                  {hydrated ? stat.value : <span className="inline-block h-7 w-10 animate-pulse rounded-md bg-[var(--surface-elevated)]" />}
                 </p>
               </div>
             );
@@ -372,8 +373,8 @@ export default function LibraryView() {
             onClick={() => setActiveFolderId(null)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
               activeFolderId === null
-                ? "border-orange-500/40 bg-orange-500/15 text-orange-200"
-                : "border-white/10 text-gray-400 hover:text-white"
+                ? "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-200"
+                : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--foreground)]"
             }`}
           >
             All folders
@@ -382,7 +383,7 @@ export default function LibraryView() {
             editingFolderId === folder.id ? (
               <div
                 key={folder.id}
-                className="inline-flex items-center gap-1 rounded-lg border border-orange-500/40 bg-[#0c0c0e] px-2 py-0.5 text-xs"
+                className="inline-flex items-center gap-1 rounded-lg border border-orange-500/40 bg-[var(--background)] px-2 py-0.5 text-xs"
               >
                 <input
                   type="text"
@@ -398,12 +399,12 @@ export default function LibraryView() {
                   maxLength={60}
                   autoFocus
                   aria-label="Rename folder input"
-                  className="w-28 bg-transparent text-xs text-white outline-none"
+                  className="w-28 bg-transparent text-xs text-[var(--foreground)] outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleCommitRenameFolder}
-                  className="rounded p-0.5 text-emerald-300 hover:bg-white/10"
+                  className="rounded p-0.5 text-emerald-700 dark:text-emerald-300 hover:bg-[var(--surface-elevated)]"
                   title="Save folder name"
                   aria-label="Save folder name"
                 >
@@ -415,7 +416,7 @@ export default function LibraryView() {
                     setEditingFolderId(null);
                     setEditingFolderName("");
                   }}
-                  className="rounded p-0.5 text-gray-500 hover:bg-white/10 hover:text-white"
+                  className="rounded p-0.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                   title="Cancel rename"
                   aria-label="Cancel folder rename"
                 >
@@ -427,14 +428,14 @@ export default function LibraryView() {
                 key={folder.id}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition ${
                   activeFolderId === folder.id
-                    ? "border-orange-500/40 bg-orange-500/15 text-orange-200"
-                    : "border-white/10 text-gray-400"
+                    ? "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-200"
+                    : "border-[var(--border)] text-[var(--muted)]"
                 }`}
               >
                 <button
                   type="button"
                   onClick={() => setActiveFolderId(folder.id)}
-                  className="inline-flex items-center gap-1.5 hover:text-white"
+                  className="inline-flex items-center gap-1.5 hover:text-[var(--foreground)]"
                 >
                   <Folder size={12} />
                   <span>{folder.name}</span>
@@ -442,7 +443,7 @@ export default function LibraryView() {
                 <button
                   type="button"
                   onClick={() => handleStartRenameFolder(folder)}
-                  className="ml-0.5 rounded p-0.5 text-gray-500 hover:bg-white/10 hover:text-orange-200"
+                  className="ml-0.5 rounded p-0.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-orange-200"
                   title="Rename folder"
                   aria-label={`Rename folder ${folder.name}`}
                 >
@@ -451,7 +452,7 @@ export default function LibraryView() {
                 <button
                   type="button"
                   onClick={() => handleDeleteFolder(folder.id)}
-                  className="rounded p-0.5 text-gray-500 hover:bg-white/10 hover:text-red-300"
+                  className="rounded p-0.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
                   title="Delete folder (keeps all resources)"
                   aria-label={`Delete folder ${folder.name}`}
                 >
@@ -472,7 +473,7 @@ export default function LibraryView() {
                 }}
                 placeholder="Folder name..."
                 autoFocus
-                className="rounded-lg border border-white/15 bg-[#0c0c0e] px-2.5 py-1 text-xs text-white outline-none focus:border-orange-500/50"
+                className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
               />
               <button
                 type="button"
@@ -486,7 +487,7 @@ export default function LibraryView() {
             <button
               type="button"
               onClick={() => setShowFolderInput(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-white/15 px-2.5 py-1.5 text-xs text-gray-400 hover:border-orange-500/40 hover:text-orange-200"
+              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--muted)] hover:border-orange-500/40 hover:text-orange-200"
             >
               <FolderPlus size={12} /> New folder
             </button>
@@ -500,8 +501,8 @@ export default function LibraryView() {
             onClick={() => setActiveCollectionId(null)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition ${
               activeCollectionId === null
-                ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
-                : "border-white/10 text-gray-400 hover:text-white"
+                ? "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-200"
+                : "border-[var(--border)] text-[var(--muted)] hover:text-[var(--foreground)]"
             }`}
           >
             All collections
@@ -511,14 +512,14 @@ export default function LibraryView() {
               key={col.id}
               className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition ${
                 activeCollectionId === col.id
-                  ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
-                  : "border-white/10 text-gray-400"
+                  ? "border-sky-500/40 bg-sky-500/15 text-sky-700 dark:text-sky-200"
+                  : "border-[var(--border)] text-[var(--muted)]"
               }`}
             >
               <button
                 type="button"
                 onClick={() => setActiveCollectionId(col.id)}
-                className="inline-flex items-center gap-1.5 hover:text-white"
+                className="inline-flex items-center gap-1.5 hover:text-[var(--foreground)]"
               >
                 <Layers size={12} />
                 <span>{col.name}</span>
@@ -526,7 +527,7 @@ export default function LibraryView() {
               <button
                 type="button"
                 onClick={() => handleDeleteCollection(col.id)}
-                className="ml-0.5 rounded p-0.5 text-gray-500 hover:bg-white/10 hover:text-red-300"
+                className="ml-0.5 rounded p-0.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
                 title="Delete collection (keeps all resources)"
                 aria-label={`Delete collection ${col.name}`}
               >
@@ -546,7 +547,7 @@ export default function LibraryView() {
                 }}
                 placeholder="Collection name..."
                 autoFocus
-                className="rounded-lg border border-white/15 bg-[#0c0c0e] px-2.5 py-1 text-xs text-white outline-none focus:border-sky-500/50"
+                className="rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-xs text-[var(--foreground)] outline-none focus:border-sky-500/50"
               />
               <button
                 type="button"
@@ -560,7 +561,7 @@ export default function LibraryView() {
             <button
               type="button"
               onClick={() => setShowCollectionInput(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-white/15 px-2.5 py-1.5 text-xs text-gray-400 hover:border-sky-500/40 hover:text-sky-200"
+              className="inline-flex items-center gap-1 rounded-lg border border-dashed border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--muted)] hover:border-sky-500/40 hover:text-sky-200"
             >
               <Plus size={12} /> New collection
             </button>
@@ -569,7 +570,7 @@ export default function LibraryView() {
 
         {/* Filter tabs + search + sort */}
         <div className="mt-6 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap gap-1 border-b border-white/[0.08]">
+          <div className="flex flex-wrap gap-1 border-b border-[var(--border)]">
             {(["All Resources", "Books", "Images", "Linked Resources", "Recently Opened"] as FilterTab[]).map(
               (item) => (
                 <button
@@ -578,8 +579,8 @@ export default function LibraryView() {
                   onClick={() => setTab(item)}
                   className={`shrink-0 border-b-2 px-3 py-2.5 text-xs transition ${
                     tab === item
-                      ? "border-orange-500 text-orange-300"
-                      : "border-transparent text-gray-500 hover:text-white"
+                      ? "border-orange-500 text-orange-700 dark:text-orange-300"
+                      : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
                   }`}
                 >
                   {item}
@@ -589,37 +590,37 @@ export default function LibraryView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#111113] px-3 py-1.5">
-              <Search size={13} className="text-gray-500" />
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5">
+              <Search size={13} className="text-[var(--muted)]" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search title, author, tag..."
-                className="w-40 bg-transparent text-xs text-white outline-none placeholder:text-gray-600 sm:w-52"
+                className="w-40 bg-transparent text-xs text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]/75 sm:w-52"
               />
             </div>
 
-            <div className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-[#111113] px-2.5 py-1.5 text-xs text-gray-300">
-              <ArrowUpDown size={12} className="text-gray-500" />
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1.5 text-xs text-[var(--foreground)]/85">
+              <ArrowUpDown size={12} className="text-[var(--muted)]" />
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortOption)}
                 className="bg-transparent text-xs outline-none"
                 aria-label="Sort resources"
               >
-                <option value="recently_added" className="bg-[#111113]">Recently added</option>
-                <option value="recently_opened" className="bg-[#111113]">Recently opened</option>
-                <option value="name" className="bg-[#111113]">Name A–Z</option>
-                <option value="progress" className="bg-[#111113]">Reading progress</option>
+                <option value="recently_added" className="bg-[var(--surface)]">Recently added</option>
+                <option value="recently_opened" className="bg-[var(--surface)]">Recently opened</option>
+                <option value="name" className="bg-[var(--surface)]">Name A–Z</option>
+                <option value="progress" className="bg-[var(--surface)]">Reading progress</option>
               </select>
             </div>
 
-            <div className="inline-flex shrink-0 rounded-xl border border-white/10 bg-[#111113] p-0.5">
+            <div className="inline-flex shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-0.5">
               <button
                 type="button"
                 onClick={() => setView("grid")}
-                className={`rounded-lg p-1.5 ${view === "grid" ? "bg-orange-500/20 text-orange-300" : "text-gray-500 hover:text-white"}`}
+                className={`rounded-lg p-1.5 ${view === "grid" ? "bg-orange-500/20 text-orange-700 dark:text-orange-300" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}
                 aria-label="Grid view"
               >
                 <Grid2X2 size={14} />
@@ -627,7 +628,7 @@ export default function LibraryView() {
               <button
                 type="button"
                 onClick={() => setView("list")}
-                className={`rounded-lg p-1.5 ${view === "list" ? "bg-orange-500/20 text-orange-300" : "text-gray-500 hover:text-white"}`}
+                className={`rounded-lg p-1.5 ${view === "list" ? "bg-orange-500/20 text-orange-700 dark:text-orange-300" : "text-[var(--muted)] hover:text-[var(--foreground)]"}`}
                 aria-label="List view"
               >
                 <List size={14} />
@@ -638,14 +639,14 @@ export default function LibraryView() {
 
         {/* Content */}
         {!hydrated ? (
-          <p className="py-16 text-center text-xs text-gray-500">Loading your library...</p>
+          <p className="py-16 text-center text-xs text-[var(--muted)]">Loading your library...</p>
         ) : items.length === 0 ? (
-          <div className="mt-8 flex flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-[#111113]/60 px-6 py-16 text-center">
+          <div className="mt-8 flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface)]/60 px-6 py-16 text-center">
             <Library size={32} className="mb-3 text-orange-400/70" />
-            <h2 className="text-base font-medium text-gray-200">
+            <h2 className="text-base font-medium text-[var(--foreground)]">
               {books.length + images.length === 0 ? "Your library is empty" : "No matching resources"}
             </h2>
-            <p className="mt-1.5 max-w-sm text-xs leading-5 text-gray-500">
+            <p className="mt-1.5 max-w-sm text-xs leading-5 text-[var(--muted)]">
               {books.length + images.length === 0
                 ? "Upload a PDF book to open the 70:30 reader + AI chat, or upload JPG/PNG/WebP images to organize and link with books."
                 : "Try clearing your search, switching tabs, or choosing All folders and All collections."}
@@ -659,12 +660,12 @@ export default function LibraryView() {
               return (
                 <div
                   key={`${item.kind}-${item.data.id}`}
-                  className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#111113] p-4 transition hover:border-orange-500/35"
+                  className="flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 transition hover:border-orange-500/35"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div
                       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-                        isBook ? "bg-orange-500/15 text-orange-300" : "bg-sky-500/15 text-sky-300"
+                        isBook ? "bg-orange-500/15 text-orange-700 dark:text-orange-300" : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
                       }`}
                     >
                       {isBook ? <FileText size={19} /> : <ImageIcon size={19} />}
@@ -674,7 +675,7 @@ export default function LibraryView() {
                         <button
                           type="button"
                           onClick={() => setLinkingBook(item.data)}
-                          className="rounded-lg p-1.5 text-gray-500 hover:bg-white/10 hover:text-orange-300"
+                          className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-orange-300"
                           title="Link images"
                           aria-label={`Link images to ${item.data.title}`}
                         >
@@ -684,7 +685,7 @@ export default function LibraryView() {
                       <button
                         type="button"
                         onClick={() => setEditing({ kind: item.kind, record: item.data })}
-                        className="rounded-lg p-1.5 text-gray-500 hover:bg-white/10 hover:text-white"
+                        className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                         title="Edit details"
                         aria-label={`Edit ${item.data.title}`}
                       >
@@ -695,7 +696,7 @@ export default function LibraryView() {
                         onClick={() =>
                           setConfirmDelete({ kind: item.kind, id: item.data.id, title: item.data.title })
                         }
-                        className="rounded-lg p-1.5 text-gray-500 hover:bg-white/10 hover:text-red-300"
+                        className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
                         title="Delete"
                         aria-label={`Delete ${item.data.title}`}
                       >
@@ -705,10 +706,10 @@ export default function LibraryView() {
                   </div>
 
                   <Link href={href} className="mt-3 block min-w-0">
-                    <h3 className="truncate text-sm font-semibold text-white hover:text-orange-200">
+                    <h3 className="truncate text-sm font-semibold text-[var(--foreground)] hover:text-orange-200">
                       {item.data.title}
                     </h3>
-                    <p className="mt-0.5 truncate text-[11px] text-gray-500">
+                    <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
                       {isBook
                         ? item.data.author || "Author unknown"
                         : item.data.width && item.data.height
@@ -717,22 +718,22 @@ export default function LibraryView() {
                     </p>
                   </Link>
 
-                  <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] text-gray-400">
-                    <span className="rounded bg-white/[0.05] px-1.5 py-0.5">
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] text-[var(--muted)]">
+                    <span className="rounded bg-[var(--surface-elevated)] px-1.5 py-0.5">
                       {formatFileSize(item.data.fileSizeBytes)}
                     </span>
                     {isBook && item.data.pageCount && (
-                      <span className="rounded bg-white/[0.05] px-1.5 py-0.5">
+                      <span className="rounded bg-[var(--surface-elevated)] px-1.5 py-0.5">
                         {item.data.pageCount} pages
                       </span>
                     )}
                     {item.linkCount > 0 && (
-                      <span className="rounded bg-orange-500/15 px-1.5 py-0.5 text-orange-200">
+                      <span className="rounded bg-orange-500/15 px-1.5 py-0.5 text-orange-700 dark:text-orange-200">
                         {item.linkCount} linked
                       </span>
                     )}
                     {item.data.tags.slice(0, 2).map((tag) => (
-                      <span key={tag} className="rounded bg-white/[0.05] px-1.5 py-0.5 text-gray-300">
+                      <span key={tag} className="rounded bg-[var(--surface-elevated)] px-1.5 py-0.5 text-[var(--foreground)]/85">
                         #{tag}
                       </span>
                     ))}
@@ -740,7 +741,7 @@ export default function LibraryView() {
 
                   {isBook && item.progress && (
                     <div className="mt-3">
-                      <div className="flex justify-between text-[10px] text-gray-400">
+                      <div className="flex justify-between text-[10px] text-[var(--muted)]">
                         <span>Page {item.progress.lastPage}</span>
                         <span>{item.progress.percentComplete}%</span>
                       </div>
@@ -766,7 +767,7 @@ export default function LibraryView() {
                         </Link>
                         <Link
                           href={`/books/${item.data.id}`}
-                          className="rounded-xl border border-white/10 px-3 py-2 text-xs text-gray-300 hover:bg-white/[0.05]"
+                          className="rounded-xl border border-[var(--border)] px-3 py-2 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                         >
                           Workspace
                         </Link>
@@ -774,7 +775,7 @@ export default function LibraryView() {
                     ) : (
                       <Link
                         href={href}
-                        className="flex-1 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-center text-xs font-medium text-gray-200 transition hover:bg-white/[0.08]"
+                        className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-center text-xs font-medium text-[var(--foreground)] transition hover:bg-[var(--surface-elevated)]"
                       >
                         View Image
                       </Link>
@@ -792,17 +793,17 @@ export default function LibraryView() {
               return (
                 <div
                   key={`${item.kind}-${item.data.id}`}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111113] px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
                 >
                   <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
                     {isBook ? (
-                      <FileText size={18} className="shrink-0 text-orange-300" />
+                      <FileText size={18} className="shrink-0 text-orange-700 dark:text-orange-300" />
                     ) : (
-                      <ImageIcon size={18} className="shrink-0 text-sky-300" />
+                      <ImageIcon size={18} className="shrink-0 text-sky-700 dark:text-sky-300" />
                     )}
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-white">{item.data.title}</p>
-                      <p className="truncate text-[11px] text-gray-500">
+                      <p className="truncate text-sm font-medium text-[var(--foreground)]">{item.data.title}</p>
+                      <p className="truncate text-[11px] text-[var(--muted)]">
                         {formatFileSize(item.data.fileSizeBytes)}
                         {isBook && item.data.pageCount ? ` · ${item.data.pageCount} pages` : ""}
                         {item.linkCount > 0 ? ` · ${item.linkCount} linked` : ""}
@@ -821,7 +822,7 @@ export default function LibraryView() {
                     <button
                       type="button"
                       onClick={() => setEditing({ kind: item.kind, record: item.data })}
-                      className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+                      className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                       aria-label={`Edit ${item.data.title}`}
                     >
                       <Pencil size={14} />
@@ -831,7 +832,7 @@ export default function LibraryView() {
                       onClick={() =>
                         setConfirmDelete({ kind: item.kind, id: item.data.id, title: item.data.title })
                       }
-                      className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-red-300"
+                      className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
                       aria-label={`Delete ${item.data.title}`}
                     >
                       <Trash2 size={14} />
@@ -884,12 +885,12 @@ export default function LibraryView() {
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
           >
-            <h2 className="text-base font-semibold text-white">
+            <h2 className="text-base font-semibold text-[var(--foreground)]">
               Delete {confirmDelete.kind === "book" ? "book" : "image"}?
             </h2>
-            <p className="mt-2 text-xs leading-5 text-gray-400">
+            <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
               {confirmDelete.kind === "book"
                 ? `"${confirmDelete.title}" and its book-specific conversations will be removed from My Library. General chats, other books, and any linked images will stay safely stored.`
                 : `"${confirmDelete.title}" will be removed from My Library and unlinked from any books.`}
@@ -898,7 +899,7 @@ export default function LibraryView() {
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
-                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-gray-300 hover:bg-white/5"
+                className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
               >
                 Cancel
               </button>

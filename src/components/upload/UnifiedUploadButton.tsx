@@ -55,7 +55,18 @@ export default function UnifiedUploadButton({
 
       // Check metadata for existing identical file (fast path before writing blob).
       if (checked.kind === "book") {
-        const existingBook = lib.findBookByHashAndSize(checked.sha256Hash, checked.fileSizeBytes);
+        const lowerName = checked.fileName.trim().toLowerCase();
+        const existingBook =
+          lib.findBookByHashAndSize(checked.sha256Hash, checked.fileSizeBytes) ??
+          lib
+            .listBooks()
+            .find(
+              (b) =>
+                !b.sha256Hash &&
+                b.fileName.trim().toLowerCase() === lowerName &&
+                b.fileSizeBytes === checked.fileSizeBytes
+            ) ??
+          null;
         if (existingBook) {
           // Verify blob actually exists; if missing, repair it silently.
           const hasBlob = await blobs.getBlob(existingBook.blobKey);

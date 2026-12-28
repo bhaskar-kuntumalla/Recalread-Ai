@@ -81,8 +81,8 @@ function LoginForm() {
       )}
       <label className="block">
         <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Email address</span>
-        <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
-          <Mail size={16} className="text-zinc-400" />
+        <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[var(--background)]">
+          <Mail size={16} className="text-[var(--muted)]" />
           <input
             type="email"
             autoComplete="email"
@@ -95,8 +95,8 @@ function LoginForm() {
       </label>
       <label className="block">
         <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Password</span>
-        <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
-          <Lock size={16} className="text-zinc-400" />
+        <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[var(--background)]">
+          <Lock size={16} className="text-[var(--muted)]" />
           <input
             type={show ? "text" : "password"}
             autoComplete="current-password"
@@ -108,7 +108,7 @@ function LoginForm() {
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+            className="text-[var(--muted)] hover:text-zinc-700 dark:hover:text-zinc-200"
             aria-label={show ? "Hide password" : "Show password"}
           >
             {show ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -128,7 +128,7 @@ function LoginForm() {
         {loading && <Loader2 size={16} className="animate-spin" />} Log in
       </button>
 
-      <p className="pt-2 text-center text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="pt-2 text-center text-sm text-[var(--muted)]">
         Don&apos;t have an account?{" "}
         <Link href="/register" className="font-medium text-orange-600 hover:text-orange-500 dark:text-orange-400">
           Create one
@@ -141,7 +141,7 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <AuthShell title="Welcome back" subtitle="Log in to access your books, notes, flashcards, and conversations.">
-      <Suspense fallback={<div className="py-8 text-center text-sm text-zinc-500">Loading…</div>}>
+      <Suspense fallback={<div className="py-8 text-center text-sm text-[var(--muted)]">Loading…</div>}>
         <LoginForm />
       </Suspense>
     </AuthShell>

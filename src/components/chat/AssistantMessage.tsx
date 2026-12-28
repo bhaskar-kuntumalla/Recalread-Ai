@@ -67,7 +67,7 @@ export default function AssistantMessage({
             {message.meta && (
               <span
                 className={`text-[11px] ${
-                  isError ? "text-red-500 dark:text-red-300/90" : "text-[#64748B] dark:text-[#A1A1AA]"
+                  isError ? "text-red-500 dark:text-red-300/90" : "text-[var(--muted)]"
                 }`}
               >
                 {message.meta}
@@ -77,7 +77,7 @@ export default function AssistantMessage({
         )}
 
         {isError ? (
-          <div className="space-y-2.5 rounded-xl border border-red-500/20 bg-red-500/[0.07] px-3.5 py-2.5 text-sm text-red-200">
+          <div className="space-y-2.5 rounded-xl border border-red-500/20 bg-red-500/[0.07] px-3.5 py-2.5 text-sm text-red-700 dark:text-red-200">
             <p className="whitespace-pre-wrap leading-6">{message.content}</p>
             {message.retryText && (
               <button
@@ -106,7 +106,7 @@ export default function AssistantMessage({
                 }
               />
             ) : isStreaming ? (
-              <span className="inline-flex items-center gap-1.5 text-sm text-gray-400">
+              <span className="inline-flex items-center gap-1.5 text-sm text-[var(--muted)]">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-orange-400" />
                 Thinking...
               </span>
@@ -155,9 +155,9 @@ export default function AssistantMessage({
               <details
                 open={sourcesOpen}
                 onToggle={(e) => setSourcesOpen(e.currentTarget.open)}
-                className="mt-3 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2"
+                className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2"
               >
-                <summary className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-[1px] text-gray-400">
+                <summary className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-[1px] text-[var(--muted)]">
                   Sources · {message.sources.map((s) => `Page ${s.page}`).join(", ")}
                 </summary>
                 <div className="mt-2 space-y-2">
@@ -167,10 +167,10 @@ export default function AssistantMessage({
                       <div
                         key={`${s.page}-${si}`}
                         className={`rounded-md px-2 py-1 text-xs leading-5 transition ${
-                          active ? "bg-orange-500/10 text-gray-200" : "text-gray-400"
+                          active ? "bg-orange-500/10 text-[var(--foreground)]" : "text-[var(--muted)]"
                         }`}
                       >
-                        <span className="mr-2 inline-flex rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-200">
+                        <span className="mr-2 inline-flex rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-700 dark:text-orange-200">
                           Page {s.page}
                         </span>
                         <span>{s.excerpt}</span>

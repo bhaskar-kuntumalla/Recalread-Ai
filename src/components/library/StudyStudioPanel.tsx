@@ -323,14 +323,14 @@ export default function StudyStudioPanel({
   return (
     <div className="space-y-6">
       {/* Generation Controls */}
-      <div className="no-print rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
+      <div className="no-print rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <div className="flex items-center gap-2 text-xs font-medium text-orange-400">
           <Sparkles size={14} /> STUDY STUDIO
         </div>
         <h2 className="mt-1 text-lg font-semibold">
           Generate Structured Study Materials
         </h2>
-        <p className="mt-1 text-xs text-gray-400">
+        <p className="mt-1 text-xs text-[var(--muted)]">
           Create book-grounded revision sheets, key concepts, question banks, and
           study guides with page citations.
         </p>
@@ -347,14 +347,14 @@ export default function StudyStudioPanel({
                 className={`rounded-xl border p-3.5 text-left transition ${
                   active
                     ? "border-orange-500/60 bg-orange-500/10"
-                    : "border-white/[0.07] bg-white/[0.02] hover:border-white/20"
+                    : "border-[var(--border)] bg-[var(--surface-elevated)] hover:border-white/20"
                 }`}
               >
-                <div className="flex items-center gap-2 text-sm font-medium text-gray-100">
+                <div className="flex items-center gap-2 text-sm font-medium text-[var(--foreground)]">
                   <Icon size={15} className="text-orange-400" />
                   {opt.title}
                 </div>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-gray-400">
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--muted)]">
                   {opt.description}
                 </p>
               </button>
@@ -364,7 +364,7 @@ export default function StudyStudioPanel({
 
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-[11px] text-gray-400">From page</label>
+            <label className="block text-[11px] text-[var(--muted)]">From page</label>
             <input
               type="number"
               min={1}
@@ -372,11 +372,11 @@ export default function StudyStudioPanel({
               value={fromPage}
               onChange={(e) => setFromPage(e.target.value)}
               placeholder="1"
-              className="mt-1 w-24 rounded-lg border border-white/10 bg-[#09090b] px-2.5 py-1.5 text-xs text-white"
+              className="mt-1 w-24 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-gray-400">To page</label>
+            <label className="block text-[11px] text-[var(--muted)]">To page</label>
             <input
               type="number"
               min={1}
@@ -384,15 +384,15 @@ export default function StudyStudioPanel({
               value={toPage}
               onChange={(e) => setToPage(e.target.value)}
               placeholder={pageCount ? String(pageCount) : "End"}
-              className="mt-1 w-24 rounded-lg border border-white/10 bg-[#09090b] px-2.5 py-1.5 text-xs text-white"
+              className="mt-1 w-24 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
             />
           </div>
           <div>
-            <label className="block text-[11px] text-gray-400">Language</label>
+            <label className="block text-[11px] text-[var(--muted)]">Language</label>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="mt-1 rounded-lg border border-white/10 bg-[#09090b] px-2.5 py-1.5 text-xs text-white"
+              className="mt-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs text-[var(--foreground)]"
             >
               <option value="en">English</option>
               <option value="te">Telugu (తెలుగు)</option>
@@ -423,12 +423,12 @@ export default function StudyStudioPanel({
         </div>
 
         {errorMsg && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
             <AlertCircle size={14} /> {errorMsg}
           </div>
         )}
         {statusMsg && (
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
+          <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 size={14} /> {statusMsg}
           </div>
         )}
@@ -436,12 +436,12 @@ export default function StudyStudioPanel({
 
       {/* Saved Materials + Viewer */}
       <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
-        <div className="no-print rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-400">
+        <div className="no-print rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
             Saved Materials ({materials.length})
           </h3>
           {materials.length === 0 ? (
-            <p className="mt-4 text-xs text-gray-500">
+            <p className="mt-4 text-xs text-[var(--muted)]">
               No saved study materials for this book yet. Generate one above to
               get started.
             </p>
@@ -459,13 +459,13 @@ export default function StudyStudioPanel({
                   className={`w-full rounded-xl border p-3 text-left transition ${
                     m.id === activeId
                       ? "border-orange-500/50 bg-orange-500/10"
-                      : "border-white/[0.06] bg-white/[0.02] hover:border-white/15"
+                      : "border-[var(--border)] bg-[var(--surface-elevated)] hover:border-white/15"
                   }`}
                 >
-                  <p className="truncate text-xs font-medium text-gray-100">
+                  <p className="truncate text-xs font-medium text-[var(--foreground)]">
                     {m.title}
                   </p>
-                  <p className="mt-1 text-[10px] text-gray-400">
+                  <p className="mt-1 text-[10px] text-[var(--muted)]">
                     {getStudyModeLabel(m.materialType)}
                   </p>
                 </button>
@@ -474,14 +474,14 @@ export default function StudyStudioPanel({
           )}
         </div>
 
-        <div className="study-studio-print-area rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
+        <div className="study-studio-print-area rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
           {!activeMaterial ? (
-            <div className="py-12 text-center text-sm text-gray-500">
+            <div className="py-12 text-center text-sm text-[var(--muted)]">
               Select or generate a Study Studio material to view, edit, or export.
             </div>
           ) : (
             <div>
-              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border)] pb-4">
                 <div className="min-w-0 flex-1">
                   {isRenaming ? (
                     <div className="no-print flex items-center gap-2">
@@ -489,7 +489,7 @@ export default function StudyStudioPanel({
                         type="text"
                         value={renameValue}
                         onChange={(e) => setRenameValue(e.target.value)}
-                        className="w-full max-w-sm rounded-lg border border-white/15 bg-[#09090b] px-2.5 py-1 text-sm text-white"
+                        className="w-full max-w-sm rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1 text-sm text-[var(--foreground)]"
                       />
                       <button
                         type="button"
@@ -501,17 +501,17 @@ export default function StudyStudioPanel({
                       <button
                         type="button"
                         onClick={() => setIsRenaming(false)}
-                        className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-gray-300"
+                        className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--foreground)]/85"
                       >
                         Cancel
                       </button>
                     </div>
                   ) : (
-                    <h3 className="text-lg font-semibold text-white">
+                    <h3 className="text-lg font-semibold text-[var(--foreground)]">
                       {activeMaterial.title}
                     </h3>
                   )}
-                  <p className="mt-1 text-xs text-gray-400">
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     {getStudyModeLabel(activeMaterial.materialType)}
                     {activeMaterial.fromPage || activeMaterial.toPage
                       ? ` · Pages ${activeMaterial.fromPage ?? 1}–${activeMaterial.toPage ?? "end"}`
@@ -526,14 +526,14 @@ export default function StudyStudioPanel({
                       setRenameValue(activeMaterial.title);
                       setIsRenaming(true);
                     }}
-                    className="rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-white/[0.05]"
+                    className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                   >
                     Rename
                   </button>
                   <button
                     type="button"
                     onClick={handleStartEdit}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-white/[0.05]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                   >
                     <Edit3 size={12} /> Edit
                   </button>
@@ -554,35 +554,35 @@ export default function StudyStudioPanel({
                         activeMaterial,
                       );
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-white/[0.05]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                   >
                     <RefreshCw size={12} /> Regenerate
                   </button>
                   <button
                     type="button"
                     onClick={handleSaveToNotes}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-white/[0.05]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                   >
                     <StickyNote size={12} /> Save to My Notes
                   </button>
                   <button
                     type="button"
                     onClick={handleExportMarkdown}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-white/[0.05]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                   >
                     <Download size={12} /> .md
                   </button>
                   <button
                     type="button"
                     onClick={handlePrintPdf}
-                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2.5 py-1.5 text-xs text-gray-300 hover:bg-white/[0.05]"
+                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
                   >
                     <Printer size={12} /> PDF
                   </button>
                   <button
                     type="button"
                     onClick={() => setConfirmDeleteId(activeMaterial.id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-xs text-red-300 hover:bg-red-500/10"
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-xs text-red-700 dark:text-red-300 hover:bg-red-500/10"
                   >
                     <Trash2 size={12} /> Delete
                   </button>
@@ -590,7 +590,7 @@ export default function StudyStudioPanel({
               </div>
 
               {confirmDeleteId === activeMaterial.id && (
-                <div className="no-print mt-3 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
+                <div className="no-print mt-3 flex items-center justify-between rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-700 dark:text-red-200">
                   <span>Delete &ldquo;{activeMaterial.title}&rdquo; permanently?</span>
                   <div className="flex gap-2">
                     <button
@@ -603,7 +603,7 @@ export default function StudyStudioPanel({
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(null)}
-                      className="rounded-lg border border-white/15 px-3 py-1 text-gray-200"
+                      className="rounded-lg border border-[var(--border)] px-3 py-1 text-[var(--foreground)]"
                     >
                       Cancel
                     </button>
@@ -614,23 +614,23 @@ export default function StudyStudioPanel({
               {isEditing ? (
                 <div className="no-print mt-4 space-y-3">
                   <div>
-                    <label className="block text-xs text-gray-400">Title</label>
+                    <label className="block text-xs text-[var(--muted)]">Title</label>
                     <input
                       type="text"
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-white/15 bg-[#09090b] px-3 py-2 text-sm text-white"
+                      className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-sm text-[var(--foreground)]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-400">
+                    <label className="block text-xs text-[var(--muted)]">
                       Structured Content (JSON)
                     </label>
                     <textarea
                       rows={14}
                       value={editJson}
                       onChange={(e) => setEditJson(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-white/15 bg-[#09090b] p-3 font-mono text-xs text-gray-200"
+                      className="mt-1 w-full rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 font-mono text-xs text-[var(--foreground)]"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -644,33 +644,33 @@ export default function StudyStudioPanel({
                     <button
                       type="button"
                       onClick={() => setIsEditing(false)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3.5 py-1.5 text-xs text-gray-300"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-3.5 py-1.5 text-xs text-[var(--foreground)]/85"
                     >
                       <X size={13} /> Cancel
                     </button>
                   </div>
                 </div>
               ) : (
-                <div className="mt-5 space-y-5 text-sm text-gray-200">
+                <div className="mt-5 space-y-5 text-sm text-[var(--foreground)]">
                   {activeMaterial.content.mode === "revision_sheet" && (
                     <>
                       <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                           Overview
                         </h4>
-                        <p className="mt-1.5 leading-relaxed text-gray-300">
+                        <p className="mt-1.5 leading-relaxed text-[var(--foreground)]/85">
                           {activeMaterial.content.revisionSheet.overview}
                         </p>
                       </section>
                       {activeMaterial.content.revisionSheet.definitions.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Definitions
                           </h4>
                           <ul className="mt-2 space-y-2">
                             {activeMaterial.content.revisionSheet.definitions.map((d, i) => (
-                              <li key={i} className="rounded-lg bg-white/[0.03] p-3">
-                                <span className="font-medium text-white">{d.term}:</span>{" "}
+                              <li key={i} className="rounded-lg bg-[var(--surface-elevated)] p-3">
+                                <span className="font-medium text-[var(--foreground)]">{d.term}:</span>{" "}
                                 {d.definition}
                                 {d.sourcePage && (
                                   <span className="ml-2 text-xs text-orange-400">
@@ -684,13 +684,13 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.revisionSheet.formulasOrPrinciples.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Formulas &amp; Principles
                           </h4>
                           <ul className="mt-2 space-y-2">
                             {activeMaterial.content.revisionSheet.formulasOrPrinciples.map((f, i) => (
-                              <li key={i} className="rounded-lg bg-white/[0.03] p-3">
-                                <span className="font-medium text-white">{f.title}:</span>{" "}
+                              <li key={i} className="rounded-lg bg-[var(--surface-elevated)] p-3">
+                                <span className="font-medium text-[var(--foreground)]">{f.title}:</span>{" "}
                                 {f.detail}
                                 {f.sourcePage && (
                                   <span className="ml-2 text-xs text-orange-400">
@@ -704,10 +704,10 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.revisionSheet.importantFacts.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Important Facts
                           </h4>
-                          <ul className="mt-2 list-disc space-y-1 pl-5 text-gray-300">
+                          <ul className="mt-2 list-disc space-y-1 pl-5 text-[var(--foreground)]/85">
                             {activeMaterial.content.revisionSheet.importantFacts.map((f, i) => (
                               <li key={i}>
                                 {f.fact}
@@ -723,10 +723,10 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.revisionSheet.examRevisionPoints.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Exam Revision Points
                           </h4>
-                          <ul className="mt-2 list-disc space-y-1 pl-5 text-gray-300">
+                          <ul className="mt-2 list-disc space-y-1 pl-5 text-[var(--foreground)]/85">
                             {activeMaterial.content.revisionSheet.examRevisionPoints.map((p, i) => (
                               <li key={i}>
                                 {p.point}
@@ -742,13 +742,13 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.revisionSheet.commonlyConfused.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Commonly Confused Concepts
                           </h4>
                           <ul className="mt-2 space-y-2">
                             {activeMaterial.content.revisionSheet.commonlyConfused.map((cc, i) => (
-                              <li key={i} className="rounded-lg bg-white/[0.03] p-3">
-                                <span className="font-medium text-white">
+                              <li key={i} className="rounded-lg bg-[var(--surface-elevated)] p-3">
+                                <span className="font-medium text-[var(--foreground)]">
                                   {cc.conceptA} vs {cc.conceptB}:
                                 </span>{" "}
                                 {cc.difference}
@@ -768,18 +768,18 @@ export default function StudyStudioPanel({
                   {activeMaterial.content.mode === "key_concepts" && (
                     <div className="space-y-3">
                       {activeMaterial.content.concepts.map((c, i) => (
-                        <div key={i} className="rounded-xl bg-white/[0.03] p-4">
+                        <div key={i} className="rounded-xl bg-[var(--surface-elevated)] p-4">
                           <div className="flex items-center justify-between gap-2">
-                            <h4 className="font-semibold text-white">{c.concept}</h4>
+                            <h4 className="font-semibold text-[var(--foreground)]">{c.concept}</h4>
                             {c.sourcePage && (
                               <span className="text-xs text-orange-400">
                                 [Page {c.sourcePage}]
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 text-gray-300">{c.simpleDefinition}</p>
+                          <p className="mt-1.5 text-[var(--foreground)]/85">{c.simpleDefinition}</p>
                           {c.detailedExplanation && (
-                            <p className="mt-1 text-xs text-gray-400">
+                            <p className="mt-1 text-xs text-[var(--muted)]">
                               {c.detailedExplanation}
                             </p>
                           )}
@@ -796,8 +796,8 @@ export default function StudyStudioPanel({
                   {activeMaterial.content.mode === "question_bank" && (
                     <div className="space-y-3">
                       {activeMaterial.content.questions.map((q, i) => (
-                        <div key={i} className="rounded-xl bg-white/[0.03] p-4">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+                        <div key={i} className="rounded-xl bg-[var(--surface-elevated)] p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
                             <span>
                               {q.category} · {q.difficulty}
                             </span>
@@ -807,11 +807,11 @@ export default function StudyStudioPanel({
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 font-medium text-white">
+                          <p className="mt-1.5 font-medium text-[var(--foreground)]">
                             {i + 1}. {q.question}
                           </p>
-                          <p className="mt-2 text-xs leading-relaxed text-gray-300">
-                            <span className="font-medium text-emerald-300">
+                          <p className="mt-2 text-xs leading-relaxed text-[var(--foreground)]/85">
+                            <span className="font-medium text-emerald-700 dark:text-emerald-300">
                               Model Answer:
                             </span>{" "}
                             {q.modelAnswer}
@@ -824,19 +824,19 @@ export default function StudyStudioPanel({
                   {activeMaterial.content.mode === "study_guide" && (
                     <>
                       <section>
-                        <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                        <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                           Introduction
                         </h4>
-                        <p className="mt-1.5 leading-relaxed text-gray-300">
+                        <p className="mt-1.5 leading-relaxed text-[var(--foreground)]/85">
                           {activeMaterial.content.studyGuide.introduction}
                         </p>
                       </section>
                       {activeMaterial.content.studyGuide.learningObjectives.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Learning Objectives
                           </h4>
-                          <ul className="mt-2 list-disc space-y-1 pl-5 text-gray-300">
+                          <ul className="mt-2 list-disc space-y-1 pl-5 text-[var(--foreground)]/85">
                             {activeMaterial.content.studyGuide.learningObjectives.map((obj, i) => (
                               <li key={i}>{obj}</li>
                             ))}
@@ -845,13 +845,13 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.studyGuide.stepByStepExplanations.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Step-by-Step Explanations
                           </h4>
                           <div className="mt-2 space-y-2">
                             {activeMaterial.content.studyGuide.stepByStepExplanations.map((s, i) => (
-                              <div key={i} className="rounded-lg bg-white/[0.03] p-3">
-                                <p className="font-medium text-white">
+                              <div key={i} className="rounded-lg bg-[var(--surface-elevated)] p-3">
+                                <p className="font-medium text-[var(--foreground)]">
                                   {s.title}
                                   {s.sourcePage && (
                                     <span className="ml-2 text-xs text-orange-400">
@@ -859,7 +859,7 @@ export default function StudyStudioPanel({
                                     </span>
                                   )}
                                 </p>
-                                <p className="mt-1 text-xs text-gray-300">
+                                <p className="mt-1 text-xs text-[var(--foreground)]/85">
                                   {s.explanation}
                                 </p>
                               </div>
@@ -869,13 +869,13 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.studyGuide.importantSubtopics.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Important Subtopics
                           </h4>
                           <div className="mt-2 space-y-2">
                             {activeMaterial.content.studyGuide.importantSubtopics.map((sub, i) => (
-                              <div key={i} className="rounded-lg bg-white/[0.03] p-3">
-                                <span className="font-medium text-white">{sub.title}:</span>{" "}
+                              <div key={i} className="rounded-lg bg-[var(--surface-elevated)] p-3">
+                                <span className="font-medium text-[var(--foreground)]">{sub.title}:</span>{" "}
                                 {sub.summary}
                                 {sub.sourcePage && (
                                   <span className="ml-2 text-xs text-orange-400">
@@ -889,13 +889,13 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.studyGuide.examples.length > 0 && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Examples
                           </h4>
                           <div className="mt-2 space-y-2">
                             {activeMaterial.content.studyGuide.examples.map((ex, i) => (
-                              <div key={i} className="rounded-lg bg-white/[0.03] p-3">
-                                <span className="font-medium text-white">{ex.title}:</span>{" "}
+                              <div key={i} className="rounded-lg bg-[var(--surface-elevated)] p-3">
+                                <span className="font-medium text-[var(--foreground)]">{ex.title}:</span>{" "}
                                 {ex.detail}
                                 {ex.sourcePage && (
                                   <span className="ml-2 text-xs text-orange-400">
@@ -909,10 +909,10 @@ export default function StudyStudioPanel({
                       )}
                       {activeMaterial.content.studyGuide.chapterRecap && (
                         <section>
-                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-300">
+                          <h4 className="text-xs font-semibold uppercase tracking-wider text-orange-700 dark:text-orange-300">
                             Chapter Recap
                           </h4>
-                          <p className="mt-1.5 leading-relaxed text-gray-300">
+                          <p className="mt-1.5 leading-relaxed text-[var(--foreground)]/85">
                             {activeMaterial.content.studyGuide.chapterRecap}
                           </p>
                         </section>

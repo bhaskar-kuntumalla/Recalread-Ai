@@ -42,7 +42,7 @@ export default function ResetPasswordPage() {
             <CheckCircle2 size={28} />
           </div>
           <h2 className="mt-4 text-lg font-semibold">Password updated</h2>
-          <p className="mt-2 text-sm text-gray-400">Redirecting you back to RecallRead AI...</p>
+          <p className="mt-2 text-sm text-[var(--muted)]">Redirecting you back to RecallRead AI...</p>
           <Link href="/" className="mt-5 inline-flex rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-orange-500">
             Go to Workspace
           </Link>
@@ -50,25 +50,25 @@ export default function ResetPasswordPage() {
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">
           {error && (
-            <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+            <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
               {error}
             </div>
           )}
           <label className="block">
-            <span className="mb-2 block text-xs text-gray-400">New password</span>
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 focus-within:border-orange-500/50">
-              <Lock size={16} className="text-gray-500" />
+            <span className="mb-2 block text-xs text-[var(--muted)]">New password</span>
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 focus-within:border-orange-500/50">
+              <Lock size={16} className="text-[var(--muted)]" />
               <input
                 type={show ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                className="w-full bg-transparent text-sm outline-none placeholder:text-gray-600"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--muted)]/75"
               />
               <button
                 type="button"
                 onClick={() => setShow((s) => !s)}
-                className="text-gray-500 hover:text-gray-300"
+                className="text-[var(--muted)] hover:text-[var(--foreground)]"
                 aria-label={show ? "Hide password" : "Show password"}
               >
                 {show ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -76,15 +76,15 @@ export default function ResetPasswordPage() {
             </div>
           </label>
           <label className="block">
-            <span className="mb-2 block text-xs text-gray-400">Confirm new password</span>
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 focus-within:border-orange-500/50">
-              <Lock size={16} className="text-gray-500" />
+            <span className="mb-2 block text-xs text-[var(--muted)]">Confirm new password</span>
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-3 focus-within:border-orange-500/50">
+              <Lock size={16} className="text-[var(--muted)]" />
               <input
                 type={show ? "text" : "password"}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 placeholder="Repeat new password"
-                className="w-full bg-transparent text-sm outline-none placeholder:text-gray-600"
+                className="w-full bg-transparent text-sm outline-none placeholder:text-[var(--muted)]/75"
               />
             </div>
           </label>

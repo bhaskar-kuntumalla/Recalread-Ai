@@ -60,7 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="flex min-h-full flex-col bg-white text-zinc-900 dark:bg-[#09090b] dark:text-zinc-50">
+      <body className="flex min-h-full flex-col bg-white text-zinc-900 dark:bg-[var(--background)] dark:text-zinc-50">
         <ThemeProvider>
           <PwaRegister />
           <WorkspaceProvider>{children}</WorkspaceProvider>

@@ -42,14 +42,14 @@ export default function ForgotPasswordPage() {
             <CheckCircle2 size={28} />
           </div>
           <h2 className="mt-5 text-lg font-semibold">Check your email</h2>
-          <p className="mt-3 text-sm leading-7 text-gray-400">
-            If an account exists for <span className="text-gray-200">{email}</span>, a password reset link has been sent.
+          <p className="mt-3 text-sm leading-7 text-[var(--muted)]">
+            If an account exists for <span className="text-[var(--foreground)]">{email}</span>, a password reset link has been sent.
           </p>
           <div className="mt-6 space-y-3">
             <button
               type="button"
               onClick={() => setSent(false)}
-              className="w-full rounded-xl border border-white/10 px-4 py-3 text-sm text-gray-300 hover:bg-white/5"
+              className="w-full rounded-xl border border-[var(--border)] px-4 py-3 text-sm text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
             >
               Use a different email
             </button>
@@ -70,8 +70,8 @@ export default function ForgotPasswordPage() {
           )}
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Email address</span>
-            <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
-              <Mail size={16} className="text-zinc-400" />
+            <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[var(--background)]">
+              <Mail size={16} className="text-[var(--muted)]" />
               <input
                 type="email"
                 value={email}

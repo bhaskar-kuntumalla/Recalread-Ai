@@ -146,17 +146,17 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#09090b]">
+    <div className="flex-1 overflow-y-auto bg-[var(--background)]">
       <div className="mx-auto max-w-[1100px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
               <SlidersHorizontal size={14} /> PERSONALIZE YOUR WORKSPACE
             </div>
-            <h1 className="text-3xl font-semibold tracking-tight text-white">
+            <h1 className="text-3xl font-semibold tracking-tight text-[var(--foreground)]">
               Learning Profile &amp; Settings
             </h1>
-            <p className="mt-2 text-sm text-gray-500">
+            <p className="mt-2 text-sm text-[var(--muted)]">
               Saved locally in this browser. Used directly by RecallRead AI chat responses.
             </p>
           </div>
@@ -170,20 +170,20 @@ export default function SettingsPage() {
         </div>
 
         {savedNotice && (
-          <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200">
+          <div className="mt-4 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-700 dark:text-emerald-200">
             {savedNotice}
           </div>
         )}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <aside className="rounded-2xl border border-white/[0.07] bg-[#111113] p-3">
-            <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/[0.03] p-3">
+          <aside className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
+            <div className="mb-3 flex items-center gap-3 rounded-xl bg-[var(--surface-elevated)] p-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-700 text-base font-semibold text-white">
                 {(profile.displayName || "G").charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-white">{profile.displayName}</p>
-                <p className="truncate text-[11px] text-gray-500 capitalize">
+                <p className="truncate text-sm font-medium text-[var(--foreground)]">{profile.displayName}</p>
+                <p className="truncate text-[11px] text-[var(--muted)] capitalize">
                   {profile.difficulty} level
                 </p>
               </div>
@@ -198,8 +198,8 @@ export default function SettingsPage() {
                     onClick={() => setTab(t.name)}
                     className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
                       tab === t.name
-                        ? "bg-orange-500/15 text-orange-300"
-                        : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
+                        ? "bg-orange-500/15 text-orange-700 dark:text-orange-300"
+                        : "text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                     }`}
                   >
                     <Icon size={16} />
@@ -213,9 +213,9 @@ export default function SettingsPage() {
           <div className="space-y-5">
             {tab === "Profile" && (
               <div className="space-y-5">
-                <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-white/[0.08] dark:bg-[#111113] sm:p-6">
-                  <h2 className="text-base font-medium text-zinc-900 dark:text-zinc-50">Appearance</h2>
-                  <p className="mt-1 text-xs text-zinc-500">
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-white/[0.08] dark:bg-[var(--surface)] sm:p-6">
+                  <h2 className="text-base font-medium text-[var(--foreground)]">Appearance</h2>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     Choose Orange + White (Light), Black + Orange (Dark), or match your device setting.
                   </p>
                   <div className="mt-4 grid grid-cols-3 gap-2">
@@ -239,7 +239,7 @@ export default function SettingsPage() {
                           className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium transition ${
                             active
                               ? "border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400"
-                              : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-white/10 dark:bg-[#09090b] dark:text-zinc-300 dark:hover:bg-white/[0.05]"
+                              : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-white/10 dark:bg-[var(--background)] dark:text-zinc-300 dark:hover:bg-white/[0.05]"
                           }`}
                         >
                           <Icon size={14} />
@@ -250,23 +250,23 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
-                <h2 className="text-base font-medium text-white">My Learning Profile</h2>
-                <p className="mt-1 text-xs text-gray-500">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+                <h2 className="text-base font-medium text-[var(--foreground)]">My Learning Profile</h2>
+                <p className="mt-1 text-xs text-[var(--muted)]">
                   These settings tailor streaming AI explanations to how you learn best.
                 </p>
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1.5 block text-xs text-gray-400">Display name</span>
+                    <span className="mb-1.5 block text-xs text-[var(--muted)]">Display name</span>
                     <input
                       value={profile.displayName}
                       onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
-                      className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500/50"
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500/50"
                     />
                   </label>
                   <label className="block">
-                    <span className="mb-1.5 block text-xs text-gray-400">Explanation difficulty</span>
+                    <span className="mb-1.5 block text-xs text-[var(--muted)]">Explanation difficulty</span>
                     <select
                       value={profile.difficulty}
                       onChange={(e) =>
@@ -275,7 +275,7 @@ export default function SettingsPage() {
                           difficulty: e.target.value as ExplanationDifficulty,
                         })
                       }
-                      className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500/50"
+                      className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500/50"
                     >
                       <option value="beginner">Beginner</option>
                       <option value="intermediate">Intermediate</option>
@@ -285,22 +285,22 @@ export default function SettingsPage() {
                 </div>
 
                 <label className="mt-4 block">
-                  <span className="mb-1.5 block text-xs text-gray-400">
+                  <span className="mb-1.5 block text-xs text-[var(--muted)]">
                     Current learning topics (comma-separated)
                   </span>
                   <input
                     value={topicsDraft}
                     onChange={(e) => setTopicsDraft(e.target.value)}
                     placeholder="Cryptography, Machine Learning, Java"
-                    className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500/50"
+                    className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-orange-500/50"
                   />
                 </label>
 
                 <div className="mt-5 space-y-3">
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4">
+                  <div className="flex items-center justify-between gap-4 rounded-xl bg-[var(--surface-elevated)] p-4">
                     <div>
-                      <p className="text-sm text-white">Simple explanations</p>
-                      <p className="text-xs text-gray-500">Use plain language before technical jargon.</p>
+                      <p className="text-sm text-[var(--foreground)]">Simple explanations</p>
+                      <p className="text-xs text-[var(--muted)]">Use plain language before technical jargon.</p>
                     </div>
                     <Toggle
                       label="Toggle simple explanations"
@@ -310,10 +310,10 @@ export default function SettingsPage() {
                       }
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4">
+                  <div className="flex items-center justify-between gap-4 rounded-xl bg-[var(--surface-elevated)] p-4">
                     <div>
-                      <p className="text-sm text-white">Include concrete examples</p>
-                      <p className="text-xs text-gray-500">Ask AI to pair concepts with practical examples.</p>
+                      <p className="text-sm text-[var(--foreground)]">Include concrete examples</p>
+                      <p className="text-xs text-[var(--muted)]">Ask AI to pair concepts with practical examples.</p>
                     </div>
                     <Toggle
                       label="Toggle examples"
@@ -323,10 +323,10 @@ export default function SettingsPage() {
                       }
                     />
                   </div>
-                  <div className="flex items-center justify-between gap-4 rounded-xl bg-white/[0.03] p-4">
+                  <div className="flex items-center justify-between gap-4 rounded-xl bg-[var(--surface-elevated)] p-4">
                     <div>
-                      <p className="text-sm text-white">Step-by-step explanations</p>
-                      <p className="text-xs text-gray-500">Break complex topics into ordered steps.</p>
+                      <p className="text-sm text-[var(--foreground)]">Step-by-step explanations</p>
+                      <p className="text-xs text-[var(--muted)]">Break complex topics into ordered steps.</p>
                     </div>
                     <Toggle
                       label="Toggle step-by-step"
@@ -343,21 +343,21 @@ export default function SettingsPage() {
 
             {tab === "Goals & Reminders" && (
               <div className="space-y-5">
-                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
-                      <h2 className="text-base font-medium text-white">Daily Reading Goals</h2>
-                      <p className="mt-1 text-xs text-gray-500">
+                      <h2 className="text-base font-medium text-[var(--foreground)]">Daily Reading Goals</h2>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
                         Automatically tracked when you read pages in the PDF Reader.
                       </p>
                     </div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-200">
                       <Flame size={14} /> {streak} day streak
                     </div>
                   </div>
                   <div className="mt-5 grid gap-4 sm:grid-cols-2">
                     <label className="block">
-                      <span className="mb-1.5 block text-xs text-gray-400">
+                      <span className="mb-1.5 block text-xs text-[var(--muted)]">
                         Daily pages goal (today: {today.pages} pages)
                       </span>
                       <input
@@ -371,11 +371,11 @@ export default function SettingsPage() {
                             dailyPagesGoal: Math.max(1, Number(e.target.value) || 15),
                           })
                         }
-                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm text-[var(--foreground)]"
                       />
                     </label>
                     <label className="block">
-                      <span className="mb-1.5 block text-xs text-gray-400">Daily minutes goal</span>
+                      <span className="mb-1.5 block text-xs text-[var(--muted)]">Daily minutes goal</span>
                       <input
                         type="number"
                         min={5}
@@ -387,7 +387,7 @@ export default function SettingsPage() {
                             dailyMinutesGoal: Math.max(5, Number(e.target.value) || 30),
                           })
                         }
-                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white"
+                        className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] px-4 py-2.5 text-sm text-[var(--foreground)]"
                       />
                     </label>
                   </div>
@@ -401,19 +401,19 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-medium text-white">Reading &amp; Revision Reminders</h2>
-                      <p className="mt-1 text-xs text-gray-500">
-                        Browser notification permission: <strong className="text-gray-200">{notifPerm}</strong>. Closed-tab push notifications require backend scheduling (Supabase/cron).
+                      <h2 className="text-base font-medium text-[var(--foreground)]">Reading &amp; Revision Reminders</h2>
+                      <p className="mt-1 text-xs text-[var(--muted)]">
+                        Browser notification permission: <strong className="text-[var(--foreground)]">{notifPerm}</strong>. Closed-tab push notifications require backend scheduling (Supabase/cron).
                       </p>
                     </div>
                     {notifPerm !== "granted" && notifPerm !== "unsupported" && (
                       <button
                         type="button"
                         onClick={() => void requestNotifPermission()}
-                        className="rounded-xl border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-medium text-orange-200 hover:bg-orange-500/25"
+                        className="rounded-xl border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-medium text-orange-700 dark:text-orange-200 hover:bg-orange-500/25"
                       >
                         Enable browser notifications
                       </button>
@@ -426,12 +426,12 @@ export default function SettingsPage() {
                       value={remTitle}
                       onChange={(e) => setRemTitle(e.target.value)}
                       placeholder="Reminder title..."
-                      className="min-w-[160px] flex-1 rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white"
+                      className="min-w-[160px] flex-1 rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)]"
                     />
                     <select
                       value={remType}
                       onChange={(e) => setRemType(e.target.value as ReminderType)}
-                      className="rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white"
+                      className="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)]"
                     >
                       <option value="reading">Daily reading</option>
                       <option value="unfinished_book">Unfinished book</option>
@@ -444,7 +444,7 @@ export default function SettingsPage() {
                       type="time"
                       value={remTime}
                       onChange={(e) => setRemTime(e.target.value)}
-                      className="rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white"
+                      className="rounded-xl border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-xs text-[var(--foreground)]"
                     />
                     <button
                       type="button"
@@ -469,11 +469,11 @@ export default function SettingsPage() {
                       {profile.reminders.map((r) => (
                         <div
                           key={r.id}
-                          className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-4 py-3 text-xs"
+                          className="flex items-center justify-between gap-3 rounded-xl bg-[var(--surface-elevated)] px-4 py-3 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="truncate font-medium text-white">{r.title}</p>
-                            <p className="text-[11px] text-gray-500">
+                            <p className="truncate font-medium text-[var(--foreground)]">{r.title}</p>
+                            <p className="text-[11px] text-[var(--muted)]">
                               {r.type.replace("_", " ")} · {r.time}
                             </p>
                           </div>
@@ -486,7 +486,7 @@ export default function SettingsPage() {
                             <button
                               type="button"
                               onClick={() => setProfile(deleteReminder(r.id))}
-                              className="rounded p-1 text-gray-500 hover:text-red-300"
+                              className="rounded p-1 text-[var(--muted)] hover:text-red-300"
                               aria-label={`Delete reminder ${r.title}`}
                             >
                               <Trash2 size={13} />
@@ -502,29 +502,29 @@ export default function SettingsPage() {
 
             {tab === "Privacy & Cloud" && (
               <div className="space-y-5">
-                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
-                  <div className="flex items-center gap-2 text-sm font-medium text-white">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+                  <div className="flex items-center gap-2 text-sm font-medium text-[var(--foreground)]">
                     <Cloud size={16} className="text-orange-400" />
                     Supabase Cloud Sync &amp; Accounts
                   </div>
-                  <p className="mt-2 text-xs leading-5 text-gray-400">
+                  <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
                     {supabaseStatus.message}
                   </p>
                   {!supabaseStatus.configured ? (
-                    <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] leading-5 text-amber-200">
+                    <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] leading-5 text-amber-800 dark:text-amber-200">
                       Status: <strong>Supabase Configuration Required</strong>. Configure{" "}
                       <code>{supabaseStatus.missingEnvVars.join(", ")}</code> and apply the draft SQL migrations in <code>supabase/migrations/</code>.
                     </div>
                   ) : (
-                    <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] leading-5 text-emerald-200">
+                    <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] leading-5 text-emerald-700 dark:text-emerald-200">
                       Status: <strong>Supabase Env Configured</strong>. Migrations <code>0001</code>–<code>0006</code> power accounts, library, learning tools, and private PDF storage with automatic background sync.
                     </div>
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
-                  <h2 className="text-base font-medium text-white">Privacy &amp; Data Export</h2>
-                  <p className="mt-1 text-xs text-gray-500">
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6">
+                  <h2 className="text-base font-medium text-[var(--foreground)]">Privacy &amp; Data Export</h2>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     Export all local conversations, library metadata, notes, highlights, flashcards, and quiz attempts anytime.
                   </p>
                   <div className="mt-4 flex flex-wrap gap-3">
@@ -538,7 +538,7 @@ export default function SettingsPage() {
                         );
                         flash("Downloaded JSON backup.");
                       }}
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-gray-200 hover:bg-white/5"
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] px-4 py-2.5 text-xs text-[var(--foreground)] hover:bg-[var(--surface-elevated)]"
                     >
                       <Download size={14} /> Export All Data (JSON)
                     </button>
@@ -552,7 +552,7 @@ export default function SettingsPage() {
                         );
                         flash("Downloaded Markdown notes export.");
                       }}
-                      className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-gray-200 hover:bg-white/5"
+                      className="inline-flex items-center gap-2 rounded-xl border border-[var(--border)] px-4 py-2.5 text-xs text-[var(--foreground)] hover:bg-[var(--surface-elevated)]"
                     >
                       <Download size={14} /> Export Notes &amp; Highlights (Markdown)
                     </button>
@@ -560,14 +560,14 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="rounded-2xl border border-red-500/20 bg-red-500/[0.04] p-5 sm:p-6">
-                  <h2 className="text-base font-medium text-red-300">Danger Zone</h2>
-                  <p className="mt-1 text-xs text-gray-400">
+                  <h2 className="text-base font-medium text-red-700 dark:text-red-300">Danger Zone</h2>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
                     Clears all local RecallRead AI data (conversations, library books/images in IndexedDB, notes, highlights, flashcards, quizzes, and profile) from this browser only.
                   </p>
                   <button
                     type="button"
                     onClick={() => setConfirmClear(true)}
-                    className="mt-4 rounded-xl border border-red-500/30 px-4 py-2.5 text-xs font-medium text-red-300 hover:bg-red-500/10"
+                    className="mt-4 rounded-xl border border-red-500/30 px-4 py-2.5 text-xs font-medium text-red-700 dark:text-red-300 hover:bg-red-500/10"
                   >
                     Clear local browser data
                   </button>
@@ -588,17 +588,17 @@ export default function SettingsPage() {
           <div
             role="dialog"
             aria-modal="true"
-            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
           >
-            <h2 className="text-base font-semibold text-white">Clear all local data?</h2>
-            <p className="mt-2 text-xs leading-5 text-gray-400">
+            <h2 className="text-base font-semibold text-[var(--foreground)]">Clear all local data?</h2>
+            <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
               This permanently removes your local books, images, conversations, notes, highlights, flashcards, quizzes, and preferences from this browser. Export a backup first if needed.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmClear(false)}
-                className="rounded-xl border border-white/10 px-4 py-2 text-xs text-gray-300 hover:bg-white/5"
+                className="rounded-xl border border-[var(--border)] px-4 py-2 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
               >
                 Cancel
               </button>

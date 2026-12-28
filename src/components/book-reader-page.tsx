@@ -29,16 +29,16 @@ export default function BookReaderPage({
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-300">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-700 dark:text-orange-300">
         <BookOpen size={26} />
       </div>
-      <h2 className="text-2xl font-semibold text-white">Intelligent PDF Reader</h2>
-      <p className="mt-2 max-w-md text-xs leading-6 text-gray-400">
+      <h2 className="text-2xl font-semibold text-[var(--foreground)]">Intelligent PDF Reader</h2>
+      <p className="mt-2 max-w-md text-xs leading-6 text-[var(--muted)]">
         Choose a PDF from your Library to open the adjustable 70:30 split-screen Reader + contextual AI Chat.
       </p>
 
       {!hydrated ? (
-        <p className="mt-6 text-xs text-gray-500">Loading your books...</p>
+        <p className="mt-6 text-xs text-[var(--muted)]">Loading your books...</p>
       ) : books.length === 0 ? (
         <button
           type="button"
@@ -55,13 +55,13 @@ export default function BookReaderPage({
               <Link
                 key={b.id}
                 href={`/books/${b.id}/read${p ? `?page=${p.lastPage}` : ""}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111113] px-4 py-3 transition hover:border-orange-500/40"
+                className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 transition hover:border-orange-500/40"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <FileText size={18} className="shrink-0 text-orange-300" />
+                  <FileText size={18} className="shrink-0 text-orange-700 dark:text-orange-300" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-white">{b.title}</p>
-                    <p className="text-[11px] text-gray-500">
+                    <p className="truncate text-sm font-medium text-[var(--foreground)]">{b.title}</p>
+                    <p className="text-[11px] text-[var(--muted)]">
                       {p
                         ? `Last read: Page ${p.lastPage} (${p.percentComplete}%)`
                         : b.pageCount

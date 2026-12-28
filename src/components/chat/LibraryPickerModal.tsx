@@ -78,16 +78,16 @@ export default function LibraryPickerModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111113] shadow-2xl">
+      <div className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/15 text-orange-300">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/15 text-orange-700 dark:text-orange-300">
               <BookOpen size={16} />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-white">Open My Library</h2>
-              <p className="text-[11px] text-gray-400">
+              <h2 className="text-sm font-semibold text-[var(--foreground)]">Open My Library</h2>
+              <p className="text-[11px] text-[var(--muted)]">
                 Select one or more books to attach without re-uploading.
               </p>
             </div>
@@ -95,7 +95,7 @@ export default function LibraryPickerModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-gray-400 hover:bg-white/10 hover:text-white"
+            className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
             aria-label="Close library picker"
           >
             <X size={16} />
@@ -103,16 +103,16 @@ export default function LibraryPickerModal({
         </div>
 
         {/* Search */}
-        <div className="border-b border-white/[0.06] px-5 py-3">
+        <div className="border-b border-[var(--border)] px-5 py-3">
           <div className="relative">
-            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search books by title..."
               autoFocus
-              className="w-full rounded-xl border border-white/10 bg-[#09090b] py-2 pl-9 pr-3 text-xs text-white outline-none placeholder:text-gray-500 focus:border-orange-500/50"
+              className="w-full rounded-xl border border-[var(--border)] bg-[var(--background)] py-2 pl-9 pr-3 text-xs text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]/75 focus:border-orange-500/50"
             />
           </div>
         </div>
@@ -121,14 +121,14 @@ export default function LibraryPickerModal({
         <div className="min-h-[180px] flex-1 overflow-y-auto px-5 py-3">
           {books.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <BookOpen size={28} className="mb-2 text-gray-600" />
-              <p className="text-sm font-medium text-gray-300">No books in My Library yet</p>
-              <p className="mt-1 max-w-xs text-xs text-gray-500">
+              <BookOpen size={28} className="mb-2 text-[var(--muted)]/80" />
+              <p className="text-sm font-medium text-[var(--foreground)]/85">No books in My Library yet</p>
+              <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">
                 Upload PDFs from My Library or attach them directly using Files in the + menu.
               </p>
             </div>
           ) : filtered.length === 0 ? (
-            <p className="py-10 text-center text-xs text-gray-500">
+            <p className="py-10 text-center text-xs text-[var(--muted)]">
               No books match &ldquo;{query.trim()}&rdquo;.
             </p>
           ) : (
@@ -144,15 +144,15 @@ export default function LibraryPickerModal({
                     className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
                       checked
                         ? "border-orange-500/50 bg-orange-500/15"
-                        : "border-white/[0.08] bg-white/[0.02] hover:bg-white/[0.05]"
+                        : "border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-elevated)]"
                     }`}
                   >
-                    <div className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-[#09090b] text-orange-300">
+                    <div className="flex h-10 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--background)] text-orange-700 dark:text-orange-300">
                       <FileText size={16} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-white">{book.title}</p>
-                      <p className="mt-0.5 truncate text-[10px] text-gray-400">
+                      <p className="truncate text-xs font-medium text-[var(--foreground)]">{book.title}</p>
+                      <p className="mt-0.5 truncate text-[10px] text-[var(--muted)]">
                         PDF · {formatFileSize(book.fileSizeBytes)}
                         {book.pageCount ? ` · ${book.pageCount} pages` : ""}
                       </p>
@@ -161,7 +161,7 @@ export default function LibraryPickerModal({
                       className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
                         checked
                           ? "border-orange-400 bg-orange-600 text-white"
-                          : "border-white/20 bg-transparent"
+                          : "border-[var(--border)] bg-transparent"
                       }`}
                     >
                       {checked && <Check size={12} strokeWidth={2.5} />}
@@ -174,16 +174,16 @@ export default function LibraryPickerModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] px-5 py-3.5">
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <span className="text-[11px] text-gray-400">
+            <span className="text-[11px] text-[var(--muted)]">
               {selectedIds.size} selected
             </span>
             {selectedIds.size > 0 && (
               <button
                 type="button"
                 onClick={() => setSelectedIds(new Set())}
-                className="text-[11px] text-orange-300 hover:text-orange-200"
+                className="text-[11px] text-orange-700 dark:text-orange-300 hover:text-orange-200"
               >
                 Clear selection
               </button>
@@ -193,7 +193,7 @@ export default function LibraryPickerModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-white/10 px-3.5 py-2 text-xs text-gray-300 hover:bg-white/5"
+              className="rounded-xl border border-[var(--border)] px-3.5 py-2 text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
             >
               Cancel
             </button>

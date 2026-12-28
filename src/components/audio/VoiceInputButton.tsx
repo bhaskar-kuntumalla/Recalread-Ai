@@ -186,10 +186,10 @@ export default function VoiceInputButton({
       disabled={disabled || status === "transcribing"}
       className={`inline-flex items-center gap-1.5 rounded-lg p-2 text-xs transition ${
         status === "recording"
-          ? "bg-red-500/20 px-2.5 text-red-200 ring-1 ring-red-400/40 hover:bg-red-500/30"
+          ? "bg-red-500/20 px-2.5 text-red-700 dark:text-red-200 ring-1 ring-red-400/40 hover:bg-red-500/30"
           : status === "transcribing"
-            ? "bg-orange-500/15 px-2.5 text-orange-200"
-            : "text-gray-400 hover:bg-white/10 hover:text-white"
+            ? "bg-orange-500/15 px-2.5 text-orange-700 dark:text-orange-200"
+            : "text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
       } disabled:cursor-not-allowed disabled:opacity-50`}
       title={
         status === "recording"

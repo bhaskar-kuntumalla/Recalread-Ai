@@ -31,7 +31,7 @@ export default function SyncStatusBadge() {
 
   return (
     <div
-      className="inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-1 text-[11px] font-medium text-[var(--muted)]"
       role="status"
       aria-live="polite"
     >

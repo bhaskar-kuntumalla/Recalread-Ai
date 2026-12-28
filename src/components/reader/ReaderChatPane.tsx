@@ -235,14 +235,14 @@ export default function ReaderChatPane({
       : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#09090b]">
+    <div className="flex h-full min-h-0 flex-col bg-[var(--background)]">
       {/* Book-scoped conversation switcher + Voice Tutor toggle */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#111113] px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-3 py-2">
         <select
           value={activeConvId || "__new__"}
           onChange={(e) => setActiveConvId(e.target.value === "__new__" ? null : e.target.value)}
           aria-label="Book conversation"
-          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#09090b] px-2.5 py-1.5 text-xs text-gray-200 outline-none focus:border-orange-500/50"
+          className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-1.5 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
         >
           <option value="__new__">New chat for this book</option>
           {bookConvs.map((c) => (
@@ -258,8 +258,8 @@ export default function ReaderChatPane({
           disabled={!aiEligible}
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
             voiceTutorOpen
-              ? "border-orange-500/40 bg-orange-500/15 text-orange-200"
-              : "border-white/10 text-gray-300 hover:bg-white/10 hover:text-white"
+              ? "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-200"
+              : "border-[var(--border)] text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
           } disabled:cursor-not-allowed disabled:opacity-40`}
           title={aiEligible ? "Hands-Free Voice Tutor (Saaras + 105B + Bulbul)" : aiIneligibleReason}
           aria-pressed={voiceTutorOpen}
@@ -271,7 +271,7 @@ export default function ReaderChatPane({
         <button
           type="button"
           onClick={handleNewConversation}
-          className="rounded-lg border border-white/10 p-1.5 text-gray-300 hover:bg-white/10 hover:text-white"
+          className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
           title="New conversation for this book"
           aria-label="New book conversation"
         >
@@ -286,7 +286,7 @@ export default function ReaderChatPane({
               const next = reloadBookConvs();
               setActiveConvId(next[0]?.id ?? null);
             }}
-            className="rounded-lg border border-white/10 p-1.5 text-gray-400 hover:bg-white/10 hover:text-red-300"
+            className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
             title="Delete current book conversation"
             aria-label="Delete book conversation"
           >
@@ -297,14 +297,14 @@ export default function ReaderChatPane({
 
       {/* Voice Tutor Panel */}
       {voiceTutorOpen && (
-        <div className="shrink-0 border-b border-orange-500/20 bg-[#111113] px-3 py-3">
+        <div className="shrink-0 border-b border-orange-500/20 bg-[var(--surface)] px-3 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <Volume2 size={14} className="shrink-0 text-orange-400" />
-              <span className="truncate text-xs font-medium text-white">
+              <span className="truncate text-xs font-medium text-[var(--foreground)]">
                 Voice Tutor · {book.title}
               </span>
-              <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] text-orange-300">
+              <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] text-orange-700 dark:text-orange-300">
                 {tutorStage === "recording"
                   ? "Recording"
                   : tutorStage === "transcribing"
@@ -327,8 +327,8 @@ export default function ReaderChatPane({
                 aria-pressed={autoPlayVoice}
                 className={`rounded-md border px-2 py-0.5 text-[10px] transition ${
                   autoPlayVoice
-                    ? "border-orange-500/40 bg-orange-500/15 text-orange-200"
-                    : "border-white/10 bg-white/[0.03] text-gray-400"
+                    ? "border-orange-500/40 bg-orange-500/15 text-orange-700 dark:text-orange-200"
+                    : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--muted)]"
                 }`}
               >
                 Auto-play {autoPlayVoice ? "ON" : "OFF"}
@@ -336,7 +336,7 @@ export default function ReaderChatPane({
               <button
                 type="button"
                 onClick={handleNewConversation}
-                className="rounded-md border border-white/10 px-2 py-0.5 text-[10px] text-gray-300 hover:bg-white/10 hover:text-white"
+                className="rounded-md border border-[var(--border)] px-2 py-0.5 text-[10px] text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
               >
                 New session
               </button>
@@ -348,7 +348,7 @@ export default function ReaderChatPane({
                   setTutorAnswer(null);
                   setTutorStage("idle");
                 }}
-                className="rounded p-1 text-gray-400 hover:bg-white/10 hover:text-white"
+                className="rounded p-1 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                 aria-label="Close Voice Tutor"
               >
                 <X size={13} />
@@ -357,7 +357,7 @@ export default function ReaderChatPane({
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#09090b] px-2 py-1">
+            <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2 py-1">
               <VoiceInputButton
                 languageHint={chatLang}
                 disabled={!aiEligible || tutorStage === "answering"}
@@ -387,7 +387,7 @@ export default function ReaderChatPane({
                   }
                 }}
               />
-              <span className="text-[11px] text-gray-300">
+              <span className="text-[11px] text-[var(--foreground)]/85">
                 {tutorStage === "recording"
                   ? "Tap stop when finished"
                   : tutorStage === "transcribing"
@@ -396,7 +396,7 @@ export default function ReaderChatPane({
               </span>
             </div>
 
-            <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-[11px] text-gray-400">
+            <label className="ml-auto flex cursor-pointer items-center gap-1.5 text-[11px] text-[var(--muted)]">
               <input
                 type="checkbox"
                 checked={autoSendVoice}
@@ -414,7 +414,7 @@ export default function ReaderChatPane({
                 value={tutorDraft}
                 onChange={(e) => setTutorDraft(e.target.value)}
                 placeholder="Review or edit your spoken question..."
-                className="w-full resize-none rounded-lg border border-white/10 bg-[#09090b] px-2.5 py-2 text-xs text-gray-100 outline-none focus:border-orange-500/50"
+                className="w-full resize-none rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 py-2 text-xs text-[var(--foreground)] outline-none focus:border-orange-500/50"
               />
               <div className="flex items-center justify-end gap-2">
                 <button
@@ -423,7 +423,7 @@ export default function ReaderChatPane({
                     setTutorDraft("");
                     setTutorStage("idle");
                   }}
-                  className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-400 hover:bg-white/5 hover:text-white"
+                  className="rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11px] text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--foreground)]"
                 >
                   Clear
                 </button>
@@ -441,21 +441,21 @@ export default function ReaderChatPane({
           )}
 
           {tutorStage === "answering" && (
-            <div className="mt-2.5 flex items-center gap-2 text-xs text-orange-200">
+            <div className="mt-2.5 flex items-center gap-2 text-xs text-orange-700 dark:text-orange-200">
               <Loader2 size={13} className="animate-spin" />
               <span>Answering from &ldquo;{book.title}&rdquo; with Sarvam 105B...</span>
             </div>
           )}
 
           {tutorError && (
-            <p className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-200">
+            <p className="mt-2 rounded-lg border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-200">
               {tutorError}
             </p>
           )}
 
           {tutorAnswer && (
-            <div className="mt-2.5 rounded-lg border border-white/10 bg-[#09090b] p-2.5">
-              <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-orange-300">
+            <div className="mt-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)] p-2.5">
+              <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-orange-700 dark:text-orange-300">
                 Bulbul Spoken Answer
               </p>
               <ListenControls

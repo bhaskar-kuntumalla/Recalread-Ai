@@ -16,14 +16,14 @@ export default function ModuleLanguageBar({
   note?: string;
 }) {
   return (
-    <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
-      <div className="mb-2 flex items-center gap-2 text-[11px] text-gray-400">
-        <Globe size={13} className="text-orange-300" />
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-3">
+      <div className="mb-2 flex items-center gap-2 text-[11px] text-[var(--muted)]">
+        <Globe size={13} className="text-orange-700 dark:text-orange-300" />
         <span>{label}</span>
-        <span className="ml-auto text-[10px] text-gray-500">Current: {getLanguageLabel(value)}</span>
+        <span className="ml-auto text-[10px] text-[var(--muted)]">Current: {getLanguageLabel(value)}</span>
       </div>
       <LanguageSelector value={value} onChange={onChange} compact includeSameAsInput />
-      {note && <p className="mt-2 text-[10px] text-gray-500">{note}</p>}
+      {note && <p className="mt-2 text-[10px] text-[var(--muted)]">{note}</p>}
     </div>
   );
 }
