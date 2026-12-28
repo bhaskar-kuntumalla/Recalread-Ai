@@ -56,6 +56,7 @@ export default function ReaderChatPane({
   const [tutorDraft, setTutorDraft] = useState("");
   const [tutorError, setTutorError] = useState<string | null>(null);
   const [autoSendVoice, setAutoSendVoice] = useState(false);
+  const [autoPlayVoice, setAutoPlayVoice] = useState(true);
   const [voicePrompt, setVoicePrompt] = useState<{
     id: string;
     text: string;
@@ -119,7 +120,13 @@ export default function ReaderChatPane({
   }, [blobs, book.blobKey, book.fileName]);
 
   const handleNewConversation = () => {
+    awaitingVoiceAnswerRef.current = false;
     setActiveConvId(null);
+    setTutorStage("idle");
+    setTutorDraft("");
+    setTutorError(null);
+    setVoicePrompt(null);
+    setTutorAnswer(null);
   };
 
   const submitVoiceQuestion = useCallback(
@@ -258,19 +265,40 @@ export default function ReaderChatPane({
                             : "Ready"}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                awaitingVoiceAnswerRef.current = false;
-                setVoiceTutorOpen(false);
-                setTutorAnswer(null);
-                setTutorStage("idle");
-              }}
-              className="rounded p-1 text-gray-400 hover:bg-white/10 hover:text-white"
-              aria-label="Close Voice Tutor"
-            >
-              <X size={13} />
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAutoPlayVoice((v) => !v)}
+                aria-pressed={autoPlayVoice}
+                className={`rounded-md border px-2 py-0.5 text-[10px] transition ${
+                  autoPlayVoice
+                    ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
+                    : "border-white/10 bg-white/[0.03] text-gray-400"
+                }`}
+              >
+                Auto-play {autoPlayVoice ? "ON" : "OFF"}
+              </button>
+              <button
+                type="button"
+                onClick={handleNewConversation}
+                className="rounded-md border border-white/10 px-2 py-0.5 text-[10px] text-gray-300 hover:bg-white/10 hover:text-white"
+              >
+                New session
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  awaitingVoiceAnswerRef.current = false;
+                  setVoiceTutorOpen(false);
+                  setTutorAnswer(null);
+                  setTutorStage("idle");
+                }}
+                className="rounded p-1 text-gray-400 hover:bg-white/10 hover:text-white"
+                aria-label="Close Voice Tutor"
+              >
+                <X size={13} />
+              </button>
+            </div>
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -378,7 +406,7 @@ export default function ReaderChatPane({
               <ListenControls
                 text={tutorAnswer.content}
                 defaultLanguageCode={defaultSpeechLang}
-                autoPlayKey={tutorAnswer.id}
+                autoPlayKey={autoPlayVoice ? tutorAnswer.id : undefined}
                 label="Speak answer"
               />
             </div>
