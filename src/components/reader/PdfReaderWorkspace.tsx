@@ -22,6 +22,7 @@ import { generateId } from "@/lib/conversation-utils";
 import { formatFileSize } from "@/lib/file-validation";
 import { recordReadingActivity } from "@/lib/learning-profile";
 import { getBlobStore, getLibraryRepository } from "@/lib/repositories";
+import { ensureBookBlob } from "@/lib/cloud-library-sync";
 import {
   addBookmark,
   addHighlight,
@@ -177,7 +178,7 @@ export default function PdfReaderWorkspace({
     });
 
     if (loadedBook) {
-      void blobs.getBlob(loadedBook.blobKey).then((fetched) => {
+      void ensureBookBlob(loadedBook.blobKey, loadedBook.documentId).then((fetched) => {
         if (cancelled) return;
         if (!fetched) {
           setMissingBlob(true);

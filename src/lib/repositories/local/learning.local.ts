@@ -601,6 +601,14 @@ export function addStudyMaterial(input: {
   if (!safeWriteLearningStore({ ...store, studyMaterials: nextMaterials })) {
     return null;
   }
+  fireCloudLearningSync("summaries", "upsert", {
+    id: record.id,
+    book_id: record.bookId,
+    scope: `studio:${record.materialType}`,
+    label: record.title,
+    content: JSON.stringify(record.content),
+    created_at: record.createdAt,
+  });
   return record;
 }
 
@@ -646,3 +654,60 @@ export function deleteStudyMaterial(id: string): boolean {
   if (nextList.length === existingList.length) return false;
   return safeWriteLearningStore({ ...store, studyMaterials: nextList });
 }
+
+function fireCloudLearningSync(
+  table: string,
+  op: "upsert" | "delete",
+  payload: Record<string, unknown> | string,
+): void {
+  if (typeof window === "undefined") return;
+  const body =
+    op === "delete"
+      ? { table, op: "delete", id: String(payload) }
+      : { table, op: "upsert", record: payload };
+  void fetch("/api/cloud/learning", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => undefined);
+}
+
+export async function hydrateLearningFromCloud(): Promise<boolean> {
+  if (!canUseStorage()) return false;
+  try {
+    const res = await fetch("/api/cloud/learning", { cache: "no-store" });
+    if (!res.ok) return false;
+    const data = (await res.json()) as {
+      ok?: boolean;
+      flashcards?: Array<Record<string, unknown>>;
+      quizzes?: Array<Record<string, unknown>>;
+      quizAttempts?: Array<Record<string, unknown>>;
+    };
+    if (!data.ok) return false;
+    const store = readLearningStore();
+    const fcIds = new Set(store.flashcards.map((f) => f.id));
+    for (const r of data.flashcards ?? []) {
+      const id = String(r.id ?? "");
+      if (!id || fcIds.has(id)) continue;
+      store.flashcards.push({
+        id,
+        bookId: (r.book_id as string | null) ?? null,
+        question: String(r.question ?? ""),
+        answer: String(r.answer ?? ""),
+        explanation: String(r.explanation ?? ""),
+        sourcePage: typeof r.source_page === "number" ? r.source_page : null,
+        mastery: (r.mastery as FlashcardMastery) ?? "new",
+        reviewCount: typeof r.review_count === "number" ? r.review_count : 0,
+        lastReviewedAt: (r.last_reviewed_at as string | null) ?? null,
+        createdAt: String(r.created_at ?? new Date().toISOString()),
+        updatedAt: String(r.updated_at ?? new Date().toISOString()),
+      });
+    }
+    safeWriteLearningStore(store);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export { fireCloudLearningSync };

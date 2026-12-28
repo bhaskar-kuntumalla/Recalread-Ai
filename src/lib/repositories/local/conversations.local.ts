@@ -319,3 +319,29 @@ export class LocalConversationRepository implements ConversationRepository {
     return { ok: save.ok, data: next, storageWarning: save.warning };
   }
 }
+
+export function fireCloudConversationSync(
+  op: "upsert_conversation" | "upsert_message" | "delete_conversation",
+  payload: Record<string, unknown> | string,
+): void {
+  if (typeof window === "undefined") return;
+  const body =
+    op === "delete_conversation"
+      ? { op, id: String(payload) }
+      : { op, record: payload };
+  void fetch("/api/cloud/conversations", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).catch(() => undefined);
+}
+
+export async function hydrateConversationsFromCloud(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  try {
+    const res = await fetch("/api/cloud/conversations", { cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

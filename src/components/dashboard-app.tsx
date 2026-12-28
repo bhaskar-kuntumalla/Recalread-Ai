@@ -26,6 +26,9 @@ import {
   X,
 } from "lucide-react";
 import AnalyticsPage from "@/components/analytics-page";
+import { migrateLocalDataToCloud } from "@/lib/cloud-migration";
+import { hydrateLearningFromCloud } from "@/lib/repositories/local/learning.local";
+import { hydrateConversationsFromCloud } from "@/lib/repositories/local/conversations.local";
 import MigrationBanner from "@/components/auth/MigrationBanner";
 import BookReaderPage from "@/components/book-reader-page";
 import ChatWorkspace from "@/components/chat/ChatWorkspace";
@@ -68,6 +71,12 @@ export default function DashboardApp({
   initialConversationId?: string | null;
 }) {
   const router = useRouter();
+
+  useEffect(() => {
+    void migrateLocalDataToCloud().then(() =>
+      Promise.all([hydrateLearningFromCloud(), hydrateConversationsFromCloud()]),
+    );
+  }, []);
   const repo = getConversationRepository();
 
   const [activePage, setActivePage] = useState("New Chat");

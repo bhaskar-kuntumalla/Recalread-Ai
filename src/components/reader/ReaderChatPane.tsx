@@ -15,6 +15,7 @@ import {
 import type { ExplanationStyle } from "@/lib/languages";
 import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
 import { getBlobStore, getConversationRepository } from "@/lib/repositories";
+import { ensureBookBlob } from "@/lib/cloud-library-sync";
 import type { BookRecord, ConversationRecord } from "@/lib/repositories/types";
 
 type VoiceTutorStage =
@@ -114,7 +115,7 @@ export default function ReaderChatPane({
       : `Readable here. AI Document Chat currently supports PDFs up to 20 MB.`;
 
   const loadBookFile = useCallback(async (): Promise<File | null> => {
-    const blob = await blobs.getBlob(book.blobKey);
+    const blob = await ensureBookBlob(book.blobKey, book.documentId);
     if (!blob) return null;
     return new File([blob], book.fileName, { type: "application/pdf" });
   }, [blobs, book.blobKey, book.fileName]);
