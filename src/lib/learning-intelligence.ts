@@ -570,12 +570,15 @@ function parsePrismOutputs(
   const rawScore = Number(readinessAns.score);
   if (
     !Number.isFinite(rawScore) ||
-    rawScore < 1 ||
-    rawScore > READINESS_CRITERIA.length
+    rawScore < 0 ||
+    rawScore > READINESS_CRITERIA.length - 1
   ) {
     return null;
   }
-  const scoreIndex = Math.round(rawScore) - 1;
+  const scoreIndex = Math.min(
+    READINESS_CRITERIA.length - 1,
+    Math.max(0, Math.round(rawScore)),
+  );
   const readinessLabel =
     READINESS_CRITERIA[scoreIndex]?.split(":")[0] ?? "Developing";
 
@@ -600,7 +603,7 @@ function parsePrismOutputs(
 
   return {
     readiness: {
-      score: Math.round(rawScore),
+      score: scoreIndex + 1,
       label: readinessLabel,
       confidence:
         typeof readinessAns.confidence === "number"
