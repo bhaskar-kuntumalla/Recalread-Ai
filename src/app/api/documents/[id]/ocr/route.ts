@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { applyGuestSessionCookie, resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { UUID_PATTERN, getOwnedDocument, jsonError } from "@/lib/pdf-documents";
 import { DEFAULT_OCR_LANGUAGE, getOcrProgress, runOcrStep } from "@/lib/pdf-ocr-orchestrator";
@@ -20,8 +20,9 @@ function resolveLanguage(raw: unknown): string | null {
 async function ownedOrResponse(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
   if (!UUID_PATTERN.test(id)) return { response: jsonError("Document not found.", 404) };
-  const owner = await resolveAuthenticatedDocumentOwner(request);
-  if (owner.issuedToken) return { response: jsonError("Document not found.", 404) };
+  const auth = await requireAuthenticatedUser(request);
+  if (!auth.ok) return { response: auth.response };
+  const owner = auth.owner;
   let service;
   try {
     service = getServiceSupabase();
@@ -87,7 +88,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
       { state: outcome.state, progress: outcome.progress, message: outcome.message },
       { headers: { "Cache-Control": "no-store" } }
     );
-    applyGuestSessionCookie(response, ctx.owner);
     return response;
   } catch {
     // Internal details are not returned. The next step resumes from the saved chunk states.

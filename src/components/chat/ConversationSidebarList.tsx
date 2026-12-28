@@ -102,7 +102,7 @@ export default function ConversationSidebarList({
                     return (
                       <div
                         key={conv.id}
-                        className="flex items-center gap-1 rounded-lg border border-violet-500/35 bg-violet-500/10 px-2 py-1.5"
+                        className="flex items-center gap-1 rounded-lg border border-orange-500/35 bg-orange-500/10 px-2 py-1.5"
                       >
                         <input
                           type="text"
@@ -178,7 +178,7 @@ export default function ConversationSidebarList({
                       key={conv.id}
                       className={`group flex items-center gap-1 rounded-lg px-2 py-1.5 text-left text-xs transition ${
                         isActive
-                          ? "bg-violet-500/15 text-violet-200"
+                          ? "bg-orange-500/15 text-orange-200"
                           : "text-gray-400 hover:bg-white/[0.04] hover:text-gray-200"
                       }`}
                     >
@@ -189,7 +189,7 @@ export default function ConversationSidebarList({
                         title={conv.title}
                       >
                         {conv.contextType === "book" ? (
-                          <FileText size={13} className="shrink-0 text-violet-300/80" />
+                          <FileText size={13} className="shrink-0 text-orange-300/80" />
                         ) : (
                           <MessageSquare size={13} className="shrink-0 opacity-70" />
                         )}
@@ -238,7 +238,7 @@ export default function ConversationSidebarList({
         <button
           type="button"
           onClick={onViewAll}
-          className="mt-1 block w-full rounded-lg px-2 py-1 text-left text-[11px] text-violet-300/80 hover:bg-white/[0.03] hover:text-violet-200"
+          className="mt-1 block w-full rounded-lg px-2 py-1 text-left text-[11px] text-orange-300/80 hover:bg-white/[0.03] hover:text-orange-200"
         >
           Manage all history →
         </button>

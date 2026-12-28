@@ -18,7 +18,7 @@ export default function ModuleLanguageBar({
   return (
     <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
       <div className="mb-2 flex items-center gap-2 text-[11px] text-gray-400">
-        <Globe size={13} className="text-violet-300" />
+        <Globe size={13} className="text-orange-300" />
         <span>{label}</span>
         <span className="ml-auto text-[10px] text-gray-500">Current: {getLanguageLabel(value)}</span>
       </div>

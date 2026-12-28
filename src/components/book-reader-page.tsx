@@ -29,7 +29,7 @@ export default function BookReaderPage({
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-12 text-center">
-      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/15 text-violet-300">
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/15 text-orange-300">
         <BookOpen size={26} />
       </div>
       <h2 className="text-2xl font-semibold text-white">Intelligent PDF Reader</h2>
@@ -43,7 +43,7 @@ export default function BookReaderPage({
         <button
           type="button"
           onClick={onOpenLibrary}
-          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500"
+          className="mt-6 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-orange-500"
         >
           <Library size={16} /> Upload a PDF in My Library
         </button>
@@ -55,10 +55,10 @@ export default function BookReaderPage({
               <Link
                 key={b.id}
                 href={`/books/${b.id}/read${p ? `?page=${p.lastPage}` : ""}`}
-                className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#121620] px-4 py-3 transition hover:border-violet-500/40"
+                className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111113] px-4 py-3 transition hover:border-orange-500/40"
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <FileText size={18} className="shrink-0 text-violet-300" />
+                  <FileText size={18} className="shrink-0 text-orange-300" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-white">{b.title}</p>
                     <p className="text-[11px] text-gray-500">
@@ -70,7 +70,7 @@ export default function BookReaderPage({
                     </p>
                   </div>
                 </div>
-                <span className="shrink-0 rounded-lg bg-violet-600/90 px-3 py-1.5 text-xs font-medium text-white">
+                <span className="shrink-0 rounded-lg bg-orange-600/90 px-3 py-1.5 text-xs font-medium text-white">
                   {p && p.lastPage > 1 ? "Continue" : "Read"}
                 </span>
               </Link>

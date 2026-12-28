@@ -1,3 +1,4 @@
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { NextRequest, NextResponse } from "next/server";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -35,19 +36,23 @@ function jsonError(message: string, status = 400) {
  * and any unrecognized tags.
  */
 function sanitizeNoteHtml(input: string): string {
-  const withoutDangerousBlocks = input
-    .replace(/<(script|style|iframe|object|embed|svg|math)[\s\S]*?<\/\1>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "");
-
-  return withoutDangerousBlocks
-    .replace(/<\/?([a-zA-Z0-9]+)(?:\s[^>]*)?\/?>/g, (match, rawTag: string) => {
-      const tag = rawTag.toLowerCase();
-      if (!ALLOWED_TAGS.has(tag)) return "";
-      const isClosing = match.startsWith("</");
-      if (tag === "br") return "<br>";
-      return isClosing ? `</${tag}>` : `<${tag}>`;
-    })
-    .trim();
+  let clean = input;
+  for (let i = 0; i < 3; i++) {
+    const next = clean
+      .replace(/<(script|style|iframe|object|embed|svg|math)(?=[\s/>])[\s\S]*?<\/\1\s*>/gi, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<\/?([a-zA-Z0-9]+)(?:[\s/][^>]*)?>/g, (match, rawTag: string) => {
+        const tag = rawTag.toLowerCase();
+        if (!ALLOWED_TAGS.has(tag)) return "";
+        const isClosing = match.startsWith("</");
+        if (tag === "br") return "<br>";
+        return isClosing ? `</${tag}>` : `<${tag}>`;
+      })
+      .replace(/<[a-zA-Z/!][^>]*$/g, "");
+    if (next === clean) break;
+    clean = next;
+  }
+  return clean.trim();
 }
 
 function escapeHtml(text: string): string {
@@ -77,6 +82,9 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 }
 
 export async function POST(request: NextRequest) {
+  const authCheck = await requireAuthenticatedUser(request);
+  if (!authCheck.ok) return authCheck.response;
+
   const limited = await enforceRateLimit(request, "ai");
   if (limited) return limited;
 

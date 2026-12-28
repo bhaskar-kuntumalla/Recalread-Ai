@@ -1,3 +1,4 @@
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { NextRequest, NextResponse } from "next/server";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -67,16 +68,11 @@ function pickString(...values: unknown[]): string | null {
 }
 
 export async function POST(request: NextRequest) {
+  const authCheck = await requireAuthenticatedUser(request);
+  if (!authCheck.ok) return authCheck.response;
+
   const limited = await enforceRateLimit(request, "light");
   if (limited) return limited;
-
-  const apiKey = process.env.SARVAM_API_KEY;
-  if (!apiKey) {
-    return jsonError(
-      "Translation service is not configured. Please add SARVAM_API_KEY on the server.",
-      500
-    );
-  }
 
   let body: TranslateBody;
   try {
@@ -144,6 +140,14 @@ export async function POST(request: NextRequest) {
   const speakerGender = pickString(body.speakerGender, body.speaker_gender);
   if (speakerGender && speakerGender !== "Male" && speakerGender !== "Female") {
     return jsonError("Unsupported speaker gender.");
+  }
+
+  const apiKey = process.env.SARVAM_API_KEY;
+  if (!apiKey) {
+    return jsonError(
+      "Translation service is not configured. Please add SARVAM_API_KEY on the server.",
+      500
+    );
   }
 
   const payload: Record<string, unknown> = {

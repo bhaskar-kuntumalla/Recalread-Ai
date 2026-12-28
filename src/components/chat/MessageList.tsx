@@ -47,13 +47,13 @@ export default function MessageList({
   const speechLang = mapAppLanguageToSarvamCode(chatLang) ?? undefined;
 
   return (
-    <div className="mx-auto w-full max-w-[790px] space-y-8 py-8">
+    <div className="mx-auto w-full min-w-0 max-w-[780px] space-y-7 py-6 sm:space-y-8 sm:py-8">
       {messages.map((message, index) => {
         if (message.role === "user") {
           const atts = message.attachments ?? [];
           return (
             <div key={message.id} className="flex justify-end">
-              <div className="max-w-[85%] rounded-2xl bg-violet-600 px-4 py-2.5 text-[14.5px] leading-7 text-white shadow-sm">
+              <div className="max-w-[85%] rounded-2xl bg-orange-600 px-4 py-2.5 text-[14.5px] leading-7 text-white shadow-sm">
                 {atts.length > 0 && (
                   <div className="mb-2 flex flex-wrap gap-2">
                     {atts.map((att) =>
@@ -71,7 +71,7 @@ export default function MessageList({
                             />
                           ) : (
                             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white/10">
-                              <ImageIcon size={15} className="text-violet-100" />
+                              <ImageIcon size={15} className="text-orange-100" />
                             </div>
                           )}
                           <span className="max-w-[160px] truncate text-xs font-medium text-white">
@@ -84,9 +84,9 @@ export default function MessageList({
                           className="flex items-center gap-2 rounded-xl border border-white/20 bg-black/20 px-2.5 py-1.5"
                         >
                           {att.kind === "library_book" ? (
-                            <BookOpen size={14} className="shrink-0 text-violet-100" />
+                            <BookOpen size={14} className="shrink-0 text-orange-100" />
                           ) : (
-                            <FileText size={14} className="shrink-0 text-violet-100" />
+                            <FileText size={14} className="shrink-0 text-orange-100" />
                           )}
                           <span className="max-w-[190px] truncate text-xs font-medium text-white">
                             {att.name}
@@ -97,7 +97,7 @@ export default function MessageList({
                   </div>
                 )}
                 {atts.length === 0 && message.meta && (
-                  <p className="mb-1 text-[10px] text-violet-100/80">{message.meta}</p>
+                  <p className="mb-1 text-[10px] text-orange-100/80">{message.meta}</p>
                 )}
                 <p className="whitespace-pre-wrap break-words">{message.content}</p>
               </div>
@@ -127,7 +127,7 @@ export default function MessageList({
       })}
       {isBusy && !streamingMessageId && (
         <div className="flex items-center gap-2.5 pl-1 text-xs text-gray-400" role="status" aria-live="polite">
-          <Loader2 size={14} className="shrink-0 text-violet-300 motion-safe:animate-spin" />
+          <Loader2 size={14} className="shrink-0 text-orange-300 motion-safe:animate-spin" />
           <span>{loadingStatusText || "Thinking..."}</span>
         </div>
       )}

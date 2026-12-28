@@ -111,10 +111,10 @@ export default function ExplainInMyLanguagePanel({
   };
 
   return (
-    <div className="rounded-2xl border border-violet-500/20 bg-[#121722] shadow-2xl">
+    <div className="rounded-2xl border border-orange-500/20 bg-[#121722] shadow-2xl">
       <div className="flex items-start justify-between gap-3 border-b border-white/[0.07] px-4 py-4">
         <div>
-          <div className="flex items-center gap-2 text-sm font-medium"><Sparkles size={15} className="text-violet-400" /> Explain in My Language <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200">Sarvam 105B</span></div>
+          <div className="flex items-center gap-2 text-sm font-medium"><Sparkles size={15} className="text-orange-400" /> Explain in My Language <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] text-orange-200">Sarvam 105B</span></div>
           <p className="mt-1 text-[11px] text-gray-500">Original source is unchanged. Live multilingual explanations powered by Sarvam AI.</p>
         </div>
         <button onClick={onClose} className="rounded-lg p-1.5 text-gray-500 hover:bg-white/5 hover:text-white" aria-label="Close explanation panel"><X size={16} /></button>
@@ -125,7 +125,7 @@ export default function ExplainInMyLanguagePanel({
           <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
             <p className="text-[10px] font-semibold uppercase tracking-[1.4px] text-gray-500">Original selected text</p>
             <p className="mt-2 max-h-32 overflow-y-auto text-xs leading-6 text-gray-300">{text || "No text selected."}</p>
-            {sourceLabel && <p className="mt-2 text-[10px] text-violet-300">Source: {sourceLabel}</p>}
+            {sourceLabel && <p className="mt-2 text-[10px] text-orange-300">Source: {sourceLabel}</p>}
           </div>
 
           <LanguageSelector label="Response language" value={targetLanguage} onChange={(v) => { setTargetLanguage(v); run(action, v, style); }} />
@@ -141,18 +141,18 @@ export default function ExplainInMyLanguagePanel({
                 ["example", "Real-life example"],
                 ["summarize", "Summarize"],
               ].map(([id, label]) => (
-                <button key={id} onClick={() => run(id as ExplainAction)} className={`rounded-lg border px-3 py-2 text-[11px] transition ${action === id ? "border-violet-500/40 bg-violet-500/10 text-violet-200" : "border-white/10 bg-white/[0.02] text-gray-300 hover:bg-white/[0.05]"}`}>{label}</button>
+                <button key={id} onClick={() => run(id as ExplainAction)} className={`rounded-lg border px-3 py-2 text-[11px] transition ${action === id ? "border-orange-500/40 bg-orange-500/10 text-orange-200" : "border-white/10 bg-white/[0.02] text-gray-300 hover:bg-white/[0.05]"}`}>{label}</button>
               ))}
             </div>
           </div>
 
-          <button onClick={() => void run(action)} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-3 py-2.5 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-50">{loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {loading ? "Generating..." : "Explain with Sarvam AI"}</button>
+          <button onClick={() => void run(action)} disabled={loading} className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-3 py-2.5 text-xs font-medium text-white hover:bg-orange-500 disabled:opacity-50">{loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} {loading ? "Generating..." : "Explain with Sarvam AI"}</button>
         </div>
 
         <div className="space-y-4">
-          <div className="rounded-xl border border-white/[0.07] bg-[#0f131b] p-4">
+          <div className="rounded-xl border border-white/[0.07] bg-[#0c0c0e] p-4">
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-gray-400">
-              <span className="rounded-full bg-violet-500/10 px-2 py-1 text-violet-300"><Languages size={11} className="mr-1 inline" />{getLanguageLabel(result.targetLanguage)}</span>
+              <span className="rounded-full bg-orange-500/10 px-2 py-1 text-orange-300"><Languages size={11} className="mr-1 inline" />{getLanguageLabel(result.targetLanguage)}</span>
               <span className="rounded-full bg-white/[0.05] px-2 py-1">{actionLabel}</span>
               <span className="rounded-full bg-white/[0.05] px-2 py-1">{style.replace(/_/g, " ")}</span>
             </div>

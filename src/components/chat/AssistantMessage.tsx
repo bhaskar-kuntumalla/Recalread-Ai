@@ -49,25 +49,25 @@ export default function AssistantMessage({
   };
 
   return (
-    <article className="flex gap-3.5">
-      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-600/90 text-white shadow-sm shadow-violet-900/30">
-        <Sparkles size={15} />
+    <article className="group flex gap-3.5">
+      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-orange-500/25 bg-orange-500/10 text-orange-600 dark:text-orange-400">
+        <Sparkles size={14} />
       </div>
 
-      {/* ChatGPT-style unboxed conversational flow */}
+      {/* Perplexity/Notion-style unboxed conversational flow */}
       <div className="min-w-0 flex-1">
         {(message.documentName || message.meta) && (
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             {message.documentName && (
-              <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-violet-500/20 bg-violet-500/10 px-2 py-0.5 text-[10px] font-medium text-violet-200">
+              <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:text-orange-200">
                 <FileText size={10} className="shrink-0" />
                 <span className="truncate">PDF: {message.documentName}</span>
               </span>
             )}
             {message.meta && (
               <span
-                className={`text-[10px] uppercase tracking-[1.1px] ${
-                  isError ? "text-red-300/90" : "text-gray-500"
+                className={`text-[11px] ${
+                  isError ? "text-red-500 dark:text-red-300/90" : "text-[#64748B] dark:text-[#A1A1AA]"
                 }`}
               >
                 {message.meta}
@@ -107,29 +107,31 @@ export default function AssistantMessage({
               />
             ) : isStreaming ? (
               <span className="inline-flex items-center gap-1.5 text-sm text-gray-400">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-violet-400" />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-orange-400" />
                 Thinking...
               </span>
             ) : null}
 
             {isStreaming && message.content && (
               <span
-                className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-violet-400 align-middle"
+                className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-orange-400 align-middle"
                 aria-hidden="true"
               />
             )}
 
-            <MessageActionBar
-              content={message.content}
-              speechLanguageCode={speechLanguageCode}
-              isStreaming={isStreaming}
-              disableActions={isBusy}
-              translateOpen={translateOpen}
-              onToggleTranslate={onToggleTranslate}
-              onRegenerate={onRegenerate}
-              onSaveToNotes={onSaveToNotes}
-              onFollowUp={onFollowUp}
-            />
+            <div className="transition-opacity duration-150 md:opacity-75 md:group-hover:opacity-100 md:focus-within:opacity-100">
+              <MessageActionBar
+                content={message.content}
+                speechLanguageCode={speechLanguageCode}
+                isStreaming={isStreaming}
+                disableActions={isBusy}
+                translateOpen={translateOpen}
+                onToggleTranslate={onToggleTranslate}
+                onRegenerate={onRegenerate}
+                onSaveToNotes={onSaveToNotes}
+                onFollowUp={onFollowUp}
+              />
+            </div>
 
             {translateOpen && !isStreaming && (
               <div className="mt-3">
@@ -165,10 +167,10 @@ export default function AssistantMessage({
                       <div
                         key={`${s.page}-${si}`}
                         className={`rounded-md px-2 py-1 text-xs leading-5 transition ${
-                          active ? "bg-violet-500/10 text-gray-200" : "text-gray-400"
+                          active ? "bg-orange-500/10 text-gray-200" : "text-gray-400"
                         }`}
                       >
-                        <span className="mr-2 inline-flex rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-200">
+                        <span className="mr-2 inline-flex rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-200">
                           Page {s.page}
                         </span>
                         <span>{s.excerpt}</span>

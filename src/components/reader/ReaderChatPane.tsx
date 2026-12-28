@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Loader2, Mic, Plus, Send, Trash2, Volume2, X } from "lucide-react";
 import ChatWorkspace from "@/components/chat/ChatWorkspace";
 import ListenControls from "@/components/audio/ListenControls";
@@ -14,7 +15,8 @@ import {
 } from "@/lib/language-preferences";
 import type { ExplanationStyle } from "@/lib/languages";
 import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
-import { getBlobStore, getConversationRepository } from "@/lib/repositories";
+import { getConversationRepository } from "@/lib/repositories";
+import { hydrateConversationsFromCloud } from "@/lib/repositories/local/conversations.local";
 import { ensureBookBlob } from "@/lib/cloud-library-sync";
 import type { BookRecord, ConversationRecord } from "@/lib/repositories/types";
 import { setActiveStorageScope } from "@/lib/storage-scope";
@@ -42,13 +44,11 @@ export default function ReaderChatPane({
   externalPrompt?: { id: string; text: string; autoSend?: boolean } | null;
   onExternalPromptConsumed?: () => void;
 }) {
+  const router = useRouter();
   const convRepo = getConversationRepository();
-  const blobs = getBlobStore();
 
   const [bookConvs, setBookConvs] = useState<ConversationRecord[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(null);
-  const [authResolved, setAuthResolved] = useState(false);
-  const [isGuest, setIsGuest] = useState(false);
   const [chatLang, setChatLang] = useState(DEFAULT_LANGUAGE_PREFERENCES.responseLanguage);
   const [chatStyle, setChatStyle] = useState<ExplanationStyle>(
     DEFAULT_LANGUAGE_PREFERENCES.explanationStyle
@@ -84,9 +84,12 @@ export default function ReaderChatPane({
 
     const applyUser = (nextUserId: string | null) => {
       if (cancelled) return;
+      if (!nextUserId) {
+        setActiveStorageScope(null);
+        router.replace("/login");
+        return;
+      }
       setActiveStorageScope(nextUserId);
-      setIsGuest(nextUserId === null);
-      setAuthResolved(true);
       const list = reloadBookConvs();
       setActiveConvId((prev) => {
         if (prev && list.some((c) => c.id === prev)) return prev;
@@ -94,10 +97,20 @@ export default function ReaderChatPane({
           initialConvId && list.some((c) => c.id === initialConvId) ? initialConvId : null;
         return validInitial ?? list[0]?.id ?? null;
       });
+      void hydrateConversationsFromCloud().then((hydrated) => {
+        if (cancelled || !hydrated) return;
+        const refreshed = reloadBookConvs();
+        setActiveConvId((prev) => {
+          if (prev && refreshed.some((c) => c.id === prev)) return prev;
+          const validInitial =
+            initialConvId && refreshed.some((c) => c.id === initialConvId) ? initialConvId : null;
+          return validInitial ?? refreshed[0]?.id ?? null;
+        });
+      });
     };
 
     if (!supabase) {
-      queueMicrotask(() => applyUser(null));
+      router.replace("/login");
       return () => {
         cancelled = true;
       };
@@ -113,7 +126,7 @@ export default function ReaderChatPane({
       cancelled = true;
       sub.subscription.unsubscribe();
     };
-  }, [initialConvId, reloadBookConvs]);
+  }, [initialConvId, reloadBookConvs, router]);
 
   // Strict context isolation: reject any ?conv= ID belonging to a DIFFERENT book or general chat,
   // and reset any active Voice Tutor state when switching books.
@@ -159,7 +172,7 @@ export default function ReaderChatPane({
     const blob = await ensureBookBlob(book.blobKey, book.documentId);
     if (!blob) return null;
     return new File([blob], book.fileName, { type: "application/pdf" });
-  }, [blobs, book.blobKey, book.fileName]);
+  }, [book.blobKey, book.documentId, book.fileName]);
 
   const handleNewConversation = () => {
     awaitingVoiceAnswerRef.current = false;
@@ -222,14 +235,14 @@ export default function ReaderChatPane({
       : undefined;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0d1017]">
+    <div className="flex h-full min-h-0 flex-col bg-[#09090b]">
       {/* Book-scoped conversation switcher + Voice Tutor toggle */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#10131b] px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#111113] px-3 py-2">
         <select
           value={activeConvId || "__new__"}
           onChange={(e) => setActiveConvId(e.target.value === "__new__" ? null : e.target.value)}
           aria-label="Book conversation"
-          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#0b0d12] px-2.5 py-1.5 text-xs text-gray-200 outline-none focus:border-violet-500/50"
+          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#09090b] px-2.5 py-1.5 text-xs text-gray-200 outline-none focus:border-orange-500/50"
         >
           <option value="__new__">New chat for this book</option>
           {bookConvs.map((c) => (
@@ -245,7 +258,7 @@ export default function ReaderChatPane({
           disabled={!aiEligible}
           className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
             voiceTutorOpen
-              ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
+              ? "border-orange-500/40 bg-orange-500/15 text-orange-200"
               : "border-white/10 text-gray-300 hover:bg-white/10 hover:text-white"
           } disabled:cursor-not-allowed disabled:opacity-40`}
           title={aiEligible ? "Hands-Free Voice Tutor (Saaras + 105B + Bulbul)" : aiIneligibleReason}
@@ -284,14 +297,14 @@ export default function ReaderChatPane({
 
       {/* Voice Tutor Panel */}
       {voiceTutorOpen && (
-        <div className="shrink-0 border-b border-violet-500/20 bg-[#121622] px-3 py-3">
+        <div className="shrink-0 border-b border-orange-500/20 bg-[#111113] px-3 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <Volume2 size={14} className="shrink-0 text-violet-400" />
+              <Volume2 size={14} className="shrink-0 text-orange-400" />
               <span className="truncate text-xs font-medium text-white">
                 Voice Tutor · {book.title}
               </span>
-              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-300">
+              <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] text-orange-300">
                 {tutorStage === "recording"
                   ? "Recording"
                   : tutorStage === "transcribing"
@@ -314,7 +327,7 @@ export default function ReaderChatPane({
                 aria-pressed={autoPlayVoice}
                 className={`rounded-md border px-2 py-0.5 text-[10px] transition ${
                   autoPlayVoice
-                    ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
+                    ? "border-orange-500/40 bg-orange-500/15 text-orange-200"
                     : "border-white/10 bg-white/[0.03] text-gray-400"
                 }`}
               >
@@ -344,7 +357,7 @@ export default function ReaderChatPane({
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1">
+            <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#09090b] px-2 py-1">
               <VoiceInputButton
                 languageHint={chatLang}
                 disabled={!aiEligible || tutorStage === "answering"}
@@ -388,7 +401,7 @@ export default function ReaderChatPane({
                 type="checkbox"
                 checked={autoSendVoice}
                 onChange={(e) => setAutoSendVoice(e.target.checked)}
-                className="accent-violet-500"
+                className="accent-orange-500"
               />
               <span>Auto-send</span>
             </label>
@@ -401,7 +414,7 @@ export default function ReaderChatPane({
                 value={tutorDraft}
                 onChange={(e) => setTutorDraft(e.target.value)}
                 placeholder="Review or edit your spoken question..."
-                className="w-full resize-none rounded-lg border border-white/10 bg-[#0b0d12] px-2.5 py-2 text-xs text-gray-100 outline-none focus:border-violet-500/50"
+                className="w-full resize-none rounded-lg border border-white/10 bg-[#09090b] px-2.5 py-2 text-xs text-gray-100 outline-none focus:border-orange-500/50"
               />
               <div className="flex items-center justify-end gap-2">
                 <button
@@ -418,7 +431,7 @@ export default function ReaderChatPane({
                   type="button"
                   disabled={!tutorDraft.trim() || !aiEligible}
                   onClick={() => submitVoiceQuestion(tutorDraft)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-violet-500 disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-orange-500 disabled:opacity-40"
                 >
                   <Send size={11} />
                   <span>Ask &amp; Speak Answer</span>
@@ -428,7 +441,7 @@ export default function ReaderChatPane({
           )}
 
           {tutorStage === "answering" && (
-            <div className="mt-2.5 flex items-center gap-2 text-xs text-violet-200">
+            <div className="mt-2.5 flex items-center gap-2 text-xs text-orange-200">
               <Loader2 size={13} className="animate-spin" />
               <span>Answering from &ldquo;{book.title}&rdquo; with Sarvam 105B...</span>
             </div>
@@ -441,8 +454,8 @@ export default function ReaderChatPane({
           )}
 
           {tutorAnswer && (
-            <div className="mt-2.5 rounded-lg border border-white/10 bg-[#0b0d12] p-2.5">
-              <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-violet-300">
+            <div className="mt-2.5 rounded-lg border border-white/10 bg-[#09090b] p-2.5">
+              <p className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-orange-300">
                 Bulbul Spoken Answer
               </p>
               <ListenControls
@@ -489,7 +502,7 @@ export default function ReaderChatPane({
             setChatLanguageOverride(null);
             setHasChatOverride(false);
           }}
-          isGuest={authResolved ? isGuest : false}
+          isGuest={false}
           lockedBook={{
             id: book.id,
             fileName: book.fileName,

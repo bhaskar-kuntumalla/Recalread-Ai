@@ -25,7 +25,7 @@ export default function HistoryPage() {
   const refresh = () => setConversations(repo.listConversations());
 
   return (
-    <main className="min-h-screen bg-[#0b0d12] text-white">
+    <main className="min-h-screen bg-[#09090b] text-white">
       <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -36,7 +36,7 @@ export default function HistoryPage() {
               <ArrowLeft size={14} /> Back to Chat
             </Link>
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-              <Clock3 size={22} className="text-violet-400" />
+              <Clock3 size={22} className="text-orange-400" />
               Conversation History
             </h1>
             <p className="mt-1 text-xs text-gray-500">
@@ -45,13 +45,13 @@ export default function HistoryPage() {
           </div>
           <Link
             href="/"
-            className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-violet-500"
+            className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-orange-500"
           >
             <Plus size={16} /> New conversation
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-white/[0.08] bg-[#10131b] p-4">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
           {!hydrated ? (
             <p className="py-6 text-center text-xs text-gray-500">Loading history...</p>
           ) : (

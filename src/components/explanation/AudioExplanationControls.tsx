@@ -18,7 +18,7 @@ export default function AudioExplanationControls({
     <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
       <div className="mb-2 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs text-gray-300">
-          <Volume2 size={14} className="text-violet-300" />
+          <Volume2 size={14} className="text-orange-300" />
           <span>Listen to explanation (Sarvam Bulbul v4)</span>
         </div>
         <span className="text-[10px] text-gray-500">{languageLabel}</span>

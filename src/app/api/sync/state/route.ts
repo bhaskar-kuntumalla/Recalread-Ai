@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   if (limited) return limited;
 
   const owner = await resolveAuthenticatedDocumentOwner(request);
-  if (owner.ownerKind !== "user" || !owner.userId) {
+  if (!owner || owner.ownerKind !== "user" || !owner.userId) {
     return NextResponse.json(
       { ok: false, error: "Authentication required." },
       { status: 401 },
@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
   if (limited) return limited;
 
   const owner = await resolveAuthenticatedDocumentOwner(request);
-  if (owner.ownerKind !== "user" || !owner.userId) {
+  if (!owner || owner.ownerKind !== "user" || !owner.userId) {
     return NextResponse.json(
       { ok: false, error: "Authentication required." },
       { status: 401 },

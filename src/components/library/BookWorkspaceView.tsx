@@ -31,7 +31,12 @@ import { formatRelativeTime } from "@/lib/conversation-utils";
 import { formatFileSize } from "@/lib/file-validation";
 import { getLanguagePreferences } from "@/lib/language-preferences";
 import { generateBookLearningMaterial } from "@/lib/learning-client";
-import { getBlobStore, getConversationRepository, getLibraryRepository } from "@/lib/repositories";
+import { getConversationRepository, getLibraryRepository } from "@/lib/repositories";
+import { syncCloudLibrary } from "@/lib/cloud-library-sync";
+import { hydrateConversationsFromCloud } from "@/lib/repositories/local/conversations.local";
+import type { LocalLibraryRepository } from "@/lib/repositories/local/library.local";
+import { setActiveStorageScope } from "@/lib/storage-scope";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   addFlashcardsBatch,
   addLearningNote,
@@ -43,6 +48,7 @@ import {
   deleteLearningNote,
   deleteQuiz,
   deleteSummary,
+  hydrateLearningFromCloud,
   listBookmarks,
   listFlashcards,
   listHighlights,
@@ -85,7 +91,6 @@ const COLOR_BADGE: Record<HighlightColor, string> = {
 export default function BookWorkspaceView({ bookId }: { bookId: string }) {
   const router = useRouter();
   const lib = getLibraryRepository();
-  const blobs = getBlobStore();
   const convRepo = getConversationRepository();
 
   const [hydrated, setHydrated] = useState(false);
@@ -153,15 +158,59 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
   }, [bookId, convRepo, lib]);
 
   useEffect(() => {
-    const b = lib.getBook(bookId);
-    if (b) {
-      lib.updateBook(b.id, { lastOpenedAt: new Date().toISOString() });
+    let cancelled = false;
+    const supabase = getSupabaseBrowserClient();
+
+    const hydrateWorkspace = (nextUserId: string | null) => {
+      if (cancelled) return;
+      setActiveStorageScope(nextUserId);
+      if (!nextUserId) {
+        router.replace(`/login?next=${encodeURIComponent(`/books/${bookId}`)}`);
+        return;
+      }
+
+      const localBook = lib.getBook(bookId);
+      if (localBook) {
+        lib.updateBook(localBook.id, { lastOpenedAt: new Date().toISOString() });
+        reload();
+        setHydrated(true);
+        void Promise.allSettled([
+          hydrateConversationsFromCloud(),
+          hydrateLearningFromCloud(),
+        ]).then(() => {
+          if (!cancelled) reload();
+        });
+      } else {
+        void Promise.allSettled([
+          syncCloudLibrary(lib as LocalLibraryRepository),
+          hydrateConversationsFromCloud(),
+          hydrateLearningFromCloud(),
+        ]).then(() => {
+          if (cancelled) return;
+          const loaded = lib.getBook(bookId);
+          if (loaded) {
+            lib.updateBook(loaded.id, { lastOpenedAt: new Date().toISOString() });
+          }
+          reload();
+          setHydrated(true);
+        });
+      }
+    };
+
+    if (!supabase) {
+      queueMicrotask(() => hydrateWorkspace(null));
+      return () => {
+        cancelled = true;
+      };
     }
-    queueMicrotask(() => {
-      reload();
-      setHydrated(true);
+
+    void supabase.auth.getUser().then(({ data }) => {
+      hydrateWorkspace(data.user?.id ?? null);
     });
-  }, [bookId, lib, reload]);
+    return () => {
+      cancelled = true;
+    };
+  }, [bookId, lib, reload, router]);
 
   const handleStartNewBookChat = () => {
     if (!book) return;
@@ -235,8 +284,21 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
 
   if (!hydrated) {
     return (
-      <div className="flex flex-1 items-center justify-center p-10 text-xs text-gray-500">
-        Loading book workspace...
+      <div className="flex-1 overflow-y-auto bg-[#09090b]" aria-busy="true" aria-label="Loading book workspace">
+        <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
+          <div className="h-4 w-32 animate-pulse rounded-md bg-white/[0.06]" />
+          <div className="mt-5 h-36 animate-pulse rounded-2xl border border-white/[0.08] bg-[#111113]" />
+          <div className="mt-6 flex gap-2 border-b border-white/[0.08] pb-3">
+            <div className="h-5 w-20 animate-pulse rounded-md bg-white/[0.06]" />
+            <div className="h-5 w-24 animate-pulse rounded-md bg-white/[0.06]" />
+            <div className="h-5 w-20 animate-pulse rounded-md bg-white/[0.06]" />
+            <div className="h-5 w-24 animate-pulse rounded-md bg-white/[0.06]" />
+          </div>
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <div className="h-48 animate-pulse rounded-2xl border border-white/[0.08] bg-[#111113]" />
+            <div className="h-48 animate-pulse rounded-2xl border border-white/[0.08] bg-[#111113]" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -248,7 +310,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         <h1 className="text-lg font-semibold text-white">Book not found</h1>
         <Link
           href="/library"
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500"
         >
           <ArrowLeft size={14} /> Back to My Library
         </Link>
@@ -293,22 +355,22 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0b0d12]">
+    <div className="flex-1 overflow-y-auto bg-[#09090b]">
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
         <Link href="/library" className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-white">
           <ArrowLeft size={14} /> Back to My Library
         </Link>
 
         {/* Book Header */}
-        <div className="mt-5 flex flex-col justify-between gap-5 rounded-2xl border border-white/[0.08] bg-[#121620] p-6 sm:flex-row sm:items-center">
+        <div className="mt-5 flex flex-col justify-between gap-5 rounded-2xl border border-white/[0.08] bg-[#111113] p-6 sm:flex-row sm:items-center">
           <div className="min-w-0">
             <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px]">
-              <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 px-2.5 py-0.5 font-medium text-violet-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/15 px-2.5 py-0.5 font-medium text-orange-200">
                 <BookOpen size={11} /> Book Workspace
               </span>
               {book.extractionStatus === "too_large_for_ai" && (
                 <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-amber-200">
-                  Readable · AI limit: 10 MB / 25 pages
+                  Readable · AI limit: 20 MB / 500 pages
                 </span>
               )}
             </div>
@@ -324,7 +386,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   <span>{progress.percentComplete}%</span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.min(100, progress.percentComplete)}%` }} />
+                  <div className="h-full rounded-full bg-orange-500" style={{ width: `${Math.min(100, progress.percentComplete)}%` }} />
                 </div>
               </div>
             )}
@@ -332,7 +394,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
           <div className="flex shrink-0 flex-col gap-2 sm:items-end">
             <Link
               href={`/books/${book.id}/read?page=${resumePage}`}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium text-white transition hover:bg-violet-500"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium text-white transition hover:bg-orange-500"
             >
               <BookOpen size={16} />
               <span>{progress && progress.lastPage > 1 ? `Continue reading (p.${progress.lastPage})` : "Open 70:30 Reader"}</span>
@@ -368,7 +430,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   setGenError(null);
                 }}
                 className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs transition ${
-                  tab === item.key ? "border-violet-500 text-violet-300" : "border-transparent text-gray-500 hover:text-white"
+                  tab === item.key ? "border-orange-500 text-orange-300" : "border-transparent text-gray-500 hover:text-white"
                 }`}
               >
                 <Icon size={13} /> {item.label}
@@ -386,12 +448,12 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         {/* OVERVIEW */}
         {tab === "overview" && (
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-white/[0.08] bg-[#121620] p-5">
+            <section className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
-                  <MessageSquare size={15} className="text-violet-400" /> Book Conversations ({bookConversations.length})
+                  <MessageSquare size={15} className="text-orange-400" /> Book Conversations ({bookConversations.length})
                 </h2>
-                <button type="button" onClick={handleStartNewBookChat} className="text-[11px] text-violet-300 hover:text-violet-200">
+                <button type="button" onClick={handleStartNewBookChat} className="text-[11px] text-orange-300 hover:text-orange-200">
                   + New chat
                 </button>
               </div>
@@ -402,7 +464,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   {bookConversations.map((conv) => (
                     <div key={conv.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
                       <Link href={`/books/${book.id}/read?conv=${conv.id}&page=${resumePage}`} className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-medium text-gray-200 hover:text-violet-200">{conv.title}</p>
+                        <p className="truncate text-xs font-medium text-gray-200 hover:text-orange-200">{conv.title}</p>
                         <p className="mt-0.5 text-[10px] text-gray-500">{formatRelativeTime(conv.lastMessageAt)}</p>
                       </Link>
                       <button
@@ -422,7 +484,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
               )}
             </section>
 
-            <section className="rounded-2xl border border-white/[0.08] bg-[#121620] p-5">
+            <section className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
                   <ImageIcon size={15} className="text-sky-400" /> Linked Images ({linkedImages.length})
@@ -467,13 +529,13 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         {/* SUMMARIES */}
         {tab === "summaries" && (
           <div className="mt-6 space-y-5">
-            <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-white/[0.08] bg-[#121620] p-4">
+            <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
               <label className="text-xs text-gray-400">
                 Scope
                 <select
                   value={summaryScope}
                   onChange={(e) => setSummaryScope(e.target.value as SummaryScope)}
-                  className="mt-1 block rounded-lg border border-white/10 bg-[#0d111a] px-2.5 py-1.5 text-xs text-white"
+                  className="mt-1 block rounded-lg border border-white/10 bg-[#0c0c0e] px-2.5 py-1.5 text-xs text-white"
                 >
                   <option value="book">Full Book</option>
                   <option value="chapter">Chapter / Topic</option>
@@ -488,7 +550,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   value={summaryFrom}
                   onChange={(e) => setSummaryFrom(e.target.value)}
                   placeholder="1"
-                  className="mt-1 block w-20 rounded-lg border border-white/10 bg-[#0d111a] px-2.5 py-1.5 text-xs text-white"
+                  className="mt-1 block w-20 rounded-lg border border-white/10 bg-[#0c0c0e] px-2.5 py-1.5 text-xs text-white"
                 />
               </label>
               <label className="text-xs text-gray-400">
@@ -499,7 +561,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   value={summaryTo}
                   onChange={(e) => setSummaryTo(e.target.value)}
                   placeholder={String(book.pageCount || "")}
-                  className="mt-1 block w-20 rounded-lg border border-white/10 bg-[#0d111a] px-2.5 py-1.5 text-xs text-white"
+                  className="mt-1 block w-20 rounded-lg border border-white/10 bg-[#0c0c0e] px-2.5 py-1.5 text-xs text-white"
                 />
               </label>
               <label className="flex-1 text-xs text-gray-400">
@@ -509,7 +571,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   value={summaryLabel}
                   onChange={(e) => setSummaryLabel(e.target.value)}
                   placeholder="e.g. Chapter 2 Key Ideas"
-                  className="mt-1 block w-full rounded-lg border border-white/10 bg-[#0d111a] px-2.5 py-1.5 text-xs text-white"
+                  className="mt-1 block w-full rounded-lg border border-white/10 bg-[#0c0c0e] px-2.5 py-1.5 text-xs text-white"
                 />
               </label>
               <button
@@ -524,7 +586,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                     label: summaryLabel,
                   })
                 }
-                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500 disabled:opacity-60"
               >
                 {busyGen ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
                 Generate Summary
@@ -534,10 +596,10 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
               <p className="py-10 text-center text-xs text-gray-500">No summaries yet. Generate a book, chapter, or page-range summary above.</p>
             ) : (
               summaries.map((s) => (
-                <div key={s.id} className="rounded-2xl border border-white/[0.08] bg-[#121620] p-5">
+                <div key={s.id} className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
                   <div className="mb-3 flex items-center justify-between gap-2">
                     <div>
-                      <span className="rounded bg-violet-500/15 px-2 py-0.5 text-[10px] uppercase text-violet-200">{s.scope}</span>
+                      <span className="rounded bg-orange-500/15 px-2 py-0.5 text-[10px] uppercase text-orange-200">{s.scope}</span>
                       <h3 className="mt-1 text-sm font-semibold text-white">{s.label}</h3>
                     </div>
                     <button type="button" onClick={() => { deleteSummary(s.id); reload(); }} className="rounded p-1.5 text-gray-500 hover:text-red-300" aria-label="Delete summary">
@@ -556,21 +618,21 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         {/* NOTES (Personal vs AI) */}
         {tab === "notes" && (
           <div className="mt-6 space-y-5">
-            <div className="rounded-2xl border border-white/[0.08] bg-[#121620] p-4">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
               <p className="mb-2 text-xs font-medium text-white">Add Personal Note</p>
               <input
                 type="text"
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
                 placeholder="Note title..."
-                className="w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none"
+                className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none"
               />
               <textarea
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
                 rows={3}
                 placeholder="Write your thoughts or paste study notes..."
-                className="mt-2 w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none"
+                className="mt-2 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none"
               />
               <div className="mt-2.5 flex justify-end">
                 <button
@@ -588,7 +650,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                     setNoteContent("");
                     reload();
                   }}
-                  className="inline-flex items-center gap-1 rounded-xl bg-violet-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-violet-500"
+                  className="inline-flex items-center gap-1 rounded-xl bg-orange-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-orange-500"
                 >
                   <Plus size={13} /> Save Personal Note
                 </button>
@@ -603,14 +665,14 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                     type="button"
                     onClick={() => setNoteKindFilter(k)}
                     className={`rounded-lg border px-2.5 py-1 text-xs ${
-                      noteKindFilter === k ? "border-violet-500/40 bg-violet-500/15 text-violet-200" : "border-white/10 text-gray-400"
+                      noteKindFilter === k ? "border-orange-500/40 bg-orange-500/15 text-orange-200" : "border-white/10 text-gray-400"
                     }`}
                   >
                     {k === "all" ? "All Notes" : k === "personal" ? "Personal" : "AI-Generated"}
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#121620] px-3 py-1.5">
+              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#111113] px-3 py-1.5">
                 <Search size={13} className="text-gray-500" />
                 <input
                   type="text"
@@ -627,14 +689,14 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {filteredNotes.map((n) => (
-                  <div key={n.id} className="rounded-2xl border border-white/[0.08] bg-[#121620] p-4">
+                  <div key={n.id} className="rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className={`rounded px-1.5 py-0.5 text-[10px] uppercase ${n.kind === "ai" ? "bg-sky-500/15 text-sky-200" : "bg-emerald-500/15 text-emerald-200"}`}>
                           {n.kind === "ai" ? "AI Note" : "Personal"}
                         </span>
                         {n.pageNumber && (
-                          <Link href={`/books/${book.id}/read?page=${n.pageNumber}`} className="ml-2 text-[10px] text-violet-300 hover:underline">
+                          <Link href={`/books/${book.id}/read?page=${n.pageNumber}`} className="ml-2 text-[10px] text-orange-300 hover:underline">
                             Page {n.pageNumber}
                           </Link>
                         )}
@@ -655,7 +717,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         {/* HIGHLIGHTS & BOOKMARKS */}
         {tab === "annotations" && (
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-white/[0.08] bg-[#121620] p-5">
+            <section className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
                   <Highlighter size={15} className="text-yellow-300" /> Highlights ({filteredHighlights.length})
@@ -667,7 +729,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                       type="button"
                       onClick={() => setHlColorFilter(c)}
                       className={`rounded-md border px-2 py-0.5 text-[10px] capitalize ${
-                        hlColorFilter === c ? "border-violet-400 bg-violet-500/20 text-white" : "border-white/10 text-gray-400"
+                        hlColorFilter === c ? "border-orange-400 bg-orange-500/20 text-white" : "border-white/10 text-gray-400"
                       }`}
                     >
                       {c}
@@ -697,7 +759,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
               )}
             </section>
 
-            <section className="rounded-2xl border border-white/[0.08] bg-[#121620] p-5">
+            <section className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
               <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
                 <Bookmark size={15} className="text-amber-300" /> Bookmarks ({bookmarks.length})
               </h2>
@@ -725,7 +787,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         {/* FLASHCARDS */}
         {tab === "flashcards" && (
           <div className="mt-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121620] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
               <div className="flex items-center gap-3 text-xs text-gray-300">
                 <label className="inline-flex items-center gap-2">
                   Cards
@@ -735,7 +797,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                     max={12}
                     value={cardCount}
                     onChange={(e) => setCardCount(Math.max(2, Math.min(12, Number(e.target.value) || 5)))}
-                    className="w-16 rounded-lg border border-white/10 bg-[#0d111a] px-2 py-1 text-white"
+                    className="w-16 rounded-lg border border-white/10 bg-[#0c0c0e] px-2 py-1 text-white"
                   />
                 </label>
               </div>
@@ -743,7 +805,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                 type="button"
                 disabled={busyGen}
                 onClick={() => void runGenerator({ mode: "flashcards", count: cardCount })}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500 disabled:opacity-60"
               >
                 {busyGen ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
                 Generate Flashcards from PDF
@@ -757,12 +819,12 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                 {flashcards.map((card) => {
                   const flipped = flippedIds.has(card.id);
                   return (
-                    <div key={card.id} className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#121620] p-4">
+                    <div key={card.id} className="flex flex-col rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
                       <div className="flex items-center justify-between text-[10px]">
                         <span className="rounded bg-white/[0.06] px-2 py-0.5 uppercase text-gray-300">{card.mastery}</span>
                         <div className="flex items-center gap-2">
                           {card.sourcePage && (
-                            <Link href={`/books/${book.id}/read?page=${card.sourcePage}`} className="text-violet-300 hover:underline">
+                            <Link href={`/books/${book.id}/read?page=${card.sourcePage}`} className="text-orange-300 hover:underline">
                               p.{card.sourcePage}
                             </Link>
                           )}
@@ -781,7 +843,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                             return next;
                           })
                         }
-                        className="my-3 flex min-h-[84px] flex-1 flex-col items-start justify-center rounded-xl border border-white/[0.06] bg-[#0d111a] p-3 text-left text-xs leading-5 transition hover:border-violet-500/30"
+                        className="my-3 flex min-h-[84px] flex-1 flex-col items-start justify-center rounded-xl border border-white/[0.06] bg-[#0c0c0e] p-3 text-left text-xs leading-5 transition hover:border-orange-500/30"
                       >
                         <span className="mb-1 inline-flex items-center gap-1 text-[10px] text-gray-500">
                           <RotateCw size={10} /> {flipped ? "Answer" : "Question (click to flip)"}
@@ -802,7 +864,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                             }}
                             className={`flex-1 rounded-lg border py-1 capitalize transition ${
                               card.mastery === m
-                                ? "border-violet-400/50 bg-violet-500/20 text-violet-200"
+                                ? "border-orange-400/50 bg-orange-500/20 text-orange-200"
                                 : "border-white/10 text-gray-400 hover:text-white"
                             }`}
                           >
@@ -821,14 +883,14 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
         {/* QUIZZES */}
         {tab === "quizzes" && (
           <div className="mt-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121620] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
               <div className="flex flex-wrap items-center gap-3 text-xs text-gray-300">
                 <label className="inline-flex items-center gap-2">
                   Difficulty
                   <select
                     value={quizDifficulty}
                     onChange={(e) => setQuizDifficulty(e.target.value as QuizDifficulty)}
-                    className="rounded-lg border border-white/10 bg-[#0d111a] px-2.5 py-1 text-white"
+                    className="rounded-lg border border-white/10 bg-[#0c0c0e] px-2.5 py-1 text-white"
                   >
                     <option value="easy">Easy</option>
                     <option value="medium">Medium</option>
@@ -843,7 +905,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                     max={10}
                     value={quizCount}
                     onChange={(e) => setQuizCount(Math.max(2, Math.min(10, Number(e.target.value) || 5)))}
-                    className="w-16 rounded-lg border border-white/10 bg-[#0d111a] px-2 py-1 text-white"
+                    className="w-16 rounded-lg border border-white/10 bg-[#0c0c0e] px-2 py-1 text-white"
                   />
                 </label>
               </div>
@@ -851,7 +913,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                 type="button"
                 disabled={busyGen}
                 onClick={() => void runGenerator({ mode: "quiz", difficulty: quizDifficulty, count: quizCount })}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500 disabled:opacity-60"
               >
                 {busyGen ? <Loader2 size={13} className="animate-spin" /> : <Brain size={13} />}
                 Generate Quiz from PDF
@@ -859,11 +921,11 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
             </div>
 
             {activeQuiz ? (
-              <div className="rounded-2xl border border-white/[0.08] bg-[#121620] p-5">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5">
                 <div className="mb-4 flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-semibold text-white">{activeQuiz.title}</h3>
-                    <span className="text-[10px] uppercase text-violet-300">{activeQuiz.difficulty}</span>
+                    <span className="text-[10px] uppercase text-orange-300">{activeQuiz.difficulty}</span>
                   </div>
                   <button type="button" onClick={() => { setActiveQuizId(null); setQuizSubmitted(null); }} className="text-xs text-gray-400 hover:text-white">
                     Back to quizzes
@@ -878,11 +940,11 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
 
                 <div className="space-y-4">
                   {activeQuiz.questions.map((q, idx) => (
-                    <div key={q.id} className="rounded-xl border border-white/[0.07] bg-[#0d111a] p-4">
+                    <div key={q.id} className="rounded-xl border border-white/[0.07] bg-[#0c0c0e] p-4">
                       <div className="flex items-start justify-between gap-2 text-xs">
                         <p className="font-medium text-white">{idx + 1}. {q.question}</p>
                         {q.sourcePage && (
-                          <Link href={`/books/${book.id}/read?page=${q.sourcePage}`} className="shrink-0 text-[10px] text-violet-300 hover:underline">
+                          <Link href={`/books/${book.id}/read?page=${q.sourcePage}`} className="shrink-0 text-[10px] text-orange-300 hover:underline">
                             [Page {q.sourcePage}]
                           </Link>
                         )}
@@ -894,7 +956,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                           onChange={(e) => setQuizAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))}
                           disabled={Boolean(quizSubmitted)}
                           placeholder="Type short answer..."
-                          className="mt-2.5 w-full rounded-lg border border-white/10 bg-[#121620] px-3 py-1.5 text-xs text-white"
+                          className="mt-2.5 w-full rounded-lg border border-white/10 bg-[#111113] px-3 py-1.5 text-xs text-white"
                         />
                       ) : (
                         <div className="mt-2.5 space-y-1.5">
@@ -927,7 +989,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   <button
                     type="button"
                     onClick={submitQuiz}
-                    className="mt-5 rounded-xl bg-violet-600 px-5 py-2 text-xs font-medium text-white hover:bg-violet-500"
+                    className="mt-5 rounded-xl bg-orange-600 px-5 py-2 text-xs font-medium text-white hover:bg-orange-500"
                   >
                     Submit Quiz
                   </button>
@@ -941,7 +1003,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                   const qAttempts = attempts.filter((a) => a.quizId === qz.id);
                   const best = qAttempts.length > 0 ? Math.max(...qAttempts.map((a) => Math.round((a.score / a.total) * 100))) : null;
                   return (
-                    <div key={qz.id} className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#121620] p-4">
+                    <div key={qz.id} className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#111113] p-4">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-white">{qz.title}</p>
                         <p className="mt-0.5 text-[11px] text-gray-400">
@@ -957,7 +1019,7 @@ export default function BookWorkspaceView({ bookId }: { bookId: string }) {
                             setQuizAnswers({});
                             setQuizSubmitted(null);
                           }}
-                          className="rounded-xl bg-violet-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-500"
+                          className="rounded-xl bg-orange-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-orange-500"
                         >
                           Take
                         </button>

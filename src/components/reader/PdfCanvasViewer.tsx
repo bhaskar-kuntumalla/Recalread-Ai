@@ -268,14 +268,14 @@ export default function PdfCanvasViewer({
     >
       {/* Floating PDF Text Selection Action Bar */}
       {selectedText && onSelectionAction && (
-        <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-violet-500/40 bg-[#121622]/95 px-2.5 py-2 shadow-2xl backdrop-blur">
+        <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-xl border border-orange-500/40 bg-[#111113]/95 px-2.5 py-2 shadow-2xl backdrop-blur">
           <span className="max-w-[140px] truncate pr-1 text-[10px] text-gray-400">
             &ldquo;{selectedText}&rdquo;
           </span>
           <button
             type="button"
             onClick={() => dispatchAction({ kind: "ask", text: selectedText, pageNumber })}
-            className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-violet-500"
+            className="inline-flex items-center gap-1 rounded-lg bg-orange-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-orange-500"
           >
             <MessageSquare size={11} /> Ask AI
           </button>
@@ -284,7 +284,7 @@ export default function PdfCanvasViewer({
             onClick={() => dispatchAction({ kind: "explain", text: selectedText, pageNumber })}
             className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-gray-200 hover:bg-white/10"
           >
-            <Sparkles size={11} className="text-violet-300" /> Explain
+            <Sparkles size={11} className="text-orange-300" /> Explain
           </button>
           <button
             type="button"
@@ -340,8 +340,8 @@ export default function PdfCanvasViewer({
           onTouchEnd={handleMouseUp}
         >
           {(!docReady || rendering) && (
-            <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#10131b]/90 px-2.5 py-1 text-[10px] text-gray-300 shadow">
-              <Loader2 size={11} className="animate-spin text-violet-300" />
+            <div className="pointer-events-none absolute right-2 top-2 z-10 inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#111113]/90 px-2.5 py-1 text-[10px] text-gray-300 shadow">
+              <Loader2 size={11} className="animate-spin text-orange-300" />
               <span>{docReady ? "Rendering page..." : "Opening PDF..."}</span>
             </div>
           )}
@@ -369,7 +369,7 @@ export default function PdfCanvasViewer({
                     transformOrigin: "0 0",
                     width: `${span.width}px`,
                   }}
-                  className="cursor-text selection:bg-violet-500/35"
+                  className="cursor-text selection:bg-orange-500/35"
                 >
                   {span.str}
                 </span>

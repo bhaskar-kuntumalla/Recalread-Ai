@@ -1,23 +1,26 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import PwaRegister from "@/components/pwa/PwaRegister";
+import { ThemeProvider } from "@/context/ThemeContext";
 import { WorkspaceProvider } from "@/context/WorkspaceContext";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-plus-jakarta",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const jetbrainsMono = JetBrains_Mono({
+  variable: "--font-jetbrains-mono",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-  title: "RecallRead AI – Read More. Understand Better. Remember Longer.",
+  title: "RecallRead AI — Read · Learn · Remember",
   description:
-    "RecallRead AI is your digital library, intelligent PDF reader, image tutor, and personal AI learning assistant.",
+    "RecallRead AI is your digital library, smart PDF reader, voice tutor, and personal AI learning assistant.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
@@ -30,18 +33,38 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#7c3aed",
+  themeColor: "#f97316",
 };
+
+const themeInitScript = `
+(function() {
+  try {
+    var t = localStorage.getItem('recallread.theme.v1');
+    var d = t === 'light' ? false : t === 'system' ? window.matchMedia('(prefers-color-scheme: dark)').matches : true;
+    var r = document.documentElement;
+    if (d) { r.classList.add('dark'); r.style.colorScheme = 'dark'; }
+    else { r.classList.remove('dark'); r.style.colorScheme = 'light'; }
+  } catch (e) {
+    document.documentElement.classList.add('dark');
+  }
+})();
+`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased dark`}
     >
-      <body className="flex min-h-full flex-col bg-[#0b0d12]">
-        <PwaRegister />
-        <WorkspaceProvider>{children}</WorkspaceProvider>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="flex min-h-full flex-col bg-white text-zinc-900 dark:bg-[#09090b] dark:text-zinc-50">
+        <ThemeProvider>
+          <PwaRegister />
+          <WorkspaceProvider>{children}</WorkspaceProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

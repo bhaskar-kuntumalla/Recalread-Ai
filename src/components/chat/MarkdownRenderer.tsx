@@ -27,7 +27,7 @@ function renderTextWithCitations(
           key={`cite-${idx}-${pageNum}`}
           type="button"
           onClick={() => onCitationClick?.(pageNum)}
-          className="mx-0.5 inline-flex items-center rounded-md border border-violet-400/25 bg-violet-500/15 px-1.5 py-0.5 align-middle text-[11px] font-medium leading-none text-violet-200 transition hover:bg-violet-500/25"
+          className="mx-0.5 inline-flex items-center rounded-md border border-orange-400/25 bg-orange-500/15 px-1.5 py-0.5 align-middle text-[11px] font-medium leading-none text-orange-200 transition hover:bg-orange-500/25"
           title={`View source for Page ${pageNum}`}
         >
           {part}
@@ -71,7 +71,7 @@ export default function MarkdownRenderer({
           return <CodeBlock className={props.className}>{props.children}</CodeBlock>;
         }
         return (
-          <pre className="my-3 overflow-x-auto rounded-xl border border-white/10 bg-[#0d111a] p-3.5 text-[13px]">
+          <pre className="my-3 overflow-x-auto rounded-xl border border-white/10 bg-[#0c0c0e] p-3.5 text-[13px]">
             {children}
           </pre>
         );

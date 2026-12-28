@@ -20,7 +20,7 @@ function renderTranslatedCitations(text: string) {
     CITATION_EXACT.test(part) ? (
       <span
         key={index}
-        className="mx-0.5 inline-flex items-center rounded bg-violet-500/20 px-1.5 py-0.5 align-middle text-[11px] font-medium text-violet-200"
+        className="mx-0.5 inline-flex items-center rounded bg-orange-500/20 px-1.5 py-0.5 align-middle text-[11px] font-medium text-orange-200"
       >
         {part}
       </span>
@@ -139,13 +139,13 @@ export default function TranslationPanel({
   };
 
   return (
-    <div className="rounded-xl border border-violet-500/20 bg-[#111620] p-3 text-left">
+    <div className="rounded-xl border border-orange-500/20 bg-[#111620] p-3 text-left">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-violet-200">
-            <Languages size={14} className="shrink-0 text-violet-300" />
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-orange-200">
+            <Languages size={14} className="shrink-0 text-orange-300" />
             <span>Translate with Sarvam Mayura</span>
-            <span className="rounded-full border border-violet-500/20 bg-violet-500/10 px-1.5 py-0.5 text-[9px] font-normal uppercase tracking-[0.8px] text-violet-300">
+            <span className="rounded-full border border-orange-500/20 bg-orange-500/10 px-1.5 py-0.5 text-[9px] font-normal uppercase tracking-[0.8px] text-orange-300">
               Official API
             </span>
           </div>
@@ -184,7 +184,7 @@ export default function TranslationPanel({
             rows={4}
             maxLength={MAX_UI_TRANSLATION_CHARS}
             placeholder="Paste or type text to translate..."
-            className="max-h-44 min-h-[84px] w-full resize-y rounded-lg border border-white/10 bg-[#0f131b] px-3 py-2 text-xs leading-6 text-gray-200 outline-none placeholder:text-gray-600 focus:border-violet-500/40"
+            className="max-h-44 min-h-[84px] w-full resize-y rounded-lg border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs leading-6 text-gray-200 outline-none placeholder:text-gray-600 focus:border-orange-500/40"
           />
         </label>
         <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
@@ -192,7 +192,7 @@ export default function TranslationPanel({
             {text.length.toLocaleString()} / {MAX_UI_TRANSLATION_CHARS.toLocaleString()} characters
           </span>
           {sourceLabel?.toLowerCase().includes("pdf") && (
-            <span className="text-violet-300/80">
+            <span className="text-orange-300/80">
               Translated wording is not the literal original PDF text.
             </span>
           )}
@@ -211,13 +211,13 @@ export default function TranslationPanel({
               setSourceCode(e.target.value);
               setError(null);
             }}
-            className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2.5 py-2 text-xs text-gray-200 outline-none focus:border-violet-500/40"
+            className="w-full rounded-lg border border-white/10 bg-[#0c0c0e] px-2.5 py-2 text-xs text-gray-200 outline-none focus:border-orange-500/40"
           >
-            <option value="auto" className="bg-[#0f131b]">
+            <option value="auto" className="bg-[#0c0c0e]">
               Auto-detect (Mayura)
             </option>
             {SARVAM_LANGUAGES.map((lang) => (
-              <option key={lang.code} value={lang.code} className="bg-[#0f131b]">
+              <option key={lang.code} value={lang.code} className="bg-[#0c0c0e]">
                 {lang.label} · {lang.nativeLabel}
               </option>
             ))}
@@ -234,10 +234,10 @@ export default function TranslationPanel({
               setTargetCode(e.target.value);
               setError(null);
             }}
-            className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2.5 py-2 text-xs text-gray-200 outline-none focus:border-violet-500/40"
+            className="w-full rounded-lg border border-white/10 bg-[#0c0c0e] px-2.5 py-2 text-xs text-gray-200 outline-none focus:border-orange-500/40"
           >
             {SARVAM_LANGUAGES.map((lang) => (
-              <option key={lang.code} value={lang.code} className="bg-[#0f131b]">
+              <option key={lang.code} value={lang.code} className="bg-[#0c0c0e]">
                 {lang.label} · {lang.nativeLabel}
               </option>
             ))}
@@ -262,7 +262,7 @@ export default function TranslationPanel({
           type="button"
           onClick={handleTranslate}
           disabled={!canTranslate}
-          className="inline-flex items-center gap-2 rounded-lg bg-violet-600 px-3 py-1.5 text-[11px] font-medium text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-3 py-1.5 text-[11px] font-medium text-white transition hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {isTranslating ? (
             <Loader2 size={13} className="animate-spin" />
@@ -285,7 +285,7 @@ export default function TranslationPanel({
           <button
             type="button"
             onClick={() => onUseText(result.translatedText)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/25 bg-violet-500/10 px-2.5 py-1.5 text-[11px] text-violet-200 transition hover:bg-violet-500/20"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/25 bg-orange-500/10 px-2.5 py-1.5 text-[11px] text-orange-200 transition hover:bg-orange-500/20"
           >
             <Send size={12} />
             <span>Use in chat</span>
@@ -300,9 +300,9 @@ export default function TranslationPanel({
       )}
 
       {result && (
-        <div className="mt-3 rounded-lg border border-white/10 bg-[#0f131b] p-3">
+        <div className="mt-3 rounded-lg border border-white/10 bg-[#0c0c0e] p-3">
           <div className="flex flex-wrap items-center gap-2 text-[10px]">
-            <span className="rounded-full bg-violet-500/15 px-2 py-0.5 font-medium text-violet-200">
+            <span className="rounded-full bg-orange-500/15 px-2 py-0.5 font-medium text-orange-200">
               Mayura translation · {resultTargetLabel}
             </span>
             {detectedLabel && (

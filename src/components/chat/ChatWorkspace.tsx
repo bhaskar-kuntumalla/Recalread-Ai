@@ -2,20 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Brain, CalendarDays, Layers, Sparkles } from "lucide-react";
-import ProgressiveAuthBanner from "@/components/auth/ProgressiveAuthBanner";
 import ChatComposer, { type QueuedImageItem, type QueuedPdfItem } from "@/components/chat/ChatComposer";
 import ChatHomeSecondary from "@/components/chat/ChatHomeSecondary";
 import MessageList from "@/components/chat/MessageList";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import { buildPdfFingerprint, generateId } from "@/lib/conversation-utils";
 import { detectKindFromBytes } from "@/lib/file-validation";
-import {
-  dismissGuestPrompt,
-  markGuestPromptShown,
-  readGuestAuthState,
-  recordGuestUserMessage,
-  shouldShowGuestAuthPrompt,
-} from "@/lib/guest-auth";
 import { getLanguageLabel, type ExplanationStyle } from "@/lib/languages";
 import { getSarvamCodeForPreference } from "@/lib/language-intelligence";
 import { readLearningProfile } from "@/lib/learning-profile";
@@ -139,7 +131,7 @@ export default function ChatWorkspace({
   onChatLangChange,
   onChatStyleChange,
   onResetLanguage,
-  isGuest,
+  isGuest: _isGuest = false,
   lockedBook,
   onPageCitationClick,
   compact = false,
@@ -161,7 +153,7 @@ export default function ChatWorkspace({
   onChatLangChange: (lang: string) => void;
   onChatStyleChange: (style: ExplanationStyle) => void;
   onResetLanguage: () => void;
-  isGuest: boolean;
+  isGuest?: boolean;
   lockedBook?: {
     id: string;
     fileName: string;
@@ -202,31 +194,7 @@ export default function ChatWorkspace({
   const [translateMessageId, setTranslateMessageId] = useState<string | null>(null);
   const [composerTranslateOpen, setComposerTranslateOpen] = useState(false);
   const [composerTranslationSeed, setComposerTranslationSeed] = useState("");
-  const [showGuestAuthPrompt, setShowGuestAuthPrompt] = useState(false);
-  const [guestMessageCount, setGuestMessageCount] = useState(0);
-  const promptCountedRef = useRef(false);
-
-  const evaluateGuestPrompt = useCallback(() => {
-    if (!isGuest) {
-      setShowGuestAuthPrompt(false);
-      return;
-    }
-    const state = readGuestAuthState();
-    setGuestMessageCount(state.userMessageCount);
-    const eligible = shouldShowGuestAuthPrompt(state);
-    if (eligible && !promptCountedRef.current) {
-      markGuestPromptShown();
-      promptCountedRef.current = true;
-    }
-    setShowGuestAuthPrompt(eligible);
-  }, [isGuest]);
-
-  useEffect(() => {
-    if (!isGuest || isLoading || streamingMessageId !== null) return;
-    queueMicrotask(() => {
-      evaluateGuestPrompt();
-    });
-  }, [evaluateGuestPrompt, isGuest, isLoading, streamingMessageId]);
+  void _isGuest;
 
   // Synchronize messages strictly by conversationId and cancel any in-flight request.
   useEffect(() => {
@@ -800,10 +768,6 @@ export default function ChatWorkspace({
     if (userSaved.storageWarning) setStorageWarning(userSaved.storageWarning);
     setMessages((prev) => [...prev, userSaved.data]);
     onConversationsChanged();
-    if (isGuest) {
-      const nextGuest = recordGuestUserMessage();
-      setGuestMessageCount(nextGuest.userMessageCount);
-    }
 
     // Always persist the reply. Only update the visible list if this conversation is still active.
     const appendAssistant = (
@@ -1218,10 +1182,6 @@ export default function ChatWorkspace({
       workingMessages = [...baseList, userSaved.data];
       setMessages(workingMessages);
       onConversationsChanged();
-      if (isGuest) {
-        const nextGuest = recordGuestUserMessage();
-        setGuestMessageCount(nextGuest.userMessageCount);
-      }
     }
 
     // Take immutable snapshot of queued attachments so the composer clears immediately (ChatGPT-style)
@@ -1694,8 +1654,8 @@ export default function ChatWorkspace({
           <div className={`mx-auto flex min-h-full max-w-[790px] flex-col justify-center ${compact ? "py-6" : "py-8"}`}>
             {compact ? (
               <div className="px-2 text-center">
-                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-violet-400/20 bg-violet-500/10">
-                  <Sparkles size={20} className="text-violet-300" />
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10">
+                  <Sparkles size={20} className="text-orange-300" />
                 </div>
                 <h2 className="text-base font-semibold text-white">Ask about this book</h2>
                 <p className="mt-1 text-xs leading-5 text-gray-400">
@@ -1716,7 +1676,7 @@ export default function ChatWorkspace({
                         setInput(prompt);
                         inputRef.current?.focus();
                       }}
-                      className="block w-full rounded-xl border border-white/[0.08] bg-[#121620] px-3 py-2 text-xs text-gray-300 transition hover:border-violet-500/40 hover:bg-violet-500/[0.06] hover:text-white"
+                      className="block w-full rounded-xl border border-white/[0.08] bg-[#111113] px-3 py-2 text-xs text-gray-300 transition hover:border-orange-500/40 hover:bg-orange-500/[0.06] hover:text-white"
                     >
                       {prompt}
                     </button>
@@ -1726,25 +1686,20 @@ export default function ChatWorkspace({
             ) : (
               <>
                 <div className="mb-5 flex justify-center">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-violet-400/20 bg-violet-500/10 shadow-xl shadow-violet-900/10">
-                    <Sparkles size={26} className="text-violet-300" />
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 shadow-xl shadow-orange-900/10">
+                    <Sparkles size={26} className="text-orange-300" />
                   </div>
                 </div>
 
                 <div className="text-center">
-                  <p className="mb-2 text-[11px] font-medium uppercase tracking-[2.6px] text-violet-400">
+                  <p className="mb-2 text-[11px] font-medium uppercase tracking-[2.6px] text-orange-400">
                     Read · Learn · Remember
                   </p>
                   <h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">
-                    Read more. <span className="text-violet-400">Understand</span> better.
+                    Read more. <span className="text-orange-400">Understand</span> better.
                   </h2>
                   <p className="mx-auto mt-3 max-w-[500px] text-sm leading-6 text-gray-400">
                     Ask any question, paste notes with <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-gray-200">Ctrl+V</kbd>, or attach a PDF for page-cited answers.
-                    {isGuest && (
-                      <span className="mt-1 block text-[11px] text-gray-500">
-                        Guest chat works right away and saves locally in this browser.
-                      </span>
-                    )}
                   </p>
                 </div>
 
@@ -1759,9 +1714,9 @@ export default function ChatWorkspace({
                           setInput(item.prompt);
                           inputRef.current?.focus();
                         }}
-                        className="group rounded-2xl border border-white/[0.08] bg-[#121620] p-3.5 text-left transition hover:border-violet-500/40 hover:bg-violet-500/[0.06]"
+                        className="group rounded-2xl border border-white/[0.08] bg-[#111113] p-3.5 text-left transition hover:border-orange-500/40 hover:bg-orange-500/[0.06]"
                       >
-                        <div className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-violet-500/10 text-violet-300 transition group-hover:bg-violet-500/20">
+                        <div className="mb-2.5 flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-300 transition group-hover:bg-orange-500/20">
                           <Icon size={16} />
                         </div>
                         <h3 className="text-sm font-medium text-gray-100">{item.title}</h3>
@@ -1805,17 +1760,6 @@ export default function ChatWorkspace({
           />
         )}
       </div>
-
-      {isGuest && showGuestAuthPrompt && !isLoading && streamingMessageId === null && (
-        <ProgressiveAuthBanner
-          messageCount={guestMessageCount}
-          onMaybeLater={() => {
-            dismissGuestPrompt();
-            promptCountedRef.current = false;
-            setShowGuestAuthPrompt(false);
-          }}
-        />
-      )}
 
       <ChatComposer
         inputRef={inputRef}

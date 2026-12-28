@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type {
   BookRecord,
@@ -38,6 +38,14 @@ export default function ResourceMetadataModal({
   const [collectionIds, setCollectionIds] = useState<string[]>(resource.collectionIds || []);
   const [tagsText, setTagsText] = useState((resource.tags || []).join(", "));
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const toggleCollection = (id: string) => {
     setCollectionIds((prev) =>
       prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
@@ -66,10 +74,17 @@ export default function ResourceMetadataModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121620] p-5 shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -96,7 +111,7 @@ export default function ResourceMetadataModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               maxLength={160}
-              className="w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none focus:border-violet-500/50"
+              className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
             />
           </label>
 
@@ -111,7 +126,7 @@ export default function ResourceMetadataModal({
                 onChange={(e) => setAuthor(e.target.value)}
                 maxLength={120}
                 placeholder="Unknown"
-                className="w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none placeholder:text-gray-600 focus:border-violet-500/50"
+                className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none placeholder:text-gray-600 focus:border-orange-500/50"
               />
             </label>
           )}
@@ -121,7 +136,7 @@ export default function ResourceMetadataModal({
             <select
               value={folderId}
               onChange={(e) => setFolderId(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none focus:border-violet-500/50"
+              className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
             >
               <option value="">No folder</option>
               {folders.map((f) => (
@@ -145,7 +160,7 @@ export default function ResourceMetadataModal({
                       onClick={() => toggleCollection(col.id)}
                       className={`rounded-lg border px-2.5 py-1 text-[11px] transition ${
                         active
-                          ? "border-violet-400/50 bg-violet-500/20 text-violet-200"
+                          ? "border-orange-400/50 bg-orange-500/20 text-orange-200"
                           : "border-white/10 bg-white/[0.02] text-gray-400 hover:text-white"
                       }`}
                     >
@@ -166,7 +181,7 @@ export default function ResourceMetadataModal({
               value={tagsText}
               onChange={(e) => setTagsText(e.target.value)}
               placeholder="Cryptography, Exam"
-              className="w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none placeholder:text-gray-600 focus:border-violet-500/50"
+              className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none placeholder:text-gray-600 focus:border-orange-500/50"
             />
           </label>
         </div>
@@ -181,7 +196,7 @@ export default function ResourceMetadataModal({
           </button>
           <button
             type="submit"
-            className="rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500"
+            className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500"
           >
             Save changes
           </button>

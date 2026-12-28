@@ -121,6 +121,49 @@ export default function OnboardingPage() {
     });
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
+      const { data: authData } = await supabase.auth.getUser();
+      const user = authData.user;
+      const dailyMinutesGoal =
+        dailyTime === "30 minutes"
+          ? 30
+          : dailyTime === "1–2 hours"
+            ? 90
+            : dailyTime === "2–3 hours"
+              ? 150
+              : 180;
+      const dailyPageGoal = Math.max(5, Math.round(dailyMinutesGoal / 3));
+      const difficulty =
+        purpose === "research" || purpose === "professional"
+          ? "advanced"
+          : purpose === "reading"
+            ? "beginner"
+            : "intermediate";
+
+      if (user) {
+        const displayName =
+          (typeof user.user_metadata?.full_name === "string" && user.user_metadata.full_name) ||
+          (typeof user.user_metadata?.name === "string" && user.user_metadata.name) ||
+          user.email?.split("@")[0] ||
+          null;
+        await supabase.from("user_learning_profiles").upsert(
+          {
+            user_id: user.id,
+            display_name: displayName,
+            preferred_language: responseLanguage,
+            auto_detect_enabled: true,
+            difficulty,
+            simple_explanations: explanationStyle === "simple",
+            include_examples: true,
+            step_by_step: explanationStyle === "step_by_step",
+            explanation_styles: [explanationStyle],
+            current_topics: goals,
+            daily_page_goal: dailyPageGoal,
+            daily_minutes_goal: dailyMinutesGoal,
+          },
+          { onConflict: "user_id" },
+        );
+      }
+
       await supabase.auth.updateUser({
         data: {
           purpose,
@@ -141,13 +184,13 @@ export default function OnboardingPage() {
         },
       });
     }
-    router.push("/dashboard");
+    router.replace("/dashboard");
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0d12] text-white">
+    <div className="min-h-screen bg-[#09090b] text-white">
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute left-1/2 top-[-100px] h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-violet-600/15 blur-[120px]" />
+        <div className="absolute left-1/2 top-[-100px] h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-orange-600/15 blur-[120px]" />
       </div>
       <div className="relative mx-auto flex min-h-screen max-w-4xl flex-col px-5 py-6 sm:px-8">
         <div className="flex items-center justify-between">
@@ -165,25 +208,25 @@ export default function OnboardingPage() {
             <span>{Math.round(progress)}%</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-            <div className="h-full rounded-full bg-violet-500 transition-all duration-300" style={{ width: `${progress}%` }} />
+            <div className="h-full rounded-full bg-orange-500 transition-all duration-300" style={{ width: `${progress}%` }} />
           </div>
         </div>
 
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-[720px] rounded-2xl border border-white/[0.08] bg-[#121620]/90 p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-10">
+          <div className="w-full max-w-[720px] rounded-2xl border border-white/[0.08] bg-[#111113]/90 p-6 shadow-2xl shadow-black/20 backdrop-blur sm:p-10">
             {step === 0 && (
               <div className="text-center">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-600/20">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-600 shadow-lg shadow-orange-600/20">
                   <Sparkles size={30} />
                 </div>
-                <p className="mt-6 text-xs font-medium uppercase tracking-[2px] text-violet-400">Welcome</p>
+                <p className="mt-6 text-xs font-medium uppercase tracking-[2px] text-orange-400">Welcome</p>
                 <h1 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Welcome to RecallRead AI, {name}.</h1>
                 <p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-gray-400">
                   Let&apos;s personalize your learning experience. It only takes a minute, and you can change these anytime.
                 </p>
                 <button
                   onClick={next}
-                  className="mt-8 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-7 py-3.5 text-sm font-medium hover:bg-violet-500"
+                  className="mt-8 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-7 py-3.5 text-sm font-medium hover:bg-orange-500"
                 >
                   Let&apos;s personalize <ArrowRight size={16} />
                 </button>
@@ -192,7 +235,7 @@ export default function OnboardingPage() {
 
             {step === 1 && (
               <div>
-                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Personalize</p>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-orange-400">Personalize</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight">What do you mainly want to use RecallRead AI for?</h2>
                 <p className="mt-2 text-sm text-gray-500">This helps us tailor your workspace.</p>
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -203,9 +246,9 @@ export default function OnboardingPage() {
                       <button
                         key={o.id}
                         onClick={() => setPurpose(o.id)}
-                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-orange-500/50 bg-orange-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
                       >
-                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-violet-500/20 text-violet-300" : "bg-white/5 text-gray-400"}`}>
+                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-orange-500/20 text-orange-300" : "bg-white/5 text-gray-400"}`}>
                           <Icon size={18} />
                         </div>
                         <span className="text-sm font-medium">{o.label}</span>
@@ -218,7 +261,7 @@ export default function OnboardingPage() {
 
             {step === 2 && (
               <div>
-                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Your goals</p>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-orange-400">Your goals</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight">What are your learning goals?</h2>
                 <p className="mt-2 text-sm text-gray-500">Pick all that apply.</p>
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -229,13 +272,13 @@ export default function OnboardingPage() {
                       <button
                         key={o.id}
                         onClick={() => toggle(goals, o.id, setGoals)}
-                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-orange-500/50 bg-orange-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
                       >
-                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-violet-500/20 text-violet-300" : "bg-white/5 text-gray-400"}`}>
+                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-orange-500/20 text-orange-300" : "bg-white/5 text-gray-400"}`}>
                           <Icon size={18} />
                         </div>
                         <span className="text-sm font-medium">{o.label}</span>
-                        {active && <CheckCircle2 size={16} className="ml-auto text-violet-400" />}
+                        {active && <CheckCircle2 size={16} className="ml-auto text-orange-400" />}
                       </button>
                     );
                   })}
@@ -245,7 +288,7 @@ export default function OnboardingPage() {
 
             {step === 3 && (
               <div>
-                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Your content</p>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-orange-400">Your content</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight">What kind of content do you learn from?</h2>
                 <p className="mt-2 text-sm text-gray-500">Select the types you use most.</p>
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
@@ -256,13 +299,13 @@ export default function OnboardingPage() {
                       <button
                         key={o.id}
                         onClick={() => toggle(contentTypes, o.id, setContentTypes)}
-                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                        className={`flex items-center gap-3 rounded-xl border p-4 text-left transition ${active ? "border-orange-500/50 bg-orange-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
                       >
-                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-violet-500/20 text-violet-300" : "bg-white/5 text-gray-400"}`}>
+                        <div className={`flex h-10 w-10 items-center justify-center rounded-lg ${active ? "bg-orange-500/20 text-orange-300" : "bg-white/5 text-gray-400"}`}>
                           <Icon size={18} />
                         </div>
                         <span className="text-sm font-medium">{o.label}</span>
-                        {active && <CheckCircle2 size={16} className="ml-auto text-violet-400" />}
+                        {active && <CheckCircle2 size={16} className="ml-auto text-orange-400" />}
                       </button>
                     );
                   })}
@@ -272,7 +315,7 @@ export default function OnboardingPage() {
 
             {step === 4 && (
               <div>
-                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Daily time</p>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-orange-400">Daily time</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight">How much time can you spend learning daily?</h2>
                 <p className="mt-2 text-sm text-gray-500">We&apos;ll use this to suggest realistic plans.</p>
                 <div className="mt-6 space-y-3">
@@ -282,10 +325,10 @@ export default function OnboardingPage() {
                       <button
                         key={t}
                         onClick={() => setDailyTime(t)}
-                        className={`flex w-full items-center justify-between rounded-xl border p-4 text-left transition ${active ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
+                        className={`flex w-full items-center justify-between rounded-xl border p-4 text-left transition ${active ? "border-orange-500/50 bg-orange-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}
                       >
                         <span className="text-sm font-medium">{t}</span>
-                        {active && <CheckCircle2 size={16} className="text-violet-400" />}
+                        {active && <CheckCircle2 size={16} className="text-orange-400" />}
                       </button>
                     );
                   })}
@@ -295,7 +338,7 @@ export default function OnboardingPage() {
 
             {step === 5 && (
               <div>
-                <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Preferences</p>
+                <p className="text-xs font-medium uppercase tracking-[2px] text-orange-400">Preferences</p>
                 <h2 className="mt-2 text-2xl font-semibold tracking-tight">Language and AI response style</h2>
                 <p className="mt-2 text-sm text-gray-500">Choose how RecallRead AI should understand and explain. You can change this anytime in Settings.</p>
                 <div className="mt-6 grid gap-5 sm:grid-cols-2">
@@ -305,7 +348,7 @@ export default function OnboardingPage() {
                     <p className="mb-2 flex items-center gap-2 text-xs text-gray-400"><Languages size={14} /> Script preference</p>
                     <div className="grid grid-cols-2 gap-2">
                       {(["native", "roman"] as const).map((s) => (
-                        <button key={s} onClick={() => setScriptPreference(s)} className={`rounded-xl border p-3 text-left text-sm transition ${scriptPreference === s ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
+                        <button key={s} onClick={() => setScriptPreference(s)} className={`rounded-xl border p-3 text-left text-sm transition ${scriptPreference === s ? "border-orange-500/50 bg-orange-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
                           <span className="font-medium">{s === "native" ? "Native Script" : "Roman Script"}</span>
                           <span className="mt-1 block text-[11px] text-gray-500">{s === "native" ? "e.g. తెలుగు" : "e.g. Telugulo"}</span>
                         </button>
@@ -319,12 +362,12 @@ export default function OnboardingPage() {
                     <p className="text-sm">Mixed language mode</p>
                     <p className="mt-1 text-xs text-gray-500">Mix your language with English and keep technical terms in English.</p>
                   </div>
-                  <button onClick={() => setMixedLanguageMode((v) => !v)} aria-pressed={mixedLanguageMode} className={`relative h-6 w-11 shrink-0 rounded-full transition ${mixedLanguageMode ? "bg-violet-600" : "bg-white/15"}`}>
+                  <button onClick={() => setMixedLanguageMode((v) => !v)} aria-pressed={mixedLanguageMode} className={`relative h-6 w-11 shrink-0 rounded-full transition ${mixedLanguageMode ? "bg-orange-600" : "bg-white/15"}`}>
                     <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${mixedLanguageMode ? "left-[22px]" : "left-0.5"}`} />
                   </button>
                 </div>
                 <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
-                  <p className="text-xs font-medium text-gray-300">A quick preview (sample)</p>
+                  <p className="text-xs font-medium text-gray-300">Preview</p>
                   <p className="mt-2 text-sm leading-7 text-gray-500">
                     RecallRead AI will respond in <span className="text-gray-200">{responseLanguage === "same_as_input" ? "the same language as your input" : (ALL_LANGUAGES.find((l) => l.id === responseLanguage)?.label || responseLanguage)}</span> with a <span className="text-gray-200">{explanationStyle.replace(/_/g, " ")}</span> style. {mixedLanguageMode ? "Technical terms stay in English." : ""}
                   </p>
@@ -338,7 +381,7 @@ export default function OnboardingPage() {
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400">
                   <CheckCircle2 size={32} />
                 </div>
-                <p className="mt-6 text-xs font-medium uppercase tracking-[2px] text-violet-400">All set</p>
+                <p className="mt-6 text-xs font-medium uppercase tracking-[2px] text-orange-400">All set</p>
                 <h2 className="mt-3 text-3xl font-semibold tracking-tight">Your personal learning workspace is ready.</h2>
                 <p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-gray-400">
                   We&apos;ve saved your preferences. You can start by uploading a resource or asking your first question.
@@ -351,7 +394,7 @@ export default function OnboardingPage() {
                 </div>
                 <button
                   onClick={finish}
-                  className="mt-8 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-7 py-3.5 text-sm font-medium hover:bg-violet-500"
+                  className="mt-8 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-7 py-3.5 text-sm font-medium hover:bg-orange-500"
                 >
                   Go to My Dashboard <ArrowRight size={16} />
                 </button>
@@ -370,7 +413,7 @@ export default function OnboardingPage() {
                   <button onClick={next} className="text-sm text-gray-500 hover:text-white">Skip</button>
                   <button
                     onClick={next}
-                    className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium hover:bg-violet-500"
+                    className="flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium hover:bg-orange-500"
                   >
                     Next <ArrowRight size={16} />
                   </button>
@@ -379,9 +422,6 @@ export default function OnboardingPage() {
             )}
           </div>
         </div>
-        <p className="pb-4 text-center text-[11px] text-gray-600">
-          Demo note: preferences are saved locally in this prototype. Real account saving will use Supabase later.
-        </p>
       </div>
     </div>
   );

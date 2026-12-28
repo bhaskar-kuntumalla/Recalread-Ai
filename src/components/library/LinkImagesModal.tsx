@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Image as ImageIcon, Link2, Unlink, X } from "lucide-react";
 import { formatFileSize } from "@/lib/file-validation";
 import type { BookRecord, ImageRecord } from "@/lib/repositories/types";
@@ -19,6 +19,15 @@ export default function LinkImagesModal({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const visible = allImages.filter((img) =>
     `${img.title} ${img.fileName} ${img.tags.join(" ")}`
       .toLowerCase()
@@ -26,8 +35,17 @@ export default function LinkImagesModal({
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#121620] p-5 shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+      >
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">Link Images to Book</h2>
@@ -50,7 +68,7 @@ export default function LinkImagesModal({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search library images..."
-          className="mt-4 w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-gray-200 outline-none focus:border-violet-500/50"
+          className="mt-4 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-gray-200 outline-none focus:border-orange-500/50"
         />
 
         <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
@@ -69,7 +87,7 @@ export default function LinkImagesModal({
                   className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-300">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-300">
                       <ImageIcon size={15} />
                     </div>
                     <div className="min-w-0">
@@ -86,7 +104,7 @@ export default function LinkImagesModal({
                     className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                       linked
                         ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200 hover:bg-red-500/15 hover:text-red-200 hover:border-red-500/30"
-                        : "border-white/10 bg-white/[0.04] text-gray-200 hover:border-violet-500/40 hover:bg-violet-500/15 hover:text-violet-200"
+                        : "border-white/10 bg-white/[0.04] text-gray-200 hover:border-orange-500/40 hover:bg-orange-500/15 hover:text-orange-200"
                     }`}
                   >
                     {linked ? <Unlink size={12} /> : <Link2 size={12} />}
@@ -102,7 +120,7 @@ export default function LinkImagesModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500"
+            className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500"
           >
             Done
           </button>

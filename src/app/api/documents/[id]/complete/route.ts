@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { applyGuestSessionCookie, resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { pdfHasExtractableText, validatePdfBytes } from "@/lib/pdf-validation";
 import {
@@ -32,11 +32,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return jsonError("Document not found.", 404);
   }
 
-  const owner = await resolveAuthenticatedDocumentOwner(request);
-  // A new owner has no documents. Respond the same way as a missing document.
-  if (owner.issuedToken) {
-    return jsonError("Document not found.", 404);
-  }
+  const auth = await requireAuthenticatedUser(request);
+  if (!auth.ok) return auth.response;
+  const owner = auth.owner;
 
   let service;
   try {
@@ -152,6 +150,5 @@ export async function POST(request: NextRequest, context: RouteContext) {
     { document: toPublicDocument(saved as unknown as PdfDocumentRow) },
     { headers: { "Cache-Control": "no-store" } }
   );
-  applyGuestSessionCookie(response, owner);
   return response;
 }

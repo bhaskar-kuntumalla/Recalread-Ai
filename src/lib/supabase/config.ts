@@ -24,7 +24,7 @@ export function getSupabaseStatus(): SupabaseStatus {
   return {
     configured: false,
     missingEnvVars: missing,
-    message: `Cloud auth and cross-device sync require Supabase configuration (${missing.join(", ")}). Guest mode continues working locally in this browser.`,
+    message: `Authentication and workspace sync require Supabase configuration (${missing.join(", ")}).`,
   };
 }
 

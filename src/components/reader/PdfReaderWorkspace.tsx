@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Bookmark,
   BookOpen,
-  Columns2,
   FileText,
   Highlighter,
   Image as ImageIcon,
@@ -22,7 +22,9 @@ import { generateId } from "@/lib/conversation-utils";
 import { formatFileSize } from "@/lib/file-validation";
 import { recordReadingActivity } from "@/lib/learning-profile";
 import { getBlobStore, getLibraryRepository } from "@/lib/repositories";
-import { ensureBookBlob } from "@/lib/cloud-library-sync";
+import { ensureBookBlob, syncCloudLibrary } from "@/lib/cloud-library-sync";
+import { hydrateConversationsFromCloud } from "@/lib/repositories/local/conversations.local";
+import type { LocalLibraryRepository } from "@/lib/repositories/local/library.local";
 import { scopedStorageKey, setActiveStorageScope } from "@/lib/storage-scope";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -31,6 +33,7 @@ import {
   addLearningNote,
   deleteBookmark,
   deleteHighlight,
+  hydrateLearningFromCloud,
   listBookmarks,
   listHighlights,
   updateBookmark,
@@ -92,6 +95,7 @@ export default function PdfReaderWorkspace({
   initialPageParam?: number | null;
   initialConvParam?: string | null;
 }) {
+  const router = useRouter();
   const lib = getLibraryRepository();
   const blobs = getBlobStore();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -115,7 +119,7 @@ export default function PdfReaderWorkspace({
   const [pageCount, setPageCount] = useState(1);
   const [percentComplete, setPercentComplete] = useState(0);
   const [prefs, setPrefs] = useState<ReaderPrefs>(DEFAULT_PREFS);
-  const [mobileTab, setMobileTab] = useState<"reader" | "chat" | "split">("reader");
+  const [mobileTab, setMobileTab] = useState<"reader" | "chat">("reader");
   const [citationNotice, setCitationNotice] = useState<string | null>(null);
 
   const [externalPrompt, setExternalPrompt] = useState<{
@@ -136,6 +140,18 @@ export default function PdfReaderWorkspace({
     comment: string;
   } | null>(null);
 
+  useEffect(() => {
+    if (!translateExcerpt && !bookmarkModal && !highlightCommentModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (highlightCommentModal) setHighlightCommentModal(null);
+      else if (bookmarkModal) setBookmarkModal(null);
+      else if (translateExcerpt) setTranslateExcerpt(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [translateExcerpt, bookmarkModal, highlightCommentModal]);
+
   const reloadAnnotations = useCallback(() => {
     setHighlights(listHighlights(bookId));
     setBookmarks(listBookmarks(bookId));
@@ -153,6 +169,12 @@ export default function PdfReaderWorkspace({
     const applyUser = (nextUserId: string | null) => {
       if (cancelled) return;
       setActiveStorageScope(nextUserId);
+      if (!nextUserId) {
+        setUserId(null);
+        setAuthResolved(true);
+        router.replace(`/login?next=${encodeURIComponent(`/books/${bookId}/read`)}`);
+        return;
+      }
       setUserId(nextUserId);
       setAuthResolved(true);
     };
@@ -174,30 +196,30 @@ export default function PdfReaderWorkspace({
       cancelled = true;
       sub.subscription.unsubscribe();
     };
-  }, []);
+  }, [bookId, router]);
 
   useEffect(() => {
-    if (!authResolved) return;
+    if (!authResolved || !userId) return;
     let cancelled = false;
-    const loadedBook = lib.getBook(bookId);
-    const savedPrefs = loadReaderPrefs();
-    const savedProgress = loadedBook ? lib.getReadingProgress(loadedBook.id) : null;
-    const imgs = loadedBook ? lib.getImagesForBook(loadedBook.id) : [];
 
-    if (loadedBook) {
-      lib.updateBook(loadedBook.id, { lastOpenedAt: new Date().toISOString() });
-    }
-
-    const startPage =
-      typeof initialPageParam === "number" &&
-      Number.isSafeInteger(initialPageParam) &&
-      initialPageParam >= 1
-        ? initialPageParam
-        : savedProgress?.lastPage || 1;
-    pageNumberRef.current = startPage;
-
-    queueMicrotask(() => {
+    const loadBookIntoState = (loadedBook: BookRecord | null) => {
       if (cancelled) return;
+      const savedPrefs = loadReaderPrefs();
+      const savedProgress = loadedBook ? lib.getReadingProgress(loadedBook.id) : null;
+      const imgs = loadedBook ? lib.getImagesForBook(loadedBook.id) : [];
+
+      if (loadedBook) {
+        lib.updateBook(loadedBook.id, { lastOpenedAt: new Date().toISOString() });
+      }
+
+      const startPage =
+        typeof initialPageParam === "number" &&
+        Number.isSafeInteger(initialPageParam) &&
+        initialPageParam >= 1
+          ? initialPageParam
+          : savedProgress?.lastPage || 1;
+      pageNumberRef.current = startPage;
+
       setBook(loadedBook);
       setLinkedImages(imgs);
       setHighlights(listHighlights(bookId));
@@ -206,21 +228,46 @@ export default function PdfReaderWorkspace({
       setPageNumber(startPage);
       setPageCount(loadedBook?.pageCount || 1);
       setPercentComplete(savedProgress?.percentComplete ?? 0);
-      setBlob(null);
-      setMissingBlob(false);
       setHydrated(true);
-    });
 
-    if (loadedBook) {
-      void ensureBookBlob(loadedBook.blobKey, loadedBook.documentId).then((fetched) => {
+      if (loadedBook) {
+        void ensureBookBlob(loadedBook.blobKey, loadedBook.documentId).then((fetched) => {
+          if (cancelled) return;
+          if (!fetched) {
+            setMissingBlob(true);
+            setBlob(null);
+          } else {
+            setBlob(fetched);
+            setMissingBlob(false);
+          }
+        });
+      }
+    };
+
+    const localBook = lib.getBook(bookId);
+    if (localBook) {
+      queueMicrotask(() => {
         if (cancelled) return;
-        if (!fetched) {
-          setMissingBlob(true);
-          setBlob(null);
-        } else {
-          setBlob(fetched);
-          setMissingBlob(false);
-        }
+        setBlob(null);
+        setMissingBlob(false);
+        loadBookIntoState(localBook);
+      });
+      void Promise.allSettled([
+        hydrateConversationsFromCloud(),
+        hydrateLearningFromCloud(),
+      ]).then(() => {
+        if (cancelled) return;
+        setHighlights(listHighlights(bookId));
+        setBookmarks(listBookmarks(bookId));
+      });
+    } else {
+      void Promise.allSettled([
+        syncCloudLibrary(lib as LocalLibraryRepository),
+        hydrateConversationsFromCloud(),
+        hydrateLearningFromCloud(),
+      ]).then(() => {
+        if (cancelled) return;
+        loadBookIntoState(lib.getBook(bookId));
       });
     }
 
@@ -375,15 +422,32 @@ export default function PdfReaderWorkspace({
 
   if (!hydrated) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[#0b0d12] text-xs text-gray-500">
-        Loading PDF Reader...
+      <div className="flex h-dvh flex-col overflow-hidden bg-[#09090b] lg:flex-row" aria-busy="true" aria-label="Loading PDF Reader">
+        <div className="flex flex-1 flex-col lg:w-[70%] lg:flex-none">
+          <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#111113] px-4">
+            <div className="h-4 w-40 animate-pulse rounded-md bg-white/[0.07]" />
+            <div className="h-6 w-24 animate-pulse rounded-md bg-white/[0.07]" />
+            <div className="h-6 w-28 animate-pulse rounded-md bg-white/[0.07]" />
+          </div>
+          <div className="flex flex-1 items-center justify-center p-6">
+            <div className="h-full w-full max-w-2xl animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]" />
+          </div>
+        </div>
+        <div className="hidden min-w-[300px] flex-1 flex-col border-l border-white/[0.07] bg-[#0c0c0e] p-5 lg:flex">
+          <div className="h-5 w-32 animate-pulse rounded-md bg-white/[0.07]" />
+          <div className="mt-6 space-y-3">
+            <div className="h-14 w-3/4 animate-pulse rounded-2xl bg-white/[0.05]" />
+            <div className="ml-auto h-10 w-2/3 animate-pulse rounded-2xl bg-orange-500/15" />
+            <div className="h-24 w-5/6 animate-pulse rounded-2xl bg-white/[0.05]" />
+          </div>
+        </div>
       </div>
     );
   }
 
   if (!book) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center bg-[#0b0d12] px-6 text-center text-white">
+      <div className="flex h-dvh flex-col items-center justify-center bg-[#09090b] px-6 text-center text-white">
         <FileText size={34} className="mb-3 text-gray-600" />
         <h1 className="text-lg font-semibold">Book not found</h1>
         <p className="mt-1.5 max-w-sm text-xs text-gray-500">
@@ -391,7 +455,7 @@ export default function PdfReaderWorkspace({
         </p>
         <Link
           href="/library"
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium hover:bg-violet-500"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium transition hover:bg-orange-500"
         >
           <ArrowLeft size={14} /> Open My Library
         </Link>
@@ -400,41 +464,51 @@ export default function PdfReaderWorkspace({
   }
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#0b0d12] text-white">
-      <div className="flex shrink-0 items-center justify-between border-b border-white/[0.07] bg-[#10131b] px-3 py-2 lg:hidden">
-        <Link href={`/books/${book.id}`} className="inline-flex items-center gap-1.5 text-xs text-gray-300">
-          <ArrowLeft size={14} /> Back
+    <div className="flex h-dvh flex-col overflow-hidden bg-[#09090b] text-white">
+      <div className="sticky top-0 z-20 flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#111113]/95 px-3 py-2 backdrop-blur-xs lg:hidden">
+        <Link
+          href={`/books/${book.id}`}
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs text-gray-300 transition hover:bg-white/5 hover:text-white"
+        >
+          <ArrowLeft size={14} />
+          <span className="hidden sm:inline">Workspace</span>
+          <span className="sm:hidden">Back</span>
         </Link>
-        <div className="inline-flex rounded-lg border border-white/10 bg-[#0b0d12] p-0.5 text-[11px]">
+        <div
+          role="tablist"
+          aria-label="Reader view toggle"
+          className="inline-flex rounded-xl border border-white/10 bg-[#09090b] p-0.5 text-[11px] font-medium"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mobileTab === "reader"}
             onClick={() => setMobileTab("reader")}
-            className={`inline-flex items-center gap-1 rounded-md px-3 py-1 ${
-              mobileTab === "reader" ? "bg-violet-600 text-white" : "text-gray-400"
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
+              mobileTab === "reader"
+                ? "bg-orange-600 text-white shadow-sm"
+                : "text-gray-400 hover:text-gray-200"
             }`}
           >
-            <BookOpen size={12} /> Reader
+            <BookOpen size={12} /> Read
           </button>
           <button
             type="button"
-            onClick={() => setMobileTab("split")}
-            className={`hidden items-center gap-1 rounded-md px-3 py-1 md:inline-flex ${
-              mobileTab === "split" ? "bg-violet-600 text-white" : "text-gray-400"
-            }`}
-          >
-            <Columns2 size={12} /> Split
-          </button>
-          <button
-            type="button"
+            role="tab"
+            aria-selected={mobileTab === "chat"}
             onClick={() => setMobileTab("chat")}
-            className={`inline-flex items-center gap-1 rounded-md px-3 py-1 ${
-              mobileTab === "chat" ? "bg-violet-600 text-white" : "text-gray-400"
+            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition ${
+              mobileTab === "chat"
+                ? "bg-orange-600 text-white shadow-sm"
+                : "text-gray-400 hover:text-gray-200"
             }`}
           >
-            <MessageSquare size={12} /> <span className="md:hidden">AI Chat</span>
-            <span className="hidden md:inline">Chat</span>
+            <MessageSquare size={12} /> AI Chat
           </button>
         </div>
+        <span className="hidden shrink-0 tabular-nums text-[11px] text-gray-500 sm:inline">
+          p.{pageNumber}/{pageCount || 1}
+        </span>
       </div>
 
       <div
@@ -444,11 +518,7 @@ export default function PdfReaderWorkspace({
       >
         <section
           className={`min-h-0 min-w-0 flex-col overflow-hidden ${
-            mobileTab === "chat"
-              ? "hidden"
-              : mobileTab === "split"
-                ? "flex flex-1 md:w-[58%] md:flex-none"
-                : "flex flex-1"
+            mobileTab === "chat" ? "hidden" : "flex flex-1"
           } lg:flex lg:w-[var(--rr-split)] lg:flex-none`}
         >
           <PdfToolbar
@@ -484,7 +554,7 @@ export default function PdfReaderWorkspace({
           />
 
           {showLinkedDrawer && (
-            <div className="shrink-0 border-b border-white/[0.07] bg-[#121620] px-4 py-3">
+            <div className="shrink-0 border-b border-white/[0.07] bg-[#111113] px-4 py-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-sky-300">
                   <ImageIcon size={13} /> Linked Images ({linkedImages.length})
@@ -503,7 +573,7 @@ export default function PdfReaderWorkspace({
                     <Link
                       key={img.id}
                       href={`/images/${img.id}`}
-                      className="shrink-0 rounded-lg border border-white/10 bg-[#0d111a] px-3 py-1.5 text-[11px] text-gray-200 hover:border-sky-400/40"
+                      className="shrink-0 rounded-lg border border-white/10 bg-[#0c0c0e] px-3 py-1.5 text-[11px] text-gray-200 hover:border-sky-400/40"
                     >
                       {img.title} · {formatFileSize(img.fileSizeBytes)}
                     </Link>
@@ -514,7 +584,7 @@ export default function PdfReaderWorkspace({
           )}
 
           {showAnnotationsDrawer && (
-            <div className="max-h-56 shrink-0 overflow-y-auto border-b border-white/[0.07] bg-[#121620] px-4 py-3">
+            <div className="max-h-56 shrink-0 overflow-y-auto border-b border-white/[0.07] bg-[#111113] px-4 py-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-yellow-200">
                   <Highlighter size={13} /> Highlights ({highlights.length}) &amp; Bookmarks ({bookmarks.length})
@@ -616,17 +686,13 @@ export default function PdfReaderWorkspace({
           onPointerDown={() => {
             draggingRef.current = true;
           }}
-          className="hidden w-1.5 shrink-0 cursor-col-resize bg-white/[0.05] transition hover:bg-violet-500/50 lg:block"
+          className="hidden w-1.5 shrink-0 cursor-col-resize bg-white/[0.05] transition hover:bg-orange-500/50 lg:block"
           title="Drag to resize Reader and Chat"
         />
 
         <aside
-          className={`min-h-0 min-w-0 flex-col overflow-hidden border-white/[0.07] ${
-            mobileTab === "chat"
-              ? "flex flex-1"
-              : mobileTab === "split"
-                ? "hidden md:flex md:flex-1 md:border-l"
-                : "hidden"
+          className={`min-h-0 min-w-0 flex-col overflow-hidden border-white/[0.08] ${
+            mobileTab === "chat" ? "flex flex-1" : "hidden"
           } lg:flex lg:min-w-[300px] lg:flex-1 lg:border-l`}
         >
           <ReaderChatPane
@@ -642,8 +708,17 @@ export default function PdfReaderWorkspace({
 
       {/* Inline Translation Modal for Selected PDF Excerpt */}
       {translateExcerpt && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#121620] p-4 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTranslateExcerpt(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-4 shadow-2xl"
+          >
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Translate PDF Excerpt</h2>
               <button
@@ -671,8 +746,17 @@ export default function PdfReaderWorkspace({
 
       {/* Bookmark Modal */}
       {bookmarkModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#121620] p-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBookmarkModal(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+          >
             <h2 className="text-base font-semibold text-white">
               {bookmarkModal.existingId ? "Edit Bookmark" : "Add Bookmark"} (Page {pageNumber})
             </h2>
@@ -681,14 +765,14 @@ export default function PdfReaderWorkspace({
               value={bookmarkModal.title}
               onChange={(e) => setBookmarkModal({ ...bookmarkModal, title: e.target.value })}
               placeholder="Bookmark title..."
-              className="mt-3 w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/50"
+              className="mt-3 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/50"
             />
             <textarea
               value={bookmarkModal.note}
               onChange={(e) => setBookmarkModal({ ...bookmarkModal, note: e.target.value })}
               placeholder="Optional note..."
               rows={3}
-              className="mt-2.5 w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/50"
+              className="mt-2.5 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-amber-400/50"
             />
             <div className="mt-4 flex items-center justify-between gap-2">
               {bookmarkModal.existingId ? (
@@ -747,8 +831,17 @@ export default function PdfReaderWorkspace({
 
       {/* Highlight Comment Modal */}
       {highlightCommentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#121620] p-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setHighlightCommentModal(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+          >
             <h2 className="text-base font-semibold text-white">
               Save Highlight (Page {highlightCommentModal.pageNumber})
             </h2>
@@ -762,7 +855,7 @@ export default function PdfReaderWorkspace({
               }
               placeholder="Optional comment..."
               rows={2}
-              className="mt-3 w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-white outline-none focus:border-violet-500/50"
+              className="mt-3 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
             />
             <div className="mt-4 flex justify-end gap-2">
               <button
@@ -786,7 +879,7 @@ export default function PdfReaderWorkspace({
                   setHighlightCommentModal(null);
                   flashNotice(`Saved ${highlightCommentModal.color} highlight (p.${highlightCommentModal.pageNumber})`);
                 }}
-                className="rounded-xl bg-violet-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-violet-500"
+                className="rounded-xl bg-orange-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-orange-500"
               >
                 Save Highlight
               </button>

@@ -1,7 +1,7 @@
 // Unified upload validation & content hashing (no external deps).
 // Supports: PDF, JPG/JPEG, PNG, WebP.
 
-export const MAX_PDF_READER_BYTES = 25 * 1024 * 1024; // 25 MB local Reader storage
+export const MAX_PDF_READER_BYTES = 20 * 1024 * 1024; // 20 MB (aligned with server & Supabase pdf-documents bucket)
 export const MAX_PDF_AI_CHAT_BYTES = 20 * 1024 * 1024; // 20 MB direct Supabase upload limit
 export const MAX_PDF_AI_CHAT_PAGES = 500; // 500 pages direct upload / chunked OCR limit
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB image storage
@@ -165,7 +165,7 @@ export async function validateAndHashUpload(file: File): Promise<FileValidationR
   if (detected.kind === "book" && file.size > MAX_PDF_READER_BYTES) {
     return {
       ok: false,
-      error: "PDF is too large for browser storage (maximum 25 MB).",
+      error: "PDF exceeds the 20 MB upload limit.",
     };
   }
   if (detected.kind === "image" && file.size > MAX_IMAGE_BYTES) {

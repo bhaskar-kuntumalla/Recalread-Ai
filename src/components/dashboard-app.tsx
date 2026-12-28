@@ -11,23 +11,23 @@ import {
   ChartBar,
   Clock3,
   Layers,
-  LogIn,
   LogOut,
   Menu,
   MessageSquare,
+  Moon,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Search,
   Settings,
+  Sun,
   User,
-  UserPlus,
   X,
 } from "lucide-react";
+import { useTheme } from "@/context/ThemeContext";
 import AnalyticsPage from "@/components/analytics-page";
 import SyncStatusBadge from "@/components/SyncStatusBadge";
-import { hasLocalDataToMigrate, migrateLocalDataToCloud } from "@/lib/cloud-migration";
 import { syncCloudLibrary } from "@/lib/cloud-library-sync";
 import { setCloudSyncStatus } from "@/lib/cloud-sync";
 import { hydrateLearningFromCloud } from "@/lib/repositories/local/learning.local";
@@ -52,7 +52,7 @@ import {
 import type { ExplanationStyle } from "@/lib/languages";
 import { getConversationRepository, getLibraryRepository } from "@/lib/repositories";
 import type { ConversationRecord } from "@/lib/repositories/types";
-import { setActiveStorageScope } from "@/lib/storage-scope";
+import { purgeScopedStorage, setActiveStorageScope } from "@/lib/storage-scope";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const navigation = [
@@ -74,6 +74,7 @@ export default function DashboardApp({
 }) {
   const router = useRouter();
   const repo = getConversationRepository();
+  const { theme, setTheme, resolvedTheme, toggleTheme } = useTheme();
   const lastSyncedUserIdRef = useRef<string | null>(null);
 
   const [activePage, setActivePage] = useState("New Chat");
@@ -89,10 +90,9 @@ export default function DashboardApp({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [isGuest, setIsGuest] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
-  const [userName, setUserName] = useState("Guest learner");
-  const [userEmail, setUserEmail] = useState("Local browser session");
+  const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
   const [syncRevision, setSyncRevision] = useState(0);
 
   const refreshConversations = useCallback(() => {
@@ -101,24 +101,8 @@ export default function DashboardApp({
 
   useEffect(() => {
     let cancelled = false;
-
-    // Hydrate browser-only preferences after mount so SSR and client HTML match.
-    const prefs = getLanguagePreferences();
-    const override = getChatLanguageOverride();
-    const savedConversations = repo.listConversations();
-
-    queueMicrotask(() => {
-      if (cancelled) return;
-      setChatLang(override?.responseLanguage || prefs.responseLanguage);
-      setChatStyle(override?.explanationStyle || prefs.explanationStyle);
-      setHasChatOverride(override !== null);
-      setConversations(savedConversations);
-      if (initialConversationId) {
-        setActiveConversationId(initialConversationId);
-      }
-    });
-
     const supabase = getSupabaseBrowserClient();
+
     const applyUser = (
       nextUser: {
         id: string;
@@ -127,88 +111,95 @@ export default function DashboardApp({
       } | null,
     ) => {
       if (cancelled) return;
-      if (nextUser) {
-        const switchedAccount = lastSyncedUserIdRef.current !== nextUser.id;
-        setActiveStorageScope(nextUser.id);
-        setIsGuest(false);
-        setUserId(nextUser.id);
-        setUserName(
-          nextUser.user_metadata?.full_name ||
-            nextUser.user_metadata?.name ||
-            nextUser.email?.split("@")[0] ||
-            "Learner",
-        );
-        setUserEmail(nextUser.email || "");
-        if (switchedAccount) {
-          const signedInUserId = nextUser.id;
-          lastSyncedUserIdRef.current = signedInUserId;
-          setActiveConversationId(initialConversationId ?? null);
-          setConversations(repo.listConversations());
-          setCloudSyncStatus("saving");
-
-          // Hydrate existing cloud data immediately; never wait for local->cloud migration.
-          void (async () => {
-            const [learnOk, convOk, libRes] = await Promise.all([
-              hydrateLearningFromCloud(),
-              hydrateConversationsFromCloud(),
-              syncCloudLibrary(getLibraryRepository() as LocalLibraryRepository),
-            ]);
-            if (cancelled || lastSyncedUserIdRef.current !== signedInUserId) return;
-            setConversations(repo.listConversations());
-            setSyncRevision((v) => v + 1);
-            setCloudSyncStatus(
-              !learnOk || !convOk || !libRes.synced
-                ? typeof navigator !== "undefined" && !navigator.onLine
-                  ? "offline"
-                  : "error"
-                : "synced",
-            );
-          })();
-
-          // Upload local-only data in the background with bounded concurrency.
-          // collectMigrationTasks() snapshots local storage synchronously before
-          // hydration can write anything, so both paths run safely in parallel.
-          if (hasLocalDataToMigrate(signedInUserId)) {
-            void migrateLocalDataToCloud(signedInUserId).then((migRes) => {
-              if (cancelled || lastSyncedUserIdRef.current !== signedInUserId) return;
-              if (migRes.failed > 0) {
-                setCloudSyncStatus(
-                  typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error",
-                );
-              }
-            });
-          }
-        }
-      } else {
+      if (!nextUser) {
         lastSyncedUserIdRef.current = null;
         setActiveStorageScope(null);
-        setIsGuest(true);
         setUserId(null);
-        setUserName("Guest learner");
-        setUserEmail("Local browser session");
+        setUserName("");
+        setUserEmail("");
+        setConversations([]);
+        setActiveConversationId(null);
+        setCloudSyncStatus("idle");
+        router.replace("/login");
+        return;
+      }
+
+      const switchedAccount = lastSyncedUserIdRef.current !== nextUser.id;
+      setActiveStorageScope(nextUser.id);
+      setUserId(nextUser.id);
+      setUserName(
+        nextUser.user_metadata?.full_name ||
+          nextUser.user_metadata?.name ||
+          nextUser.email?.split("@")[0] ||
+          "Learner",
+      );
+      setUserEmail(nextUser.email || "");
+
+      const prefs = getLanguagePreferences();
+      const override = getChatLanguageOverride();
+      setChatLang(override?.responseLanguage || prefs.responseLanguage);
+      setChatStyle(override?.explanationStyle || prefs.explanationStyle);
+      setHasChatOverride(override !== null);
+
+      if (switchedAccount) {
+        const signedInUserId = nextUser.id;
+        lastSyncedUserIdRef.current = signedInUserId;
         setActiveConversationId(initialConversationId ?? null);
         setConversations(repo.listConversations());
-        setCloudSyncStatus("idle");
+        setCloudSyncStatus("saving");
+
+        void (async () => {
+          const [learnOk, convOk, libRes] = await Promise.all([
+            hydrateLearningFromCloud(),
+            hydrateConversationsFromCloud(),
+            syncCloudLibrary(getLibraryRepository() as LocalLibraryRepository),
+          ]);
+          if (cancelled || lastSyncedUserIdRef.current !== signedInUserId) return;
+          setConversations(repo.listConversations());
+          setSyncRevision((v) => v + 1);
+          setCloudSyncStatus(
+            !learnOk || !convOk || !libRes.synced
+              ? typeof navigator !== "undefined" && !navigator.onLine
+                ? "offline"
+                : "error"
+              : "synced",
+          );
+        })();
       }
     };
 
-    if (supabase) {
-      void supabase.auth.getUser().then(({ data }) => {
-        applyUser(data.user ?? null);
-      });
-      const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-        applyUser(session?.user ?? null);
-      });
+    if (!supabase) {
+      router.replace("/login");
       return () => {
         cancelled = true;
-        sub.subscription.unsubscribe();
       };
     }
 
+    void supabase.auth.getUser().then(({ data }) => {
+      applyUser(data.user ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      applyUser(session?.user ?? null);
+    });
+
     return () => {
       cancelled = true;
+      sub.subscription.unsubscribe();
     };
-  }, [initialConversationId, repo]);
+  }, [initialConversationId, repo, router]);
+
+  // Close mobile drawer and profile menu cleanly with Escape.
+  useEffect(() => {
+    if (!sidebarOpen && !profileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSidebarOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [sidebarOpen, profileOpen]);
 
   // Derive strictly from hydrated state (never read localStorage synchronously during render).
   const activeConversation = activeConversationId
@@ -220,7 +211,7 @@ export default function DashboardApp({
     setActivePage("New Chat");
     setSidebarOpen(false);
     if (initialConversationId) {
-      router.push("/");
+      router.push("/dashboard");
     }
   };
 
@@ -241,7 +232,7 @@ export default function DashboardApp({
   const handleConversationCreated = (conv: ConversationRecord) => {
     setActiveConversationId(conv.id);
     refreshConversations();
-    if (typeof window !== "undefined" && window.location.pathname === "/") {
+    if (typeof window !== "undefined" && (window.location.pathname === "/" || window.location.pathname === "/dashboard")) {
       window.history.replaceState(null, "", `/chat/${conv.id}`);
     }
   };
@@ -257,51 +248,55 @@ export default function DashboardApp({
     if (activeConversationId === id) {
       setActiveConversationId(null);
       if (typeof window !== "undefined") {
-        window.history.replaceState(null, "", "/");
+        window.history.replaceState(null, "", "/dashboard");
       }
     }
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    const exitingUserId = lastSyncedUserIdRef.current ?? userId;
     lastSyncedUserIdRef.current = null;
-    setActiveStorageScope(null);
+    setProfileOpen(false);
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
-      void supabase.auth.signOut();
+      await supabase.auth.signOut();
     }
-    setIsGuest(true);
+    purgeScopedStorage(exitingUserId);
+    setActiveStorageScope(null);
     setUserId(null);
-    setUserName("Guest learner");
-    setUserEmail("Local browser session");
+    setUserName("");
+    setUserEmail("");
     setActiveConversationId(null);
-    setConversations(repo.listConversations());
+    setConversations([]);
+    setSyncRevision((v) => v + 1);
     setCloudSyncStatus("idle");
-    setProfileOpen(false);
+    router.replace("/login");
   };
 
   return (
-    <main className="flex h-screen overflow-hidden bg-[#0b0d12] text-white">
+    <main className="flex h-dvh overflow-hidden bg-white text-zinc-900 dark:bg-[#09090b] dark:text-zinc-50">
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/60 md:hidden"
+          className="fixed inset-0 z-30 bg-black/60 backdrop-blur-xs transition-opacity md:hidden"
           onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
         />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-[270px] flex-col overflow-x-hidden border-r border-white/[0.07] bg-[#10131b] transition-[width,transform] duration-300 ease-in-out md:relative md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col overflow-x-hidden border-r border-[#E2E8F0] bg-[#F9FAFB] shadow-2xl transition-[width,transform] duration-200 ease-out dark:border-white/[0.08] dark:bg-[#111114] md:relative md:translate-x-0 md:shadow-none ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        } ${sidebarCollapsed ? "md:w-[76px]" : "md:w-[270px]"}`}
+        } ${sidebarCollapsed ? "md:w-[72px]" : "md:w-[260px]"}`}
       >
         <div
-          className={`flex h-[76px] shrink-0 items-center ${
+          className={`flex h-[68px] shrink-0 items-center ${
             sidebarCollapsed ? "px-3 md:justify-center" : "justify-between px-5"
           }`}
         >
-          <div className={`flex min-w-0 items-center ${sidebarCollapsed ? "gap-3 md:gap-0" : "gap-3"}`}>
-            <Logo variant="symbol" size="md" />
+          <div className={`flex min-w-0 items-center ${sidebarCollapsed ? "gap-3 md:gap-0" : "gap-2.5"}`}>
+            <Logo variant={sidebarCollapsed ? "symbol" : "full"} size="sm" />
           </div>
 
           <button
@@ -346,7 +341,7 @@ export default function DashboardApp({
             onClick={startNewChat}
             title="New conversation"
             aria-label="New conversation"
-            className={`flex w-full items-center justify-center rounded-xl bg-violet-600 py-2.5 text-sm font-medium transition hover:bg-violet-500 ${
+            className={`flex w-full items-center justify-center rounded-lg bg-orange-500 py-2.5 text-sm font-medium text-white transition hover:bg-orange-600 ${
               sidebarCollapsed ? "gap-2 px-4 md:gap-0 md:px-0" : "gap-2 px-4"
             }`}
           >
@@ -359,7 +354,7 @@ export default function DashboardApp({
 
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 pb-4">
           <p
-            className={`mb-2 px-3 text-[10px] font-semibold uppercase tracking-[1.8px] text-gray-600 ${
+            className={`mb-2 px-3 text-[11px] font-medium text-zinc-500 dark:text-zinc-500 ${
               sidebarCollapsed ? "md:hidden" : ""
             }`}
           >
@@ -381,8 +376,8 @@ export default function DashboardApp({
                     sidebarCollapsed ? "justify-center gap-0 px-0" : "gap-3 px-3 text-left"
                   } ${
                     active
-                      ? "bg-violet-500/15 text-violet-300"
-                      : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
+                      ? "bg-orange-500/12 font-medium text-orange-600 dark:bg-orange-500/15 dark:text-orange-400"
+                      : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-50"
                   }`}
                 >
                   <Icon size={16} className="shrink-0" />
@@ -395,7 +390,7 @@ export default function DashboardApp({
             <Link
               href="/history"
               title="History"
-              className={`flex w-full items-center rounded-lg py-2 text-[13px] text-gray-400 transition hover:bg-white/[0.04] hover:text-white ${
+              className={`flex w-full items-center rounded-lg py-2 text-[13px] text-zinc-600 transition hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-50 ${
                 sidebarCollapsed ? "justify-center gap-0 px-0" : "gap-3 px-3 text-left"
               }`}
             >
@@ -411,8 +406,8 @@ export default function DashboardApp({
                 sidebarCollapsed ? "justify-center gap-0 px-0" : "gap-3 px-3 text-left"
               } ${
                 activePage === "Settings"
-                  ? "bg-violet-500/15 text-violet-300"
-                  : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
+                  ? "bg-orange-500/12 font-medium text-orange-600 dark:bg-orange-500/15 dark:text-orange-400"
+                  : "text-zinc-600 hover:bg-zinc-200/60 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-50"
               }`}
             >
               <Settings size={16} className="shrink-0" />
@@ -422,10 +417,10 @@ export default function DashboardApp({
 
           <div className={`mt-6 ${sidebarCollapsed ? "md:hidden" : ""}`}>
             <div className="mb-2 flex items-center justify-between px-2">
-              <p className="text-[10px] font-semibold uppercase tracking-[1.6px] text-gray-600">
+              <p className="text-[11px] font-medium text-zinc-500">
                 Recent conversations
               </p>
-              <Clock3 size={12} className="text-gray-600" />
+              <Clock3 size={12} className="text-zinc-400 dark:text-zinc-600" />
             </div>
             <ConversationSidebarList
               conversations={conversations}
@@ -439,111 +434,92 @@ export default function DashboardApp({
         </div>
 
         <div
-          className={`relative border-t border-white/[0.07] ${
+          className={`relative border-t border-zinc-200 dark:border-white/[0.08] ${
             sidebarCollapsed ? "p-2 md:p-3" : "p-3.5"
           }`}
         >
           {profileOpen && (
             <div
-              className={`absolute bottom-full z-20 mb-2 w-56 rounded-xl border border-white/10 bg-[#1b2030] p-1.5 shadow-xl ${
+              className={`absolute bottom-full z-20 mb-2 w-56 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl dark:border-white/[0.1] dark:bg-[#111114] ${
                 sidebarCollapsed ? "left-0 md:left-2" : "left-3.5 right-3.5 w-auto"
               }`}
+              role="menu"
+              aria-label="Account menu"
             >
-              {isGuest ? (
-                <>
-                  <Link
-                    href="/login"
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-200 hover:bg-white/10"
-                  >
-                    <LogIn size={14} /> Log in
-                  </Link>
-                  <Link
-                    href="/register"
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-violet-300 hover:bg-white/10"
-                  >
-                    <UserPlus size={14} /> Create free account
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePage("Settings");
-                      setProfileOpen(false);
-                      setSidebarOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"
-                  >
-                    <Settings size={14} /> Preferences
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePage("Settings");
-                      setProfileOpen(false);
-                      setSidebarOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"
-                  >
-                    <User size={14} /> Profile / Account
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActivePage("Settings");
-                      setProfileOpen(false);
-                      setSidebarOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-gray-300 hover:bg-white/10"
-                  >
-                    <Settings size={14} /> Settings
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-400 hover:bg-white/10"
-                  >
-                    <LogOut size={14} /> Log out
-                  </button>
-                </>
-              )}
+              <div className="mb-1 border-b border-[#E2E8F0] px-1.5 pb-1.5 dark:border-white/[0.08]">
+                <p className="mb-1.5 px-1.5 text-[10px] font-medium uppercase tracking-wider text-[#64748B] dark:text-[#A1A1AA]">
+                  Theme
+                </p>
+                <div className="grid grid-cols-3 gap-0.5 rounded-lg bg-[#F1F5F9] p-0.5 dark:bg-[#09090B]">
+                  {(["light", "dark", "system"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setTheme(mode)}
+                      className={`rounded-md py-1 text-[11px] font-medium capitalize transition duration-150 ${
+                        theme === mode
+                          ? "bg-white text-[#0F172A] shadow-xs dark:bg-[#18181B] dark:text-[#FAFAFA]"
+                          : "text-[#64748B] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setActivePage("Settings");
+                  setProfileOpen(false);
+                  setSidebarOpen(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#0F172A] transition duration-150 hover:bg-[#F1F5F9] dark:text-zinc-200 dark:hover:bg-[#18181B]"
+              >
+                <User size={14} /> Profile / Account
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setActivePage("Settings");
+                  setProfileOpen(false);
+                  setSidebarOpen(false);
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-[#0F172A] transition duration-150 hover:bg-[#F1F5F9] dark:text-zinc-200 dark:hover:bg-[#18181B]"
+              >
+                <Settings size={14} /> Settings
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void handleSignOut()}
+                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs text-red-600 transition duration-150 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+              >
+                <LogOut size={14} /> Log out
+              </button>
             </div>
-          )}
-          {isGuest && (
-            <Link
-              href="/login"
-              title="Login / Sign Up"
-              aria-label="Login / Sign Up"
-              className={`mb-2 flex w-full items-center justify-center rounded-xl border border-violet-500/35 bg-violet-500/15 py-2 text-xs font-medium text-violet-200 transition hover:bg-violet-500/25 ${
-                sidebarCollapsed ? "gap-0 px-0" : "gap-2 px-3"
-              }`}
-            >
-              <LogIn size={15} className="shrink-0" />
-              <span className={`truncate ${sidebarCollapsed ? "md:hidden" : ""}`}>
-                Login / Sign Up
-              </span>
-            </Link>
           )}
           <button
             type="button"
             onClick={() => setProfileOpen((v) => !v)}
-            className={`flex w-full items-center rounded-xl p-2 text-left transition hover:bg-white/[0.04] ${
+            className={`flex w-full items-center rounded-lg p-2 text-left transition hover:bg-zinc-200/60 dark:hover:bg-white/[0.05] ${
               sidebarCollapsed ? "justify-center gap-0" : "gap-3"
             }`}
-            title={isGuest ? userName : `${userName} — Profile / Account`}
-            aria-label={isGuest ? "Open profile menu" : "Open Profile / Account menu"}
+            title={userName ? `${userName} — Profile / Account` : "Profile / Account"}
+            aria-label="Open Profile / Account menu"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-sm font-semibold">
-              {userName.charAt(0).toUpperCase()}
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-500 text-sm font-semibold text-white">
+              {(userName || "L").charAt(0).toUpperCase()}
             </div>
             <div className={`min-w-0 flex-1 ${sidebarCollapsed ? "md:hidden" : ""}`}>
-              <p className="truncate text-xs font-medium">{userName}</p>
-              <p className="truncate text-[10px] text-gray-500">{userEmail}</p>
+              <p className="truncate text-xs font-medium text-zinc-900 dark:text-zinc-50">{userName || "Learner"}</p>
+              <p className="truncate text-[10px] text-zinc-500">{userEmail}</p>
             </div>
             <Settings
               size={16}
-              className={`shrink-0 text-gray-500 ${sidebarCollapsed ? "md:hidden" : ""}`}
+              className={`shrink-0 text-zinc-400 dark:text-zinc-500 ${sidebarCollapsed ? "md:hidden" : ""}`}
             />
           </button>
         </div>
@@ -551,57 +527,57 @@ export default function DashboardApp({
 
       {/* Main workspace */}
       <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-[62px] shrink-0 items-center justify-between border-b border-white/[0.07] px-4 sm:px-7">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="flex h-[60px] shrink-0 items-center justify-between gap-2 border-b border-[#E2E8F0] bg-white/95 px-3 backdrop-blur-xs dark:border-white/[0.08] dark:bg-[#09090B]/95 sm:px-6">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-lg p-2 text-gray-400 hover:bg-white/5 md:hidden"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] md:hidden"
               aria-label="Open sidebar"
             >
               <Menu size={20} />
             </button>
-            <span className="truncate text-sm font-medium text-gray-300">
+            <Logo variant="symbol" size="sm" className="shrink-0 md:hidden" />
+            <span className="truncate text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA]">
               {activePage === "New Chat" && activeConversation
                 ? activeConversation.title
                 : activePage}
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
-            {!isGuest && <SyncStatusBadge />}
-            {isGuest ? (
-              <Link
-                href="/login"
-                className="hidden rounded-lg border border-white/10 px-3 py-1.5 text-xs text-gray-300 transition hover:bg-white/[0.05] hover:text-white sm:inline-flex"
-              >
-                Sign in
-              </Link>
-            ) : (
-              <span className="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[10px] text-emerald-400 sm:block">
-                ● Workspace ready
-              </span>
-            )}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+            <div className="hidden sm:flex">
+              <SyncStatusBadge />
+            </div>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] md:h-9 md:w-9"
+              title={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
+              aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
+            >
+              {resolvedTheme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
             <Link
               href="/history"
-              className="rounded-lg p-2 text-gray-400 hover:bg-white/5 hover:text-white"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[#64748B] transition duration-150 hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:bg-[#18181B] dark:hover:text-[#FAFAFA] md:h-9 md:w-9"
               title="Search & manage history"
               aria-label="Search conversations"
             >
-              <Search size={18} />
+              <Search size={17} />
             </Link>
             <button
               type="button"
               onClick={() => setProfileOpen((v) => !v)}
-              className="ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-xs font-semibold md:hidden"
+              className="ml-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-500 text-xs font-semibold text-white transition duration-150 hover:bg-orange-600 md:hidden"
               aria-label="Profile menu"
             >
-              {userName.charAt(0).toUpperCase()}
+              {(userName || "L").charAt(0).toUpperCase()}
             </button>
           </div>
         </header>
 
-        <div key={userId ?? "guest"} className="flex min-h-0 flex-1 flex-col">
+        <div key={userId ?? "loading"} className="flex min-h-0 flex-1 flex-col">
           {activePage === "New Chat" ? (
             <ChatWorkspace
               conversationId={activeConversationId}
@@ -632,7 +608,7 @@ export default function DashboardApp({
                 setChatLanguageOverride(null);
                 setHasChatOverride(false);
               }}
-              isGuest={isGuest}
+              isGuest={false}
             />
           ) : activePage === "My Library" ? (
             <LibraryPage key={`lib:${syncRevision}`} />
@@ -659,17 +635,17 @@ export default function DashboardApp({
             <SettingsPage key={`set:${syncRevision}`} />
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center px-5 text-center">
-              <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-300">
+              <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-300">
                 <BookOpen size={28} />
               </div>
               <h2 className="text-2xl font-semibold">{activePage}</h2>
               <p className="mt-3 max-w-md text-sm leading-7 text-gray-500">
-                This workspace is not available yet.
+                Select a section from the sidebar to continue.
               </p>
               <button
                 type="button"
                 onClick={startNewChat}
-                className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium transition hover:bg-violet-500"
+                className="mt-6 flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium transition hover:bg-orange-500"
               >
                 <Plus size={17} />
                 New conversation

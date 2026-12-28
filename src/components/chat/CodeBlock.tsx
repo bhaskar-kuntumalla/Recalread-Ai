@@ -67,7 +67,7 @@ export default function CodeBlock({
   };
 
   return (
-    <div className="my-3 overflow-hidden rounded-xl border border-white/10 bg-[#0d111a]">
+    <div className="my-3 max-w-full overflow-hidden rounded-xl border border-white/10 bg-[#0c0c0e]">
       <div className="flex items-center justify-between border-b border-white/[0.07] bg-white/[0.03] px-3 py-1.5 text-[11px] text-gray-400">
         <span className="font-mono lowercase">{language}</span>
         <button

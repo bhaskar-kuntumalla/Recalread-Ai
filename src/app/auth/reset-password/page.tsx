@@ -43,7 +43,7 @@ export default function ResetPasswordPage() {
           </div>
           <h2 className="mt-4 text-lg font-semibold">Password updated</h2>
           <p className="mt-2 text-sm text-gray-400">Redirecting you back to RecallRead AI...</p>
-          <Link href="/" className="mt-5 inline-flex rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500">
+          <Link href="/" className="mt-5 inline-flex rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-orange-500">
             Go to Workspace
           </Link>
         </div>
@@ -56,7 +56,7 @@ export default function ResetPasswordPage() {
           )}
           <label className="block">
             <span className="mb-2 block text-xs text-gray-400">New password</span>
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 focus-within:border-violet-500/50">
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 focus-within:border-orange-500/50">
               <Lock size={16} className="text-gray-500" />
               <input
                 type={show ? "text" : "password"}
@@ -77,7 +77,7 @@ export default function ResetPasswordPage() {
           </label>
           <label className="block">
             <span className="mb-2 block text-xs text-gray-400">Confirm new password</span>
-            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 focus-within:border-violet-500/50">
+            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 focus-within:border-orange-500/50">
               <Lock size={16} className="text-gray-500" />
               <input
                 type={show ? "text" : "password"}
@@ -91,7 +91,7 @@ export default function ResetPasswordPage() {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-violet-500 disabled:opacity-60"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-orange-500 disabled:opacity-60"
           >
             {loading && <Loader2 size={16} className="animate-spin" />} Update password
           </button>

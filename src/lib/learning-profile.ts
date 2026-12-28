@@ -39,7 +39,7 @@ export type LearningProfile = {
 
 export const DEFAULT_LEARNING_PROFILE: LearningProfile = {
   version: 1,
-  displayName: "Guest learner",
+  displayName: "Learner",
   difficulty: "intermediate",
   simpleExplanations: true,
   includeExamples: true,
@@ -72,7 +72,7 @@ export function readLearningProfile(scopeOverride?: string): LearningProfile {
     if (!p || p.version !== 1) return DEFAULT_LEARNING_PROFILE;
     return {
       version: 1,
-      displayName: typeof p.displayName === "string" && p.displayName.trim() ? p.displayName.trim() : "Guest learner",
+      displayName: typeof p.displayName === "string" && p.displayName.trim() ? p.displayName.trim() : "Learner",
       difficulty:
         p.difficulty === "beginner" || p.difficulty === "intermediate" || p.difficulty === "advanced"
           ? p.difficulty

@@ -4,7 +4,7 @@ import type { DocQAResponse, Source } from "@/lib/document-chat-answer";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { parsePdfWithSarvamDocAi } from "@/lib/sarvam-doc-ai";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
+import { requireAuthenticatedUser, resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
 import { getCachedDocumentPages, setCachedDocumentPages } from "@/lib/document-cache";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
@@ -297,6 +297,9 @@ const MIN_ANSWER_ATTEMPT_MS = 18000;
 const ANSWER_TOKEN_BUDGETS = [2800, 4000];
 
 export async function POST(request: NextRequest) {
+  const authCheck = await requireAuthenticatedUser(request);
+  if (!authCheck.ok) return authCheck.response;
+
   const requestStartedAt = Date.now();
   const limited = await enforceRateLimit(request, "ai");
   if (limited) return limited;
@@ -381,7 +384,7 @@ export async function POST(request: NextRequest) {
       history = sanitizeHistoryArray(body.history);
 
       const owner = await resolveAuthenticatedDocumentOwner(request);
-      if (owner.issuedToken) {
+      if (!owner) {
         return jsonError("Document not found.", 404);
       }
 

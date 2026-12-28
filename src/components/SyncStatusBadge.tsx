@@ -31,39 +31,43 @@ export default function SyncStatusBadge() {
 
   return (
     <div
-      className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] text-gray-300"
+      className="inline-flex items-center gap-1.5 whitespace-nowrap px-2 py-1 text-[11px] font-medium text-zinc-600 dark:text-zinc-400"
       role="status"
       aria-live="polite"
     >
       {status === "saving" && (
         <>
-          <Loader2 size={12} className="animate-spin text-violet-400" />
-          <span>Saving...</span>
+          <Loader2 size={12} className="animate-spin text-orange-500" />
+          <span>Saving…</span>
         </>
       )}
       {status === "synced" && (
         <>
-          <Cloud size={12} className="text-emerald-400" />
+          <Cloud size={12} className="text-emerald-500" />
           <span>Synced</span>
         </>
       )}
       {status === "offline" && (
         <>
-          <CloudOff size={12} className="text-amber-400" />
-          <span>Offline — changes saved locally</span>
+          <CloudOff size={12} className="text-amber-500" />
+          <span>Offline</span>
         </>
       )}
       {status === "pending" && (
         <>
-          <RefreshCw size={12} className="text-violet-300" />
-          <span>Sync pending</span>
+          <RefreshCw size={12} className="text-orange-500" />
+          <span>Pending</span>
         </>
       )}
       {status === "error" && (
-        <>
-          <RefreshCw size={12} className="text-red-400" />
-          <span>Sync failed — retrying</span>
-        </>
+        <button
+          type="button"
+          onClick={() => void flushSyncQueue()}
+          className="inline-flex items-center gap-1.5 text-red-600 hover:underline dark:text-red-400"
+        >
+          <RefreshCw size={12} />
+          <span>Retry</span>
+        </button>
       )}
     </div>
   );

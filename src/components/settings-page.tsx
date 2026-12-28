@@ -8,12 +8,16 @@ import {
   Download,
   Flame,
   Globe,
+  Monitor,
+  Moon,
   Plus,
   Save,
   Shield,
   SlidersHorizontal,
+  Sun,
   Trash2,
 } from "lucide-react";
+import { useTheme, type ThemeMode } from "@/context/ThemeContext";
 import LanguagePreferencePanel from "@/components/language/LanguagePreferencePanel";
 import {
   buildJsonExport,
@@ -44,7 +48,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
       aria-pressed={on}
       aria-label={label}
       className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-        on ? "bg-violet-600" : "bg-white/15"
+        on ? "bg-orange-600" : "bg-white/15"
       }`}
     >
       <span
@@ -57,6 +61,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: () => void; la
 }
 
 export default function SettingsPage() {
+  const { theme, setTheme } = useTheme();
   const [tab, setTab] = useState("Profile");
   const [profile, setProfile] = useState<LearningProfile>(DEFAULT_LEARNING_PROFILE);
   const [topicsDraft, setTopicsDraft] = useState("");
@@ -69,6 +74,15 @@ export default function SettingsPage() {
   const [remTime, setRemTime] = useState("19:00");
 
   const supabaseStatus = getSupabaseStatus();
+
+  useEffect(() => {
+    if (!confirmClear) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setConfirmClear(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmClear]);
 
   useEffect(() => {
     const loaded = readLearningProfile();
@@ -132,11 +146,11 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0b0d12]">
+    <div className="flex-1 overflow-y-auto bg-[#09090b]">
       <div className="mx-auto max-w-[1100px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400">
+            <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
               <SlidersHorizontal size={14} /> PERSONALIZE YOUR WORKSPACE
             </div>
             <h1 className="text-3xl font-semibold tracking-tight text-white">
@@ -149,7 +163,7 @@ export default function SettingsPage() {
           <button
             type="button"
             onClick={persistProfile}
-            className="flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium text-white hover:bg-violet-500"
+            className="flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium text-white hover:bg-orange-500"
           >
             <Save size={16} /> Save changes
           </button>
@@ -162,9 +176,9 @@ export default function SettingsPage() {
         )}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <aside className="rounded-2xl border border-white/[0.07] bg-[#121620] p-3">
+          <aside className="rounded-2xl border border-white/[0.07] bg-[#111113] p-3">
             <div className="mb-3 flex items-center gap-3 rounded-xl bg-white/[0.03] p-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-700 text-base font-semibold text-white">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-orange-500 to-orange-700 text-base font-semibold text-white">
                 {(profile.displayName || "G").charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0">
@@ -184,7 +198,7 @@ export default function SettingsPage() {
                     onClick={() => setTab(t.name)}
                     className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition ${
                       tab === t.name
-                        ? "bg-violet-500/15 text-violet-300"
+                        ? "bg-orange-500/15 text-orange-300"
                         : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
                     }`}
                   >
@@ -198,7 +212,45 @@ export default function SettingsPage() {
 
           <div className="space-y-5">
             {tab === "Profile" && (
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+              <div className="space-y-5">
+                <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 dark:border-white/[0.08] dark:bg-[#111113] sm:p-6">
+                  <h2 className="text-base font-medium text-zinc-900 dark:text-zinc-50">Appearance</h2>
+                  <p className="mt-1 text-xs text-zinc-500">
+                    Choose Orange + White (Light), Black + Orange (Dark), or match your device setting.
+                  </p>
+                  <div className="mt-4 grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: "light", label: "Light", icon: Sun },
+                        { id: "dark", label: "Dark", icon: Moon },
+                        { id: "system", label: "System", icon: Monitor },
+                      ] as Array<{ id: ThemeMode; label: string; icon: typeof Sun }>
+                    ).map((opt) => {
+                      const Icon = opt.icon;
+                      const active = theme === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setTheme(opt.id);
+                            flash(`Theme set to ${opt.label}.`);
+                          }}
+                          className={`flex items-center justify-center gap-2 rounded-lg border px-3 py-2.5 text-xs font-medium transition ${
+                            active
+                              ? "border-orange-500 bg-orange-500/10 text-orange-600 dark:text-orange-400"
+                              : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 dark:border-white/10 dark:bg-[#09090b] dark:text-zinc-300 dark:hover:bg-white/[0.05]"
+                          }`}
+                        >
+                          <Icon size={14} />
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
                 <h2 className="text-base font-medium text-white">My Learning Profile</h2>
                 <p className="mt-1 text-xs text-gray-500">
                   These settings tailor streaming AI explanations to how you learn best.
@@ -210,7 +262,7 @@ export default function SettingsPage() {
                     <input
                       value={profile.displayName}
                       onChange={(e) => setProfile({ ...profile, displayName: e.target.value })}
-                      className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-500/50"
+                      className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500/50"
                     />
                   </label>
                   <label className="block">
@@ -223,7 +275,7 @@ export default function SettingsPage() {
                           difficulty: e.target.value as ExplanationDifficulty,
                         })
                       }
-                      className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-500/50"
+                      className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500/50"
                     >
                       <option value="beginner">Beginner</option>
                       <option value="intermediate">Intermediate</option>
@@ -240,7 +292,7 @@ export default function SettingsPage() {
                     value={topicsDraft}
                     onChange={(e) => setTopicsDraft(e.target.value)}
                     placeholder="Cryptography, Machine Learning, Java"
-                    className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white outline-none focus:border-violet-500/50"
+                    className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white outline-none focus:border-orange-500/50"
                   />
                 </label>
 
@@ -284,13 +336,14 @@ export default function SettingsPage() {
                   </div>
                 </div>
               </div>
+              </div>
             )}
 
             {tab === "Language" && <LanguagePreferencePanel />}
 
             {tab === "Goals & Reminders" && (
               <div className="space-y-5">
-                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div>
                       <h2 className="text-base font-medium text-white">Daily Reading Goals</h2>
@@ -318,7 +371,7 @@ export default function SettingsPage() {
                             dailyPagesGoal: Math.max(1, Number(e.target.value) || 15),
                           })
                         }
-                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white"
+                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white"
                       />
                     </label>
                     <label className="block">
@@ -334,13 +387,13 @@ export default function SettingsPage() {
                             dailyMinutesGoal: Math.max(5, Number(e.target.value) || 30),
                           })
                         }
-                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm text-white"
+                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm text-white"
                       />
                     </label>
                   </div>
                   <div className="mt-4 h-2 overflow-hidden rounded-full bg-white/10">
                     <div
-                      className="h-full rounded-full bg-violet-500 transition-[width]"
+                      className="h-full rounded-full bg-orange-500 transition-[width]"
                       style={{
                         width: `${Math.min(100, Math.round((today.pages / Math.max(1, profile.dailyPagesGoal)) * 100))}%`,
                       }}
@@ -348,7 +401,7 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-medium text-white">Reading &amp; Revision Reminders</h2>
@@ -360,7 +413,7 @@ export default function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => void requestNotifPermission()}
-                        className="rounded-xl border border-violet-500/40 bg-violet-500/15 px-3 py-1.5 text-xs font-medium text-violet-200 hover:bg-violet-500/25"
+                        className="rounded-xl border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-medium text-orange-200 hover:bg-orange-500/25"
                       >
                         Enable browser notifications
                       </button>
@@ -373,12 +426,12 @@ export default function SettingsPage() {
                       value={remTitle}
                       onChange={(e) => setRemTitle(e.target.value)}
                       placeholder="Reminder title..."
-                      className="min-w-[160px] flex-1 rounded-xl border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-white"
+                      className="min-w-[160px] flex-1 rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white"
                     />
                     <select
                       value={remType}
                       onChange={(e) => setRemType(e.target.value as ReminderType)}
-                      className="rounded-xl border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-white"
+                      className="rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white"
                     >
                       <option value="reading">Daily reading</option>
                       <option value="unfinished_book">Unfinished book</option>
@@ -391,7 +444,7 @@ export default function SettingsPage() {
                       type="time"
                       value={remTime}
                       onChange={(e) => setRemTime(e.target.value)}
-                      className="rounded-xl border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-white"
+                      className="rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-white"
                     />
                     <button
                       type="button"
@@ -405,7 +458,7 @@ export default function SettingsPage() {
                         setProfile(updated);
                         setRemTitle("");
                       }}
-                      className="inline-flex items-center gap-1 rounded-xl bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-500"
+                      className="inline-flex items-center gap-1 rounded-xl bg-orange-600 px-3 py-2 text-xs font-medium text-white hover:bg-orange-500"
                     >
                       <Plus size={13} /> Add
                     </button>
@@ -449,9 +502,9 @@ export default function SettingsPage() {
 
             {tab === "Privacy & Cloud" && (
               <div className="space-y-5">
-                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
                   <div className="flex items-center gap-2 text-sm font-medium text-white">
-                    <Cloud size={16} className="text-violet-400" />
+                    <Cloud size={16} className="text-orange-400" />
                     Supabase Cloud Sync &amp; Accounts
                   </div>
                   <p className="mt-2 text-xs leading-5 text-gray-400">
@@ -459,17 +512,17 @@ export default function SettingsPage() {
                   </p>
                   {!supabaseStatus.configured ? (
                     <div className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[11px] leading-5 text-amber-200">
-                      Status: <strong>Local Guest Mode Active</strong>. To enable Email/Password Auth, private cloud storage, and multi-device sync, configure{" "}
+                      Status: <strong>Supabase Configuration Required</strong>. Configure{" "}
                       <code>{supabaseStatus.missingEnvVars.join(", ")}</code> and apply the draft SQL migrations in <code>supabase/migrations/</code>.
                     </div>
                   ) : (
                     <div className="mt-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-3 text-[11px] leading-5 text-emerald-200">
-                      Status: <strong>Supabase Env Configured</strong>. Apply SQL drafts <code>0001</code>–<code>0005</code> in your Supabase SQL Editor before enabling live cloud sync. Google OAuth remains disabled until OAuth credentials are configured in the Supabase Dashboard.
+                      Status: <strong>Supabase Env Configured</strong>. Migrations <code>0001</code>–<code>0006</code> power accounts, library, learning tools, and private PDF storage with automatic background sync.
                     </div>
                   )}
                 </div>
 
-                <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
                   <h2 className="text-base font-medium text-white">Privacy &amp; Data Export</h2>
                   <p className="mt-1 text-xs text-gray-500">
                     Export all local conversations, library metadata, notes, highlights, flashcards, and quiz attempts anytime.
@@ -526,8 +579,17 @@ export default function SettingsPage() {
       </div>
 
       {confirmClear && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#121620] p-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmClear(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+          >
             <h2 className="text-base font-semibold text-white">Clear all local data?</h2>
             <p className="mt-2 text-xs leading-5 text-gray-400">
               This permanently removes your local books, images, conversations, notes, highlights, flashcards, quizzes, and preferences from this browser. Export a backup first if needed.

@@ -1,9 +1,13 @@
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 
 import { NextRequest, NextResponse } from "next/server";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { enforceRateLimit } from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
+  const authCheck = await requireAuthenticatedUser(request);
+  if (!authCheck.ok) return authCheck.response;
+
   const limited = await enforceRateLimit(request, "ai");
   if (limited) return limited;
 

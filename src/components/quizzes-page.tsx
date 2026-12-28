@@ -96,6 +96,22 @@ export default function QuizzesPage() {
     };
   }, [attempts]);
 
+  const quizTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const qz of savedQuizzes) {
+      map.set(qz.id, qz.title);
+    }
+    return map;
+  }, [savedQuizzes]);
+
+  const sortedAttempts = useMemo(
+    () =>
+      [...attempts].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+      ),
+    [attempts]
+  );
+
   const launchQuiz = (quiz: QuizRecord) => {
     setActiveQuiz(quiz);
     setAnswers({});
@@ -158,11 +174,11 @@ export default function QuizzesPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0b0d12]">
+    <div className="flex-1 overflow-y-auto bg-[#09090b]">
       <div className="mx-auto max-w-[1250px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400">
+            <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
               <Brain size={14} /> TEST YOUR KNOWLEDGE
             </div>
             <h1 className="text-3xl font-semibold tracking-tight">Quizzes</h1>
@@ -174,7 +190,7 @@ export default function QuizzesPage() {
 
         {stage === "setup" && (
           <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-6">
+            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6">
               <h2 className="text-lg font-semibold">Generate a book quiz</h2>
               <p className="mt-1 text-sm text-gray-500">
                 Choose an uploaded book, difficulty, and number of questions.
@@ -189,7 +205,7 @@ export default function QuizzesPage() {
                   </p>
                   <Link
                     href="/library"
-                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-violet-500"
+                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-orange-500"
                   >
                     Go to My Library
                   </Link>
@@ -202,10 +218,10 @@ export default function QuizzesPage() {
                       <select
                         value={selectedBookId}
                         onChange={(e) => setSelectedBookId(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
                       >
                         {books.map((b) => (
-                          <option key={b.id} value={b.id} className="bg-[#121620]">
+                          <option key={b.id} value={b.id} className="bg-[#111113]">
                             {b.title} ({b.pageCount ?? "?"} pages)
                           </option>
                         ))}
@@ -216,7 +232,7 @@ export default function QuizzesPage() {
                       <select
                         value={difficulty}
                         onChange={(e) => setDifficulty(e.target.value as QuizDifficulty)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
                       >
                         <option value="easy">Easy</option>
                         <option value="medium">Medium</option>
@@ -228,7 +244,7 @@ export default function QuizzesPage() {
                       <select
                         value={count}
                         onChange={(e) => setCount(Number(e.target.value))}
-                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
                       >
                         <option value={3}>3 questions</option>
                         <option value={5}>5 questions</option>
@@ -243,7 +259,7 @@ export default function QuizzesPage() {
                         placeholder="1"
                         value={fromPage}
                         onChange={(e) => setFromPage(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
                       />
                     </label>
                     <label className="block">
@@ -254,7 +270,7 @@ export default function QuizzesPage() {
                         placeholder="All"
                         value={toPage}
                         onChange={(e) => setToPage(e.target.value)}
-                        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none"
+                        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none"
                       />
                     </label>
                   </div>
@@ -277,7 +293,7 @@ export default function QuizzesPage() {
                   <button
                     onClick={handleGenerateAndStart}
                     disabled={busyGen || !selectedBookId}
-                    className="mt-6 flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium hover:bg-violet-500 disabled:opacity-50"
+                    className="mt-6 flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium hover:bg-orange-500 disabled:opacity-50"
                   >
                     {busyGen ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
                     {busyGen ? "Generating quiz with Sarvam 105B..." : "Generate & Start quiz"}
@@ -287,7 +303,7 @@ export default function QuizzesPage() {
             </div>
 
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
                 <h3 className="text-sm font-medium">Saved book quizzes</h3>
                 {savedQuizzes.length === 0 ? (
                   <p className="mt-3 text-xs text-gray-500">No quizzes generated yet.</p>
@@ -300,7 +316,7 @@ export default function QuizzesPage() {
                         className="flex w-full items-center justify-between rounded-xl bg-white/[0.03] p-3 text-left transition hover:bg-white/[0.07]"
                       >
                         <div className="flex min-w-0 items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-300">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-orange-500/10 text-orange-300">
                             <FileText size={16} />
                           </div>
                           <div className="min-w-0">
@@ -308,14 +324,14 @@ export default function QuizzesPage() {
                             <p className="text-[11px] text-gray-500">{qz.questions.length} questions</p>
                           </div>
                         </div>
-                        <span className="ml-2 shrink-0 text-xs font-medium text-violet-300">Start</span>
+                        <span className="ml-2 shrink-0 text-xs font-medium text-orange-300">Start</span>
                       </button>
                     ))}
                   </div>
                 )}
               </div>
 
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
                 <h3 className="text-sm font-medium">Your quiz stats</h3>
                 <div className="mt-4 grid grid-cols-2 gap-3">
                   <div className="rounded-xl bg-white/[0.03] p-3">
@@ -326,9 +342,51 @@ export default function QuizzesPage() {
                   </div>
                   <div className="rounded-xl bg-white/[0.03] p-3">
                     <p className="text-[11px] text-gray-500">Quizzes taken</p>
-                    <p className="mt-1 text-xl font-semibold">{quizStats.totalTaken}</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums">{quizStats.totalTaken}</p>
                   </div>
                 </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
+                <h3 className="text-sm font-medium">Recent quiz attempts</h3>
+                {sortedAttempts.length === 0 ? (
+                  <p className="mt-3 text-xs text-gray-500">No quiz attempts recorded yet.</p>
+                ) : (
+                  <div className="mt-4 space-y-2.5">
+                    {sortedAttempts.slice(0, 8).map((attempt) => {
+                      const pct =
+                        attempt.total > 0
+                          ? Math.round((attempt.score / attempt.total) * 100)
+                          : 0;
+                      const title = quizTitleById.get(attempt.quizId) || "Book quiz";
+                      const dateLabel = new Date(attempt.createdAt).toLocaleString(undefined, {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      });
+                      return (
+                        <div
+                          key={attempt.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-medium text-gray-200">{title}</p>
+                            <p className="mt-0.5 text-[11px] tabular-nums text-gray-500">
+                              {dateLabel}
+                            </p>
+                          </div>
+                          <div className="shrink-0 text-right tabular-nums">
+                            <p className="text-xs font-semibold text-orange-300">{pct}%</p>
+                            <p className="text-[11px] text-gray-500">
+                              {attempt.score}/{attempt.total}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -336,10 +394,10 @@ export default function QuizzesPage() {
 
         {stage === "active" && q && activeQuiz && (
           <div className="mt-8 grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
-            <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-6">
+            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs text-violet-400">
+                  <p className="text-xs text-orange-400">
                     {activeQuiz.title} · {activeQuiz.difficulty}
                     {q.sourcePage ? ` · Page ${q.sourcePage}` : ""}
                   </p>
@@ -348,14 +406,14 @@ export default function QuizzesPage() {
                   </h2>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-gray-300">
-                  <Clock3 size={14} className="text-violet-400" />
+                  <Clock3 size={14} className="text-orange-400" />
                   {q.type.replace("_", " ").toUpperCase()}
                 </div>
               </div>
 
               <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-white/10">
                 <div
-                  className="h-full rounded-full bg-violet-500 transition-all"
+                  className="h-full rounded-full bg-orange-500 transition-all"
                   style={{ width: `${((current + 1) / questions.length) * 100}%` }}
                 />
               </div>
@@ -369,7 +427,7 @@ export default function QuizzesPage() {
                     value={answers[q.id] || ""}
                     onChange={(e) => setAnswers((a) => ({ ...a, [q.id]: e.target.value }))}
                     placeholder="Type your answer..."
-                    className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm text-gray-100 outline-none focus:border-violet-500/50"
+                    className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm text-gray-100 outline-none focus:border-orange-500/50"
                   />
                 </div>
               ) : (
@@ -382,13 +440,13 @@ export default function QuizzesPage() {
                         onClick={() => setAnswers((a) => ({ ...a, [q.id]: opt }))}
                         className={`flex w-full items-center gap-3 rounded-xl border px-4 py-4 text-left text-sm transition ${
                           selected
-                            ? "border-violet-500/50 bg-violet-500/10 text-violet-100"
+                            ? "border-orange-500/50 bg-orange-500/10 text-orange-100"
                             : "border-white/10 bg-white/[0.02] text-gray-300 hover:bg-white/[0.05]"
                         }`}
                       >
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs ${
-                            selected ? "border-violet-400 bg-violet-500 text-white" : "border-white/20 text-gray-500"
+                            selected ? "border-orange-400 bg-orange-500 text-white" : "border-white/20 text-gray-500"
                           }`}
                         >
                           {String.fromCharCode(65 + i)}
@@ -410,14 +468,14 @@ export default function QuizzesPage() {
                 {current < questions.length - 1 ? (
                   <button
                     onClick={() => setCurrent((c) => Math.min(questions.length - 1, c + 1))}
-                    className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium hover:bg-violet-500"
+                    className="flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium hover:bg-orange-500"
                   >
                     Next <ChevronRight size={16} />
                   </button>
                 ) : (
                   <button
                     onClick={submit}
-                    className="rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium hover:bg-violet-500"
+                    className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium hover:bg-orange-500"
                   >
                     Submit quiz
                   </button>
@@ -425,7 +483,7 @@ export default function QuizzesPage() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
               <h3 className="text-sm font-medium">Questions</h3>
               <div className="mt-4 grid grid-cols-5 gap-2">
                 {questions.map((qq, i) => {
@@ -437,9 +495,9 @@ export default function QuizzesPage() {
                       onClick={() => setCurrent(i)}
                       className={`h-9 rounded-lg text-xs font-medium ${
                         active
-                          ? "bg-violet-600 text-white"
+                          ? "bg-orange-600 text-white"
                           : answered
-                            ? "bg-violet-500/20 text-violet-300"
+                            ? "bg-orange-500/20 text-orange-300"
                             : "bg-white/[0.04] text-gray-500 hover:bg-white/[0.08]"
                       }`}
                     >
@@ -464,13 +522,13 @@ export default function QuizzesPage() {
         {stage === "result" && activeQuiz && (
           <div className="mt-8 space-y-6">
             <div className="grid gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-6 text-center">
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-300">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6 text-center">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-500/10 text-orange-300">
                   <Trophy size={30} />
                 </div>
                 <h2 className="mt-4 text-2xl font-semibold">Quiz complete</h2>
                 <p className="mt-1 text-sm text-gray-500">{activeQuiz.title}</p>
-                <p className="mt-6 text-5xl font-semibold text-violet-300">{percent}%</p>
+                <p className="mt-6 text-5xl font-semibold text-orange-300">{percent}%</p>
                 <p className="mt-2 text-sm text-gray-400">
                   {score} out of {questions.length} correct
                 </p>
@@ -486,12 +544,12 @@ export default function QuizzesPage() {
                 </div>
                 <button
                   onClick={restart}
-                  className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-medium hover:bg-violet-500"
+                  className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-medium hover:bg-orange-500"
                 >
                   <RotateCcw size={16} /> Back to quizzes
                 </button>
               </div>
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-6">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-6">
                 <h3 className="text-base font-medium">Answer review</h3>
                 <div className="mt-4 space-y-4">
                   {questions.map((qq, i) => {
@@ -509,7 +567,7 @@ export default function QuizzesPage() {
                             <p className="text-sm text-gray-200">
                               {i + 1}. {qq.question}
                               {qq.sourcePage ? (
-                                <span className="ml-2 rounded bg-violet-500/15 px-1.5 py-0.5 text-[10px] text-violet-300">
+                                <span className="ml-2 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] text-orange-300">
                                   Page {qq.sourcePage}
                                 </span>
                               ) : null}

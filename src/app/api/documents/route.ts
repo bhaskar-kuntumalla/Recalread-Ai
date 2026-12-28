@@ -2,10 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import {
-  applyGuestSessionCookie,
-  resolveAuthenticatedDocumentOwner,
-} from "@/lib/document-owner";
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { PDF_MAX_BYTES, PDF_MESSAGES } from "@/lib/pdf-validation";
 import { jsonError } from "@/lib/pdf-documents";
@@ -48,7 +45,9 @@ export async function GET(request: NextRequest) {
   const limited = await enforceRateLimit(request, "light");
   if (limited) return limited;
 
-  const owner = await resolveAuthenticatedDocumentOwner(request);
+  const auth = await requireAuthenticatedUser(request);
+  if (!auth.ok) return auth.response;
+  const owner = auth.owner;
   let service: SupabaseClient;
   try {
     service = getServiceSupabase();
@@ -89,7 +88,6 @@ export async function GET(request: NextRequest) {
     },
     { headers: { "Cache-Control": "no-store" } },
   );
-  applyGuestSessionCookie(response, owner);
   return response;
 }
 
@@ -101,7 +99,9 @@ export async function POST(request: NextRequest) {
   const limited = await enforceRateLimit(request, "light");
   if (limited) return limited;
 
-  const owner = await resolveAuthenticatedDocumentOwner(request);
+  const auth = await requireAuthenticatedUser(request);
+  if (!auth.ok) return auth.response;
+  const owner = auth.owner;
 
   let body: unknown;
   try {
@@ -172,6 +172,5 @@ export async function POST(request: NextRequest) {
     },
     { status: 201, headers: { "Cache-Control": "no-store" } }
   );
-  applyGuestSessionCookie(response, owner);
   return response;
 }

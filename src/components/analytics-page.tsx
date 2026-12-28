@@ -186,11 +186,11 @@ export default function AnalyticsPage({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0b0d12]">
+    <div className="flex-1 overflow-y-auto bg-[#09090b]">
       <div className="mx-auto max-w-[1300px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400">
+            <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
               <BarChart3 size={14} /> LEARNING ANALYTICS &amp; PRISM INTELLIGENCE
             </div>
             <h1 className="text-3xl font-semibold tracking-tight">
@@ -205,21 +205,21 @@ export default function AnalyticsPage({
             <button
               type="button"
               onClick={navigateLibrary}
-              className="rounded-xl border border-white/10 bg-[#121620] px-3.5 py-2 text-xs text-gray-300 transition hover:border-violet-500/40 hover:text-white"
+              className="rounded-xl border border-white/10 bg-[#111113] px-3.5 py-2 text-xs text-gray-300 transition hover:border-orange-500/40 hover:text-white"
             >
               Open Library
             </button>
             <button
               type="button"
               onClick={navigateFlashcards}
-              className="rounded-xl border border-white/10 bg-[#121620] px-3.5 py-2 text-xs text-gray-300 transition hover:border-violet-500/40 hover:text-white"
+              className="rounded-xl border border-white/10 bg-[#111113] px-3.5 py-2 text-xs text-gray-300 transition hover:border-orange-500/40 hover:text-white"
             >
               Flashcards
             </button>
             <button
               type="button"
               onClick={navigateQuizzes}
-              className="rounded-xl border border-white/10 bg-[#121620] px-3.5 py-2 text-xs text-gray-300 transition hover:border-violet-500/40 hover:text-white"
+              className="rounded-xl border border-white/10 bg-[#111113] px-3.5 py-2 text-xs text-gray-300 transition hover:border-orange-500/40 hover:text-white"
             >
               Quizzes
             </button>
@@ -228,26 +228,26 @@ export default function AnalyticsPage({
 
         {/* Overview Cards */}
         <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 transition hover:border-white/15">
             <div className="flex items-center justify-between">
               <span className="text-xs text-gray-500">Total Books</span>
-              <BookOpen size={17} className="text-violet-400" />
+              <BookOpen size={17} className="text-orange-400" />
             </div>
-            <p className="mt-3 text-2xl font-semibold" data-testid="metric-books">
-              {analytics.totalBooks}
+            <p className="mt-3 tabular-nums text-2xl font-semibold" data-testid="metric-books">
+              {hydrated ? analytics.totalBooks : <span className="inline-block h-7 w-12 animate-pulse rounded-md bg-white/[0.08]" />}
             </p>
-            <p className="mt-1 text-[11px] text-gray-500">
+            <p className="mt-1 tabular-nums text-[11px] text-gray-500">
               {analytics.totalQuizzes} quiz{analytics.totalQuizzes === 1 ? "" : "zes"} created
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 transition hover:border-white/15">
             <div className="flex items-center justify-between">
               <span className="text-xs text-gray-500">Quiz Attempts</span>
               <Brain size={17} className="text-blue-400" />
             </div>
-            <p className="mt-3 text-2xl font-semibold" data-testid="metric-attempts">
-              {analytics.totalAttempts}
+            <p className="mt-3 tabular-nums text-2xl font-semibold" data-testid="metric-attempts">
+              {hydrated ? analytics.totalAttempts : <span className="inline-block h-7 w-12 animate-pulse rounded-md bg-white/[0.08]" />}
             </p>
             <p className="mt-1 text-[11px] text-gray-500">
               {analytics.totalAttempts === 0
@@ -256,15 +256,19 @@ export default function AnalyticsPage({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 transition hover:border-white/15">
             <div className="flex items-center justify-between">
               <span className="text-xs text-gray-500">Average Accuracy</span>
               <Target size={17} className="text-emerald-400" />
             </div>
-            <p className="mt-3 text-2xl font-semibold" data-testid="metric-accuracy">
-              {analytics.averageAccuracyPercent !== null
-                ? `${analytics.averageAccuracyPercent}%`
-                : "—"}
+            <p className="mt-3 tabular-nums text-2xl font-semibold" data-testid="metric-accuracy">
+              {!hydrated ? (
+                <span className="inline-block h-7 w-16 animate-pulse rounded-md bg-white/[0.08]" />
+              ) : analytics.averageAccuracyPercent !== null ? (
+                `${analytics.averageAccuracyPercent}%`
+              ) : (
+                "—"
+              )}
             </p>
             <p className="mt-1 text-[11px] text-gray-500">
               {analytics.averageAccuracyPercent !== null
@@ -273,15 +277,19 @@ export default function AnalyticsPage({
             </p>
           </div>
 
-          <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#111113] p-5 transition hover:border-white/15">
             <div className="flex items-center justify-between">
               <span className="text-xs text-gray-500">Flashcards Mastered</span>
               <Layers size={17} className="text-amber-400" />
             </div>
-            <p className="mt-3 text-2xl font-semibold" data-testid="metric-flashcards">
-              {analytics.masteredFlashcards} / {analytics.totalFlashcards}
+            <p className="mt-3 tabular-nums text-2xl font-semibold" data-testid="metric-flashcards">
+              {hydrated ? (
+                `${analytics.masteredFlashcards} / ${analytics.totalFlashcards}`
+              ) : (
+                <span className="inline-block h-7 w-20 animate-pulse rounded-md bg-white/[0.08]" />
+              )}
             </p>
-            <p className="mt-1 text-[11px] text-gray-500">
+            <p className="mt-1 tabular-nums text-[11px] text-gray-500">
               {analytics.learningFlashcards} learning · {analytics.newFlashcards} new
             </p>
           </div>
@@ -289,12 +297,12 @@ export default function AnalyticsPage({
 
         {/* Sarvam Prism Intelligence */}
         <div
-          className="mt-6 rounded-2xl border border-violet-500/20 bg-[#121620] p-5 sm:p-6"
+          className="mt-6 rounded-2xl border border-orange-500/20 bg-[#111113] p-5 sm:p-6"
           data-testid="prism-intelligence-card"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Sparkles size={17} className="text-violet-400" />
+              <Sparkles size={17} className="text-orange-400" />
               <h2 className="text-base font-medium">
                 Sarvam Prism Learning Intelligence
               </h2>
@@ -314,9 +322,13 @@ export default function AnalyticsPage({
           </div>
 
           {prismState.status === "loading" && (
-            <div className="mt-4 flex items-center gap-2 text-sm text-gray-400">
-              <Loader2 size={16} className="animate-spin text-violet-400" />
-              Analyzing your learning readiness with Sarvam Prism...
+            <div className="mt-4 space-y-2.5" aria-busy="true">
+              <div className="flex items-center gap-2 text-xs text-gray-400">
+                <Loader2 size={14} className="animate-spin text-orange-400" />
+                Analyzing your learning readiness with Sarvam Prism...
+              </div>
+              <div className="h-4 w-5/6 animate-pulse rounded-md bg-white/[0.06]" />
+              <div className="h-4 w-2/3 animate-pulse rounded-md bg-white/[0.05]" />
             </div>
           )}
 
@@ -342,7 +354,7 @@ export default function AnalyticsPage({
             <div className="mt-5 grid gap-4 md:grid-cols-3">
               <div className="rounded-xl border border-white/[0.07] bg-white/[0.03] p-4">
                 <p className="text-xs text-gray-500">Readiness Level</p>
-                <p className="mt-2 text-lg font-semibold text-violet-300">
+                <p className="mt-2 text-lg font-semibold text-orange-300">
                   {prismState.data.readiness.label} (
                   {prismState.data.readiness.score}/4)
                 </p>
@@ -404,7 +416,7 @@ export default function AnalyticsPage({
 
         {/* Book Performance & Flashcard Mastery */}
         <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+          <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-medium">Book Performance</h2>
@@ -452,7 +464,7 @@ export default function AnalyticsPage({
           </div>
 
           <div className="space-y-6">
-            <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
               <h2 className="text-base font-medium">Flashcard Mastery</h2>
               <p className="mt-1 text-xs text-gray-500">
                 Breakdown across your {analytics.totalFlashcards} flashcards.
@@ -473,7 +485,7 @@ export default function AnalyticsPage({
                   {
                     label: "New",
                     count: analytics.newFlashcards,
-                    color: "bg-violet-500",
+                    color: "bg-orange-500",
                   },
                 ].map((row) => {
                   const pct =
@@ -501,7 +513,7 @@ export default function AnalyticsPage({
             </div>
 
             {analytics.recentActivity.length > 0 && (
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
                 <h2 className="text-base font-medium">Recent Activity</h2>
                 <div className="mt-4 space-y-3">
                   {analytics.recentActivity.map((act) => (
@@ -511,7 +523,7 @@ export default function AnalyticsPage({
                     >
                       <CheckCircle2
                         size={14}
-                        className="mt-0.5 shrink-0 text-violet-400"
+                        className="mt-0.5 shrink-0 text-orange-400"
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium text-gray-200">

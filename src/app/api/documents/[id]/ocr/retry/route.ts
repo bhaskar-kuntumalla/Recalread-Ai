@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { invalidateCachedDocumentPages } from "@/lib/document-cache";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { UUID_PATTERN, getOwnedDocument, jsonError } from "@/lib/pdf-documents";
 
@@ -19,8 +19,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const { id } = await context.params;
   if (!UUID_PATTERN.test(id)) return jsonError("Document not found.", 404);
-  const owner = await resolveAuthenticatedDocumentOwner(request);
-  if (owner.issuedToken) return jsonError("Document not found.", 404);
+  const auth = await requireAuthenticatedUser(request);
+  if (!auth.ok) return auth.response;
+  const owner = auth.owner;
 
   let service;
   try {

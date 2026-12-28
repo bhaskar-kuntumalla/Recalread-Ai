@@ -1,11 +1,11 @@
 {
   "name": "RecallRead AI",
   "short_name": "RecallRead",
-  "description": "Read More. Understand Better. Remember Longer. Digital Library, Intelligent PDF Reader, Image Tutor & AI Learning Assistant.",
+  "description": "Read · Learn · Remember. Digital library, smart PDF reader, voice tutor, and AI learning assistant.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b0d12",
-  "theme_color": "#7c3aed",
+  "background_color": "#09090b",
+  "theme_color": "#f97316",
   "icons": [
     {
       "src": "/icons/icon-192.png",

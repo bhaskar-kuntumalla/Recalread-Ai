@@ -60,6 +60,15 @@ export default function FlashcardsPage() {
   const [newBack, setNewBack] = useState("");
   const [newExplanation, setNewExplanation] = useState("");
 
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowCreate(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showCreate]);
+
   const reload = useCallback(() => {
     const libBooks = getLibraryRepository().listBooks();
     const allCards = listFlashcards();
@@ -236,11 +245,11 @@ export default function FlashcardsPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#0b0d12]">
+    <div className="flex-1 overflow-y-auto bg-[#09090b]">
       <div className="mx-auto max-w-[1300px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-violet-400">
+            <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
               <Layers size={14} /> REMEMBER WHAT YOU LEARN
             </div>
             <h1 className="text-3xl font-semibold tracking-tight">Flashcards</h1>
@@ -253,7 +262,7 @@ export default function FlashcardsPage() {
               onClick={() => setStudyMode((s) => !s)}
               className={`rounded-xl border px-4 py-3 text-sm font-medium ${
                 studyMode
-                  ? "border-violet-500/40 bg-violet-500/10 text-violet-300"
+                  ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
                   : "border-white/10 text-gray-300 hover:bg-white/5"
               }`}
             >
@@ -261,7 +270,7 @@ export default function FlashcardsPage() {
             </button>
             <button
               onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-medium hover:bg-violet-500"
+              className="flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium hover:bg-orange-500"
             >
               <Plus size={16} /> New card
             </button>
@@ -277,10 +286,10 @@ export default function FlashcardsPage() {
           ].map((s) => {
             const Icon = s.icon;
             return (
-              <div key={s.label} className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
+              <div key={s.label} className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-500">{s.label}</span>
-                  <Icon size={17} className="text-violet-400" />
+                  <Icon size={17} className="text-orange-400" />
                 </div>
                 <p className="mt-3 text-2xl font-semibold">{s.value}</p>
                 <p className="mt-1 text-[11px] text-gray-500">{s.sub}</p>
@@ -292,7 +301,7 @@ export default function FlashcardsPage() {
         <div className="mt-8 grid gap-6 xl:grid-cols-[310px_minmax(0,1fr)]">
           {!studyMode && (
             <div className="space-y-4">
-              <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-4">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-4">
                 <h2 className="text-sm font-medium">Decks</h2>
                 <div className="mt-3 space-y-1">
                   {deckEntries.map((d) => {
@@ -308,7 +317,7 @@ export default function FlashcardsPage() {
                         }}
                         className={`w-full rounded-lg px-3 py-2.5 text-left transition ${
                           activeDeckId === d.id
-                            ? "bg-violet-500/15 text-violet-300"
+                            ? "bg-orange-500/15 text-orange-300"
                             : "text-gray-400 hover:bg-white/[0.04] hover:text-white"
                         }`}
                       >
@@ -317,7 +326,7 @@ export default function FlashcardsPage() {
                           <span className="text-[11px] text-gray-500">{d.count}</span>
                         </div>
                         <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
-                          <div className="h-full rounded-full bg-violet-500" style={{ width: `${pct}%` }} />
+                          <div className="h-full rounded-full bg-orange-500" style={{ width: `${pct}%` }} />
                         </div>
                       </button>
                     );
@@ -325,8 +334,8 @@ export default function FlashcardsPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-violet-500/20 bg-violet-500/[0.06] p-4">
-                <div className="flex items-center gap-2 text-violet-300">
+              <div className="rounded-2xl border border-orange-500/20 bg-orange-500/[0.06] p-4">
+                <div className="flex items-center gap-2 text-orange-300">
                   <Sparkles size={15} />
                   <span className="text-sm font-medium">Generate from Book (Sarvam 105B)</span>
                 </div>
@@ -335,7 +344,7 @@ export default function FlashcardsPage() {
                     <p>Upload a PDF book in My Library first to generate grounded flashcards.</p>
                     <Link
                       href="/library"
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-500"
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-2 text-xs font-medium text-white hover:bg-orange-500"
                     >
                       Go to My Library
                     </Link>
@@ -347,10 +356,10 @@ export default function FlashcardsPage() {
                       <select
                         value={selectedBookId}
                         onChange={(e) => setSelectedBookId(e.target.value)}
-                        className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-3 py-2 text-xs text-gray-200 outline-none focus:border-violet-500/50"
+                        className="w-full rounded-lg border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-gray-200 outline-none focus:border-orange-500/50"
                       >
                         {books.map((b) => (
-                          <option key={b.id} value={b.id} className="bg-[#121620]">
+                          <option key={b.id} value={b.id} className="bg-[#111113]">
                             {b.title}
                           </option>
                         ))}
@@ -363,7 +372,7 @@ export default function FlashcardsPage() {
                         <select
                           value={genCount}
                           onChange={(e) => setGenCount(Number(e.target.value))}
-                          className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2 py-2 text-xs text-gray-200 outline-none"
+                          className="w-full rounded-lg border border-white/10 bg-[#0c0c0e] px-2 py-2 text-xs text-gray-200 outline-none"
                         >
                           <option value={3}>3</option>
                           <option value={5}>5</option>
@@ -378,7 +387,7 @@ export default function FlashcardsPage() {
                           placeholder="1"
                           value={fromPage}
                           onChange={(e) => setFromPage(e.target.value)}
-                          className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2 py-2 text-xs text-gray-200 outline-none"
+                          className="w-full rounded-lg border border-white/10 bg-[#0c0c0e] px-2 py-2 text-xs text-gray-200 outline-none"
                         />
                       </label>
                       <label className="block">
@@ -389,7 +398,7 @@ export default function FlashcardsPage() {
                           placeholder="All"
                           value={toPage}
                           onChange={(e) => setToPage(e.target.value)}
-                          className="w-full rounded-lg border border-white/10 bg-[#0f131b] px-2 py-2 text-xs text-gray-200 outline-none"
+                          className="w-full rounded-lg border border-white/10 bg-[#0c0c0e] px-2 py-2 text-xs text-gray-200 outline-none"
                         />
                       </label>
                     </div>
@@ -415,7 +424,7 @@ export default function FlashcardsPage() {
                     <button
                       onClick={handleGenerateFromBook}
                       disabled={busyGen || !selectedBookId}
-                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-violet-600 px-3 py-2.5 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-orange-600 px-3 py-2.5 text-xs font-medium text-white hover:bg-orange-500 disabled:opacity-50"
                     >
                       {busyGen ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
                       {busyGen ? "Generating with Sarvam 105B..." : "Generate flashcards"}
@@ -427,7 +436,7 @@ export default function FlashcardsPage() {
           )}
 
           <div className={studyMode ? "xl:col-span-2" : ""}>
-            <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6">
+            <div className="rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs text-gray-500">
@@ -471,15 +480,15 @@ export default function FlashcardsPage() {
                 <>
                   <button onClick={() => setFlipped((f) => !f)} className="group mt-6 w-full [perspective:1200px]">
                     <div
-                      className="relative min-h-[300px] w-full rounded-2xl border border-white/10 bg-gradient-to-b from-[#171c28] to-[#121620] p-8 text-center transition duration-300"
+                      className="relative min-h-[300px] w-full rounded-2xl border border-white/10 bg-gradient-to-b from-[#18181b] to-[#111113] p-8 text-center transition duration-300"
                       style={{ transformStyle: "preserve-3d" }}
                     >
                       <div className="mb-4 flex items-center justify-center gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-[2px] text-violet-400">
+                        <span className="text-[10px] font-semibold uppercase tracking-[2px] text-orange-400">
                           {flipped ? "Answer" : "Question"}
                         </span>
                         {current.sourcePage && (
-                          <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-300">
+                          <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-300">
                             Page {current.sourcePage}
                           </span>
                         )}
@@ -560,7 +569,7 @@ export default function FlashcardsPage() {
                   <p className="mt-1 text-xs text-gray-500">
                     Generate cards from an uploaded book on the left or create one manually.
                   </p>
-                  <button onClick={() => setShowCreate(true)} className="mt-4 text-sm text-violet-400 hover:underline">
+                  <button onClick={() => setShowCreate(true)} className="mt-4 text-sm text-orange-400 hover:underline">
                     Create a card
                   </button>
                 </div>
@@ -571,17 +580,21 @@ export default function FlashcardsPage() {
 
         {showCreate && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
             onClick={() => setShowCreate(false)}
           >
             <div
-              className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#171c27] p-6"
+              role="dialog"
+              aria-modal="true"
+              className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-6 shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold">Create flashcard</h3>
                 <button
+                  type="button"
                   onClick={() => setShowCreate(false)}
+                  aria-label="Close create flashcard modal"
                   className="rounded-lg p-2 text-gray-400 hover:bg-white/10"
                 >
                   <X size={18} />
@@ -593,13 +606,13 @@ export default function FlashcardsPage() {
                   <select
                     value={newCardBookId}
                     onChange={(e) => setNewCardBookId(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+                    className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none focus:border-orange-500/50"
                   >
-                    <option value="__general__" className="bg-[#121620]">
+                    <option value="__general__" className="bg-[#111113]">
                       General Study Cards
                     </option>
                     {books.map((b) => (
-                      <option key={b.id} value={b.id} className="bg-[#121620]">
+                      <option key={b.id} value={b.id} className="bg-[#111113]">
                         {b.title}
                       </option>
                     ))}
@@ -610,7 +623,7 @@ export default function FlashcardsPage() {
                   <textarea
                     value={newFront}
                     onChange={(e) => setNewFront(e.target.value)}
-                    className="w-full resize-none rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+                    className="w-full resize-none rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none focus:border-orange-500/50"
                     rows={3}
                   />
                 </label>
@@ -619,7 +632,7 @@ export default function FlashcardsPage() {
                   <textarea
                     value={newBack}
                     onChange={(e) => setNewBack(e.target.value)}
-                    className="w-full resize-none rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+                    className="w-full resize-none rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none focus:border-orange-500/50"
                     rows={3}
                   />
                 </label>
@@ -628,13 +641,13 @@ export default function FlashcardsPage() {
                   <input
                     value={newExplanation}
                     onChange={(e) => setNewExplanation(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-2.5 text-sm outline-none focus:border-violet-500/50"
+                    className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-2.5 text-sm outline-none focus:border-orange-500/50"
                   />
                 </label>
                 <button
                   onClick={handleCreateManualCard}
                   disabled={!newFront.trim() || !newBack.trim()}
-                  className="w-full rounded-xl bg-violet-600 py-3 text-sm font-medium hover:bg-violet-500 disabled:opacity-50"
+                  className="w-full rounded-xl bg-orange-600 py-3 text-sm font-medium hover:bg-orange-500 disabled:opacity-50"
                 >
                   Create card
                 </button>

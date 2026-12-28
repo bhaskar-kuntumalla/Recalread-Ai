@@ -5,6 +5,75 @@ import { loadWorkspaceState, saveWorkspaceState, createNote, createDeck, createF
 import type { WorkspaceStateV1, WorkspaceNote, WorkspaceFlashcard, WorkspaceFlashcardDeck, FlashcardDifficulty } from "@/lib/workspace-types";
 import { setActiveStorageScope } from "@/lib/storage-scope";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  deleteLearningNote,
+  fireCloudLearningSync,
+  hydrateLearningFromCloud,
+  listLearningNotes,
+  type LearningNoteRecord,
+} from "@/lib/repositories/local/learning.local";
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUuid(id: string): boolean {
+  return UUID_RE.test(id);
+}
+
+function mergeLearningNotes(
+  localNotes: WorkspaceNote[],
+  cloudNotes: LearningNoteRecord[],
+): WorkspaceNote[] {
+  const byId = new Map<string, WorkspaceNote>();
+  for (const n of localNotes) {
+    byId.set(n.id, n);
+  }
+  for (const cn of cloudNotes) {
+    const existing = byId.get(cn.id);
+    if (existing) {
+      if (cn.updatedAt > existing.updatedAt) {
+        byId.set(cn.id, {
+          ...existing,
+          title: cn.title || existing.title,
+          content: cn.content,
+          sourceBookId: cn.bookId ?? existing.sourceBookId,
+          pageNumber: cn.pageNumber ?? existing.pageNumber,
+          tags: Array.isArray(cn.tags) ? cn.tags : existing.tags,
+          updatedAt: cn.updatedAt,
+        });
+      }
+      continue;
+    }
+    byId.set(cn.id, {
+      id: cn.id,
+      title: cn.title || "Untitled note",
+      content: cn.content,
+      createdAt: cn.createdAt,
+      updatedAt: cn.updatedAt,
+      sourceBookId: cn.bookId ?? undefined,
+      pageNumber: cn.pageNumber ?? undefined,
+      language: "en",
+      tags: Array.isArray(cn.tags) ? cn.tags : [],
+      favorite: false,
+    });
+  }
+  return Array.from(byId.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function toLearningNotePayload(note: WorkspaceNote) {
+  return {
+    id: note.id,
+    book_id: note.sourceBookId && isUuid(note.sourceBookId) ? note.sourceBookId : null,
+    page_number: typeof note.pageNumber === "number" && note.pageNumber >= 1 ? Math.floor(note.pageNumber) : null,
+    kind: note.tags?.includes("ai-generated") ? "ai" : "personal",
+    title: (note.title || "").trim().slice(0, 140) || "Untitled note",
+    content: (note.content || "").slice(0, 12000),
+    source_text: null,
+    tags: Array.isArray(note.tags)
+      ? Array.from(new Set(note.tags.map((t) => t.trim()).filter(Boolean))).slice(0, 12)
+      : [],
+    created_at: note.createdAt,
+    updated_at: note.updatedAt,
+  };
+}
 
 export type ReaderTarget = { bookId?: string; bookTitle?: string; pageNumber?: number; chapter?: string } | null;
 
@@ -53,22 +122,59 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [readerTarget, setReaderTarget] = useState<ReaderTarget>(null);
   const [pendingNoteId, setPendingNoteId] = useState<string | null>(null);
   const [pendingDeckId, setPendingDeckId] = useState<string | null>(null);
-  const loadedScopeRef = useRef<string>("guest");
-  const currentScopeRef = useRef<string>("guest");
+  const loadedScopeRef = useRef<string | null>(null);
+  const currentScopeRef = useRef<string | null>(null);
+  const pendingNoteTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
-  // Load workspace state from localStorage and reload whenever auth scope changes.
+  const scheduleCloudNoteUpsert = useCallback((note: WorkspaceNote) => {
+    if (!isUuid(note.id) || !currentScopeRef.current) return;
+    const prevTimer = pendingNoteTimersRef.current[note.id];
+    if (prevTimer) clearTimeout(prevTimer);
+    pendingNoteTimersRef.current[note.id] = setTimeout(() => {
+      delete pendingNoteTimersRef.current[note.id];
+      if (!currentScopeRef.current) return;
+      fireCloudLearningSync("learning_notes", "upsert", toLearningNotePayload(note));
+    }, 600);
+  }, []);
+
+  // Load workspace state from localStorage + Supabase learning_notes strictly scoped to the signed-in user.
   useEffect(() => {
     if (typeof window === "undefined") return;
     let cancelled = false;
+    const pendingTimers = pendingNoteTimersRef.current;
 
     const applyScope = (nextUserId: string | null) => {
       if (cancelled) return;
+      if (!nextUserId) {
+        for (const t of Object.values(pendingTimers)) clearTimeout(t);
+        for (const k of Object.keys(pendingTimers)) delete pendingTimers[k];
+        setActiveStorageScope(null);
+        currentScopeRef.current = null;
+        loadedScopeRef.current = null;
+        setState({ version: 1, notes: [], decks: [], flashcards: [] });
+        setReady(false);
+        return;
+      }
       const scope = setActiveStorageScope(nextUserId);
       currentScopeRef.current = scope;
       const stored = loadWorkspaceState(scope);
+      const localLearningNotes = listLearningNotes();
       loadedScopeRef.current = scope;
-      setState(stored);
+      setState({
+        ...stored,
+        notes: mergeLearningNotes(stored.notes, localLearningNotes),
+      });
       setReady(true);
+
+      void hydrateLearningFromCloud().then((ok) => {
+        if (cancelled || !ok || currentScopeRef.current !== scope) return;
+        const cloudNotes = listLearningNotes();
+        if (cloudNotes.length === 0) return;
+        setState((prev) => ({
+          ...prev,
+          notes: mergeLearningNotes(prev.notes, cloudNotes),
+        }));
+      });
     };
 
     const supabase = getSupabaseBrowserClient();
@@ -92,10 +198,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Persist to localStorage whenever state changes for the currently loaded scope.
+  // Persist to localStorage whenever state changes for the currently signed-in user scope.
   useEffect(() => {
     if (!ready) return;
-    if (loadedScopeRef.current !== currentScopeRef.current) return;
+    if (!loadedScopeRef.current || loadedScopeRef.current !== currentScopeRef.current) return;
     saveWorkspaceState(state, loadedScopeRef.current);
   }, [state, ready]);
 
@@ -107,18 +213,43 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (dup) return s;
       return { ...s, notes: [note, ...s.notes] };
     });
+    if (isUuid(note.id) && (note.title.trim() || note.content.trim())) {
+      scheduleCloudNoteUpsert(note);
+    }
     return note;
-  }, []);
+  }, [scheduleCloudNoteUpsert]);
 
   const updateNote = useCallback((id: string, patch: Partial<WorkspaceNote>) => {
+    const updatedAt = new Date().toISOString();
     setState((s) => ({
       ...s,
-      notes: s.notes.map((n) => n.id === id ? { ...n, ...patch, updatedAt: new Date().toISOString(), title: (patch.title ?? n.title).trim() || "Untitled note" } : n),
+      notes: s.notes.map((n) => {
+        if (n.id !== id) return n;
+        const next: WorkspaceNote = {
+          ...n,
+          ...patch,
+          updatedAt,
+          title: (patch.title ?? n.title).trim() || "Untitled note",
+        };
+        scheduleCloudNoteUpsert(next);
+        return next;
+      }),
     }));
-  }, []);
+  }, [scheduleCloudNoteUpsert]);
 
   const deleteNote = useCallback((id: string) => {
+    const timer = pendingNoteTimersRef.current[id];
+    if (timer) {
+      clearTimeout(timer);
+      delete pendingNoteTimersRef.current[id];
+    }
     setState((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) }));
+    if (isUuid(id)) {
+      const removedLocal = deleteLearningNote(id);
+      if (!removedLocal && currentScopeRef.current) {
+        fireCloudLearningSync("learning_notes", "delete", id);
+      }
+    }
   }, []);
 
   const toggleNoteFavorite = useCallback((id: string) => {

@@ -14,7 +14,7 @@ function Toggle({ on, onChange, label, desc }: { on: boolean; onChange: () => vo
         <p className="text-sm">{label}</p>
         <p className="mt-1 text-xs text-gray-500">{desc}</p>
       </div>
-      <button onClick={onChange} aria-pressed={on} className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-violet-600" : "bg-white/15"}`}>
+      <button onClick={onChange} aria-pressed={on} className={`relative h-6 w-11 shrink-0 rounded-full transition ${on ? "bg-orange-600" : "bg-white/15"}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition ${on ? "left-[22px]" : "left-0.5"}`} />
       </button>
     </div>
@@ -36,10 +36,10 @@ export default function LanguagePreferencePanel({ compact = false }: { compact?:
   };
 
   return (
-    <div className={compact ? "" : "rounded-2xl border border-white/[0.07] bg-[#121620] p-5 sm:p-6"}>
+    <div className={compact ? "" : "rounded-2xl border border-white/[0.07] bg-[#111113] p-5 sm:p-6"}>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-base font-medium flex items-center gap-2"><Globe size={16} className="text-violet-400" /> Language & Learning Preferences</h2>
+          <h2 className="text-base font-medium flex items-center gap-2"><Globe size={16} className="text-orange-400" /> Language & Learning Preferences</h2>
           <p className="mt-1 text-xs text-gray-500">Choose how RecallRead AI understands you and explains concepts across chat, PDF Q&amp;A, summaries, flashcards, quizzes, and voice.</p>
         </div>
         {saved && <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] text-emerald-400">Saved</span>}
@@ -56,7 +56,7 @@ export default function LanguagePreferencePanel({ compact = false }: { compact?:
               { id: "native", label: "Native Script", desc: "e.g. తెలుగు" },
               { id: "roman", label: "Roman Script", desc: "e.g. Telugulo" },
             ] as { id: ScriptPreference; label: string; desc: string }[]).map((s) => (
-              <button key={s.id} onClick={() => update({ scriptPreference: s.id })} className={`rounded-xl border p-3 text-left transition ${prefs.scriptPreference === s.id ? "border-violet-500/50 bg-violet-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
+              <button key={s.id} onClick={() => update({ scriptPreference: s.id })} className={`rounded-xl border p-3 text-left transition ${prefs.scriptPreference === s.id ? "border-orange-500/50 bg-orange-500/10" : "border-white/10 bg-white/[0.02] hover:bg-white/[0.05]"}`}>
                 <p className="text-sm font-medium">{s.label}</p>
                 <p className="mt-1 text-[11px] text-gray-500">{s.desc}</p>
               </button>
@@ -72,13 +72,13 @@ export default function LanguagePreferencePanel({ compact = false }: { compact?:
         <Toggle on={prefs.autoDetectEnabled} onChange={() => update({ autoDetectEnabled: !prefs.autoDetectEnabled })} label="Auto-detect language" desc="Automatically detect the user's language and style (English, Telugu, Tanglish, Hindi, Hinglish, Telugu + English, Hindi + English, and more)." />
       </div>
 
-      <div className="mt-6 rounded-xl border border-violet-500/15 bg-violet-500/[0.05] p-4">
-        <p className="flex items-center gap-2 text-xs font-medium text-violet-200"><Wand2 size={14} /> Preview (sample/mock)</p>
+      <div className="mt-6 rounded-xl border border-orange-500/15 bg-orange-500/[0.05] p-4">
+        <p className="flex items-center gap-2 text-xs font-medium text-orange-200"><Wand2 size={14} /> Preview</p>
         <p className="mt-2 text-sm leading-7 text-gray-300">
           Response language: <span className="text-white">{getLanguageLabel(prefs.responseLanguage)}</span> · Style: <span className="text-white">{prefs.scriptPreference === "roman" ? "Roman script" : "Native script"}</span> · Mixed mode: <span className="text-white">{prefs.mixedLanguageMode ? "On" : "Off"}</span>
         </p>
         <p className="mt-2 text-xs leading-6 text-gray-500">
-          <MessageSquareText size={12} className="mr-1 inline text-violet-300" />
+          <MessageSquareText size={12} className="mr-1 inline text-orange-300" />
           Example: &quot;Photosynthesis&quot; can be explained in {getLanguageLabel(prefs.primaryLanguage)} while keeping technical terms like <span className="text-gray-300">photosynthesis</span> and <span className="text-gray-300">chlorophyll</span> in English.
         </p>
       </div>

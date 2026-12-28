@@ -4,6 +4,7 @@
   Designed to be replaceable with a Supabase adapter later.
 */
 
+import { generateId } from "@/lib/conversation-utils";
 import { scopedStorageKey } from "@/lib/storage-scope";
 import {
   WORKSPACE_STORAGE_KEY,
@@ -140,7 +141,7 @@ export function saveWorkspaceState(state: WorkspaceStateV1, scopeOverride?: stri
 export function createNote(partial: Partial<WorkspaceNote> & Pick<WorkspaceNote, "title" | "content" | "language">): WorkspaceNote {
   const ts = nowIso();
   return {
-    id: uid("note"),
+    id: generateId(),
     title: partial.title.trim() || "Untitled note",
     content: partial.content,
     createdAt: ts,

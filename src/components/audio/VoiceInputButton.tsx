@@ -188,7 +188,7 @@ export default function VoiceInputButton({
         status === "recording"
           ? "bg-red-500/20 px-2.5 text-red-200 ring-1 ring-red-400/40 hover:bg-red-500/30"
           : status === "transcribing"
-            ? "bg-violet-500/15 px-2.5 text-violet-200"
+            ? "bg-orange-500/15 px-2.5 text-orange-200"
             : "text-gray-400 hover:bg-white/10 hover:text-white"
       } disabled:cursor-not-allowed disabled:opacity-50`}
       title={

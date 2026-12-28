@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CheckCircle2, Eye, EyeOff, Loader2, Lock, Mail, User } from "lucide-react";
 import AuthShell from "@/components/auth-shell";
-import { markVisitorEnteredChat } from "@/lib/guest-auth";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 function strength(pw: string) {
@@ -45,7 +44,7 @@ export default function RegisterPage() {
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      return setError("Supabase is not configured. Check NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+      return setError("Authentication is not configured. Check your Supabase environment variables.");
     }
 
     setLoading(true);
@@ -54,24 +53,25 @@ export default function RegisterPage() {
       email: email.trim(),
       password,
       options: {
-        data: { full_name: name.trim() },
-        emailRedirectTo: origin ? `${origin}/auth/callback?next=/` : undefined,
+        data: { full_name: name.trim(), onboarded: false },
+        emailRedirectTo: origin ? `${origin}/auth/callback?next=/onboarding` : undefined,
       },
     });
     setLoading(false);
 
     if (signUpError) {
+      const msg = signUpError.message?.toLowerCase() || "";
+      if (msg.includes("already registered") || msg.includes("already exists")) {
+        return setError("An account with this email already exists. Please log in instead.");
+      }
       return setError(signUpError.message || "Unable to create account.");
     }
 
-    markVisitorEnteredChat();
     if (data.session) {
-      setMessage("Account created! Redirecting to your workspace...");
-      setTimeout(() => router.push("/"), 700);
+      setMessage("Account created! Taking you to quick setup…");
+      router.replace("/onboarding");
     } else {
-      setMessage(
-        "Account created! Check your email to confirm your address before signing in."
-      );
+      setMessage("Account created! Check your email to confirm your address before logging in.");
     }
   };
 
@@ -79,103 +79,95 @@ export default function RegisterPage() {
     <AuthShell title="Create your account" subtitle="Save your books, notes, and conversations across devices.">
       <form onSubmit={onSubmit} className="space-y-4">
         {error && (
-          <div className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+          <div className="rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
             {error}
           </div>
         )}
         {message && (
-          <div className="flex items-start gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+          <div className="flex items-start gap-2 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
             <span>{message}</span>
           </div>
         )}
         <label className="block">
-          <span className="mb-2 block text-xs text-gray-400">Full name</span>
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 focus-within:border-violet-500/50">
-            <User size={16} className="text-gray-500" />
+          <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Full name</span>
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
+            <User size={16} className="text-zinc-400" />
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Your name"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-gray-600"
+              className="w-full bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 dark:placeholder:text-zinc-600"
             />
           </div>
         </label>
         <label className="block">
-          <span className="mb-2 block text-xs text-gray-400">Email address</span>
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 focus-within:border-violet-500/50">
-            <Mail size={16} className="text-gray-500" />
+          <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Email address</span>
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
+            <Mail size={16} className="text-zinc-400" />
             <input
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-gray-600"
+              className="w-full bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 dark:placeholder:text-zinc-600"
             />
           </div>
         </label>
         <label className="block">
-          <span className="mb-2 block text-xs text-gray-400">Password</span>
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 focus-within:border-violet-500/50">
-            <Lock size={16} className="text-gray-500" />
+          <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Password</span>
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
+            <Lock size={16} className="text-zinc-400" />
             <input
               type={show ? "text" : "password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="At least 8 characters"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-gray-600"
+              className="w-full bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 dark:placeholder:text-zinc-600"
             />
             <button
               type="button"
               onClick={() => setShow((s) => !s)}
-              className="text-gray-500 hover:text-gray-300"
+              className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
               aria-label={show ? "Hide password" : "Show password"}
             >
               {show ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
           {password && (
-            <div className="mt-2 flex items-center gap-2 text-[11px] text-gray-400">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+            <div className="mt-2 flex items-center gap-2 text-[11px] text-zinc-500">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-white/10">
                 <div className={`h-full ${strengthColor}`} style={{ width: `${(pwStrength / 4) * 100}%` }} />
               </div>
-              <span>{strengthLabel}</span>
+              <span className="tabular-nums">{strengthLabel}</span>
             </div>
           )}
         </label>
         <label className="block">
-          <span className="mb-2 block text-xs text-gray-400">Confirm password</span>
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 focus-within:border-violet-500/50">
-            <Lock size={16} className="text-gray-500" />
+          <span className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300">Confirm password</span>
+          <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 focus-within:border-orange-500 dark:border-white/10 dark:bg-[#09090b]">
+            <Lock size={16} className="text-zinc-400" />
             <input
               type={show ? "text" : "password"}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Repeat your password"
-              className="w-full bg-transparent text-sm outline-none placeholder:text-gray-600"
+              className="w-full bg-transparent text-sm text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 dark:placeholder:text-zinc-600"
             />
           </div>
         </label>
         <button
           type="submit"
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3 text-sm font-medium text-white transition hover:bg-violet-500 disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-orange-600 disabled:opacity-60"
         >
           {loading && <Loader2 size={16} className="animate-spin" />} Create account
         </button>
-        <button
-          type="button"
-          disabled
-          className="flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs text-gray-500"
-          title="Configure Google OAuth credentials in Supabase Dashboard to enable"
-        >
-          Continue with Google (awaiting OAuth setup)
-        </button>
-        <p className="pt-2 text-center text-sm text-gray-400">
+        <p className="pt-2 text-center text-sm text-zinc-600 dark:text-zinc-400">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-violet-400 hover:text-violet-300">
-            Log in
+          <Link href="/login" className="font-medium text-orange-600 hover:text-orange-500 dark:text-orange-400">
+            Sign in
           </Link>
         </p>
       </form>

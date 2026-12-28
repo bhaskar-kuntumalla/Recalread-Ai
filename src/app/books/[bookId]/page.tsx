@@ -9,7 +9,7 @@ export default function BookWorkspacePage({
   params: Promise<{ bookId: string }>;
 }) {
   return (
-    <main className="flex min-h-screen flex-col bg-[#0b0d12] text-white">
+    <main className="flex min-h-screen flex-col bg-[#09090b] text-white">
       <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-white/[0.07] px-4 sm:px-7">
         <Link
           href="/library"

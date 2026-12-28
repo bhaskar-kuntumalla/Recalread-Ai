@@ -145,17 +145,17 @@ export default function ChatComposer({
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   return (
-    <div className="shrink-0 px-4 pb-5 pt-2">
-      <div className="mx-auto max-w-[790px]">
+    <div className="shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-4 sm:pb-5">
+      <div className="mx-auto max-w-[780px]">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2 text-[11px] text-gray-500">
-            <Globe size={13} className="text-violet-300" />
+            <Globe size={13} className="text-orange-300" />
             <span>
               Response: <span className="text-gray-300">{getLanguageLabel(chatLang)}</span> ·{" "}
               <span className="text-gray-300">{getStyleLabel(chatStyle)}</span>
             </span>
             {hasChatOverride && (
-              <span className="rounded bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-300">
+              <span className="rounded bg-orange-500/10 px-1.5 py-0.5 text-[10px] text-orange-300">
                 This chat only
               </span>
             )}
@@ -164,22 +164,24 @@ export default function ChatComposer({
             <button
               type="button"
               onClick={() => onQuickPrompt("simpler")}
-              className="text-[11px] text-gray-500 hover:text-gray-300"
+              className="rounded-md px-1.5 py-0.5 text-[11px] text-gray-500 transition hover:bg-white/[0.04] hover:text-gray-200"
             >
               Simpler
             </button>
             <button
               type="button"
               onClick={() => onQuickPrompt("example")}
-              className="text-[11px] text-gray-500 hover:text-gray-300"
+              className="rounded-md px-1.5 py-0.5 text-[11px] text-gray-500 transition hover:bg-white/[0.04] hover:text-gray-200"
             >
               Example
             </button>
             <button
               type="button"
               onClick={onToggleComposerTranslate}
-              className={`inline-flex items-center gap-1 text-[11px] ${
-                composerTranslateOpen ? "text-violet-300" : "text-gray-500 hover:text-gray-300"
+              className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition ${
+                composerTranslateOpen
+                  ? "bg-orange-500/10 text-orange-300"
+                  : "text-gray-500 hover:bg-white/[0.04] hover:text-gray-200"
               }`}
               title="Translate selected text, an AI answer, or your own text with Sarvam Mayura"
             >
@@ -189,7 +191,7 @@ export default function ChatComposer({
             <button
               type="button"
               onClick={() => setChatLangOpen((v) => !v)}
-              className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-300 hover:bg-white/[0.05]"
+              className="rounded-lg border border-white/10 px-2.5 py-1 text-[11px] text-gray-300 transition hover:border-orange-500/40 hover:bg-white/[0.05] hover:text-white"
             >
               Language
             </button>
@@ -226,7 +228,7 @@ export default function ChatComposer({
                 <select
                   value={chatStyle}
                   onChange={(e) => onChatStyleChange(e.target.value as ExplanationStyle)}
-                  className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+                  className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none focus:border-orange-500/50"
                 >
                   <option value="simple">Simple Explanation</option>
                   <option value="detailed">Detailed Explanation</option>
@@ -242,7 +244,7 @@ export default function ChatComposer({
               <button
                 type="button"
                 onClick={onResetLanguage}
-                className="text-[11px] text-violet-300 hover:text-violet-200"
+                className="text-[11px] text-orange-300 hover:text-orange-200"
               >
                 Reset to global
               </button>
@@ -250,7 +252,7 @@ export default function ChatComposer({
           </div>
         )}
 
-        <div className="relative rounded-2xl border border-white/10 bg-[#151923] shadow-2xl shadow-black/20 transition focus-within:border-violet-500/50">
+        <div className="relative rounded-2xl border border-white/10 bg-[#141417] shadow-2xl shadow-black/20 transition focus-within:border-orange-500/50">
           {missingPdfNotice && !selectedPdf && !uploadedDoc && (
             <div className="mx-3 mt-3 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
               {missingPdfNotice}
@@ -265,11 +267,11 @@ export default function ChatComposer({
                   className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-2 ${
                     item.phase === "failed"
                       ? "border-red-500/30 bg-red-500/10"
-                      : "border-violet-500/20 bg-violet-500/10"
+                      : "border-orange-500/20 bg-orange-500/10"
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-500/20 text-violet-200">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-200">
                       {item.phase === "uploading" || item.phase === "ocr" ? (
                         <Loader2 size={15} className="animate-spin" />
                       ) : (
@@ -277,10 +279,10 @@ export default function ChatComposer({
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-violet-100">
+                      <p className="truncate text-xs font-medium text-orange-100">
                         {item.doc?.fileName || item.file.name}
                       </p>
-                      <p className="text-[10px] text-violet-200/70">
+                      <p className="text-[10px] text-orange-200/70">
                         PDF · {formatBytes(item.doc?.byteSize ?? item.file.size)}
                         {item.doc?.pageCount ? ` · ${item.doc.pageCount} pages` : ""}
                         {item.phase === "uploading" && " · Uploading..."}
@@ -298,7 +300,7 @@ export default function ChatComposer({
                       <button
                         type="button"
                         onClick={() => onRetryPdfQueueItem(item.id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/20 px-2 py-1 text-[10px] font-medium text-violet-100 hover:bg-violet-500/30"
+                        className="inline-flex items-center gap-1 rounded-md border border-orange-400/30 bg-orange-500/20 px-2 py-1 text-[10px] font-medium text-orange-100 hover:bg-orange-500/30"
                         title="Retry upload"
                       >
                         <RotateCcw size={11} />
@@ -309,7 +311,7 @@ export default function ChatComposer({
                       <button
                         type="button"
                         onClick={() => onRemovePdfQueueItem(item.id)}
-                        className="rounded-md p-1 text-violet-200/80 hover:bg-white/10 hover:text-white"
+                        className="rounded-md p-1 text-orange-200/80 hover:bg-white/10 hover:text-white"
                         title={`Remove ${item.file.name}`}
                         aria-label={`Remove ${item.file.name}`}
                       >
@@ -327,7 +329,7 @@ export default function ChatComposer({
               {imageQueue.map((img) => (
                 <div
                   key={img.id}
-                  className="flex max-w-full items-center gap-2 rounded-xl border border-violet-500/25 bg-violet-500/10 p-1.5 pr-2"
+                  className="flex max-w-full items-center gap-2 rounded-xl border border-orange-500/25 bg-orange-500/10 p-1.5 pr-2"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -336,10 +338,10 @@ export default function ChatComposer({
                     className="h-9 w-9 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
                   />
                   <div className="min-w-0">
-                    <p className="max-w-[140px] truncate text-xs font-medium text-violet-100">
+                    <p className="max-w-[140px] truncate text-xs font-medium text-orange-100">
                       {img.file.name}
                     </p>
-                    <p className="text-[10px] text-violet-200/70">
+                    <p className="text-[10px] text-orange-200/70">
                       Image · {formatBytes(img.file.size)}
                     </p>
                   </div>
@@ -347,7 +349,7 @@ export default function ChatComposer({
                     <button
                       type="button"
                       onClick={() => onRemoveImageQueueItem(img.id)}
-                      className="rounded p-0.5 text-violet-200/80 hover:bg-white/10 hover:text-white"
+                      className="rounded p-0.5 text-orange-200/80 hover:bg-white/10 hover:text-white"
                       title={`Remove ${img.file.name}`}
                       aria-label={`Remove ${img.file.name}`}
                     >
@@ -360,9 +362,9 @@ export default function ChatComposer({
           )}
 
           {selectedPdf && !hideAttachButton && pdfQueue.length === 0 && (
-            <div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-violet-500/20 bg-violet-500/10 px-3 py-2">
+            <div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-orange-500/20 bg-orange-500/10 px-3 py-2">
               <div className="flex min-w-0 items-center gap-2">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-500/20 text-violet-200">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/20 text-orange-200">
                   {pdfPhase === "uploading" || pdfPhase === "ocr" ? (
                     <Loader2 size={15} className="animate-spin" />
                   ) : (
@@ -370,10 +372,10 @@ export default function ChatComposer({
                   )}
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-violet-100">
+                  <p className="truncate text-xs font-medium text-orange-100">
                     {uploadedDoc?.fileName || selectedPdf?.name}
                   </p>
-                  <p className="text-[10px] text-violet-200/70">
+                  <p className="text-[10px] text-orange-200/70">
                     {formatBytes(uploadedDoc?.byteSize ?? selectedPdf?.size ?? 0)}
                     {uploadedDoc?.pageCount ? ` · ${uploadedDoc.pageCount} pages` : ""}
                     {pdfPhase === "uploading" && " · Uploading directly to private storage..."}
@@ -392,7 +394,7 @@ export default function ChatComposer({
                   <button
                     type="button"
                     onClick={onRetryPdf}
-                    className="inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-500/20 px-2 py-1 text-[10px] font-medium text-violet-100 hover:bg-violet-500/30"
+                    className="inline-flex items-center gap-1 rounded-md border border-orange-400/30 bg-orange-500/20 px-2 py-1 text-[10px] font-medium text-orange-100 hover:bg-orange-500/30"
                     title="Retry PDF processing"
                   >
                     <RotateCcw size={11} />
@@ -402,7 +404,7 @@ export default function ChatComposer({
                 <button
                   type="button"
                   onClick={onRemovePdf}
-                  className="rounded-md p-1 text-violet-200/80 hover:bg-white/10 hover:text-white"
+                  className="rounded-md p-1 text-orange-200/80 hover:bg-white/10 hover:text-white"
                   title="Remove PDF"
                   aria-label="Remove PDF"
                 >
@@ -413,7 +415,7 @@ export default function ChatComposer({
           )}
 
           {selectedImage && imagePreviewUrl && imageQueue.length === 0 && (
-            <div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-violet-500/20 bg-violet-500/10 px-3 py-2">
+            <div className="mx-3 mt-3 flex items-center justify-between gap-3 rounded-xl border border-orange-500/20 bg-orange-500/10 px-3 py-2">
               <div className="flex min-w-0 items-center gap-3">
                 {/* Local blob preview of the user's own file; next/image does not apply to blob URLs. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -423,15 +425,15 @@ export default function ChatComposer({
                   className="h-12 w-12 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
                 />
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-violet-100">{selectedImage.name}</p>
-                  <p className="text-[10px] text-violet-200/70">
+                  <p className="truncate text-xs font-medium text-orange-100">{selectedImage.name}</p>
+                  <p className="text-[10px] text-orange-200/70">
                     {formatBytes(selectedImage.size)} · Image attached · add an optional question, then send
                   </p>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <label
-                  className="cursor-pointer rounded-md px-2 py-1 text-[10px] text-violet-200/80 hover:bg-white/10 hover:text-white"
+                  className="cursor-pointer rounded-md px-2 py-1 text-[10px] text-orange-200/80 hover:bg-white/10 hover:text-white"
                   title="Replace image"
                 >
                   Replace
@@ -451,7 +453,7 @@ export default function ChatComposer({
                   type="button"
                   onClick={onRemoveImage}
                   disabled={isLoading}
-                  className="rounded-md p-1 text-violet-200/80 hover:bg-white/10 hover:text-white disabled:opacity-40"
+                  className="rounded-md p-1 text-orange-200/80 hover:bg-white/10 hover:text-white disabled:opacity-40"
                   title="Remove image"
                   aria-label="Remove image"
                 >
@@ -492,12 +494,12 @@ export default function ChatComposer({
               {libraryBooks.map((book) => (
                 <div
                   key={book.id}
-                  className="flex max-w-full items-center gap-2 rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1.5"
+                  className="flex max-w-full items-center gap-2 rounded-xl border border-orange-500/25 bg-orange-500/10 px-2.5 py-1.5"
                 >
-                  <BookOpen size={13} className="shrink-0 text-indigo-300" />
+                  <BookOpen size={13} className="shrink-0 text-orange-300" />
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-indigo-100">{book.title}</p>
-                    <p className="text-[10px] text-indigo-200/70">
+                    <p className="truncate text-xs font-medium text-orange-100">{book.title}</p>
+                    <p className="text-[10px] text-orange-200/70">
                       My Library · PDF{book.pageCount ? ` · ${book.pageCount}p` : ""}
                     </p>
                   </div>
@@ -505,7 +507,7 @@ export default function ChatComposer({
                     <button
                       type="button"
                       onClick={() => onRemoveLibraryBook(book.id)}
-                      className="rounded p-0.5 text-indigo-200/70 hover:bg-white/10 hover:text-white"
+                      className="rounded p-0.5 text-orange-200/70 hover:bg-white/10 hover:text-white"
                       title={`Remove ${book.title}`}
                       aria-label={`Remove ${book.title}`}
                     >
@@ -519,7 +521,7 @@ export default function ChatComposer({
 
           {isLoading && (selectedPdf || uploadedDoc || libraryBooks.length > 0) && (
             <div className="mx-3 mt-3 flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[11px] text-gray-300">
-              <Loader2 size={12} className="shrink-0 animate-spin text-violet-300" />
+              <Loader2 size={12} className="shrink-0 animate-spin text-orange-300" />
               <span>{loadingStatusText || "Retrieving book content and generating a grounded answer..."}</span>
             </div>
           )}
@@ -561,7 +563,7 @@ export default function ChatComposer({
                   onClick={() => setAttachmentOpen((v) => !v)}
                   className={`relative flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 transition hover:bg-white/10 hover:text-white ${
                     selectedPdf || uploadedDoc || selectedImage || libraryBooks.length > 0
-                      ? "text-violet-300"
+                      ? "text-orange-300"
                       : "text-gray-300"
                   }`}
                   title="Add files or attach books from My Library"
@@ -569,7 +571,7 @@ export default function ChatComposer({
                   aria-expanded={attachmentOpen}
                 >
                   {(selectedPdf || uploadedDoc || selectedImage || libraryBooks.length > 0) && (
-                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-violet-400" />
+                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-orange-400" />
                   )}
                   <Plus size={18} />
                 </button>
@@ -577,7 +579,7 @@ export default function ChatComposer({
                 {attachmentOpen && (
                   <div className="absolute bottom-12 left-0 z-30 w-60 rounded-xl border border-white/10 bg-[#1a1f2b] p-1.5 shadow-2xl">
                     <label className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-white/10">
-                      <Paperclip size={16} className="shrink-0 text-violet-300" />
+                      <Paperclip size={16} className="shrink-0 text-orange-300" />
                       <span className="min-w-0">
                         <span className="block text-xs font-medium text-gray-100">Files</span>
                         <span className="block text-[10px] text-gray-400">PDF, Images</span>
@@ -617,7 +619,7 @@ export default function ChatComposer({
                       }}
                       className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-white/10"
                     >
-                      <BookOpen size={16} className="shrink-0 text-indigo-300" />
+                      <BookOpen size={16} className="shrink-0 text-orange-300" />
                       <span className="block text-xs font-medium text-gray-100">Open My Library</span>
                     </button>
                   </div>
@@ -681,7 +683,7 @@ export default function ChatComposer({
                   type="button"
                   onClick={onSend}
                   disabled={(!input.trim() && !selectedImage) || isLoading}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600 text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-orange-600 text-white transition hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-40"
                   title={isLoading ? "Please wait..." : selectedImage ? "Send image" : "Send"}
                   aria-label="Send message"
                 >

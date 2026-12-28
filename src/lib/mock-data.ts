@@ -41,7 +41,7 @@ export const demoDocument = {
 
 export const plannerSeed = {
   subjects: [
-    { id: "s1", name: "Machine Learning", color: "bg-violet-500", topics: ["Intro to ML", "Regression", "Classification", "Model Evaluation"] },
+    { id: "s1", name: "Machine Learning", color: "bg-orange-500", topics: ["Intro to ML", "Regression", "Classification", "Model Evaluation"] },
     { id: "s2", name: "DBMS", color: "bg-blue-500", topics: ["SQL Basics", "Normalization", "Transactions"] },
     { id: "s3", name: "Data Structures", color: "bg-emerald-500", topics: ["Arrays & Linked Lists", "Trees", "Graphs"] },
   ],
@@ -57,7 +57,7 @@ export const plannerSeed = {
 
 export const notesSeed = [
   { id: "n1", title: "Machine Learning - Core Concepts", subject: "Computer Science", linkedTo: "Introduction to Machine Learning", updated: "Today, 10:30 AM",
-    content: "Machine learning enables systems to learn from data.\n\nKey points:\n- Supervised learning uses labeled data\n- Unsupervised learning finds hidden patterns\n- Evaluation on unseen data matters\n\nReminder: review bias-variance tradeoff.", color: "border-violet-500/30" },
+    content: "Machine learning enables systems to learn from data.\n\nKey points:\n- Supervised learning uses labeled data\n- Unsupervised learning finds hidden patterns\n- Evaluation on unseen data matters\n\nReminder: review bias-variance tradeoff.", color: "border-orange-500/30" },
   { id: "n2", title: "SQL Quick Revision", subject: "DBMS", linkedTo: "Database Management Systems", updated: "Yesterday",
     content: "SELECT - retrieve data\nWHERE - filter rows\nJOIN - combine tables\nGROUP BY - aggregate rows\n\nPractice: write 5 queries on student/course tables.", color: "border-blue-500/30" },
   { id: "n3", title: "Trees & Traversals", subject: "Data Structures", linkedTo: "Data Structures and Algorithms", updated: "2 days ago",
@@ -106,7 +106,7 @@ export const analyticsSeed = {
     { day: "Thu", hours: 2.8 }, { day: "Fri", hours: 1.7 }, { day: "Sat", hours: 3.2 }, { day: "Sun", hours: 0.8 },
   ],
   subjects: [
-    { name: "Machine Learning", progress: 72, color: "bg-violet-500" },
+    { name: "Machine Learning", progress: 72, color: "bg-orange-500" },
     { name: "DBMS", progress: 58, color: "bg-blue-500" },
     { name: "Data Structures", progress: 81, color: "bg-emerald-500" },
     { name: "AI Notes", progress: 35, color: "bg-amber-500" },

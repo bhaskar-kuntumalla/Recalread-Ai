@@ -63,7 +63,7 @@ export default function PdfToolbar({
   };
 
   return (
-    <div className="shrink-0 border-b border-white/[0.07] bg-[#10131b]">
+    <div className="shrink-0 border-b border-white/[0.07] bg-[#111113]">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <Link
@@ -78,7 +78,7 @@ export default function PdfToolbar({
             {bookTitle}
           </span>
           {citationNotice && (
-            <span className="rounded-md bg-violet-500/20 px-2 py-0.5 text-[10px] font-medium text-violet-200">
+            <span className="rounded-md bg-orange-500/20 px-2 py-0.5 text-[10px] font-medium text-orange-200">
               {citationNotice}
             </span>
           )}
@@ -95,7 +95,7 @@ export default function PdfToolbar({
           >
             <ChevronLeft size={15} />
           </button>
-          <div className="inline-flex items-center gap-1 text-xs text-gray-300">
+          <div className="inline-flex items-center gap-1 tabular-nums text-xs text-gray-300">
             <input
               type="text"
               inputMode="numeric"
@@ -108,7 +108,7 @@ export default function PdfToolbar({
                 if (e.key === "Escape") setPageDraft(null);
               }}
               aria-label="Current page number"
-              className="w-10 rounded-md border border-white/10 bg-[#0b0d12] px-1.5 py-0.5 text-center text-xs text-white outline-none focus:border-violet-500/50"
+              className="w-10 rounded-md border border-white/10 bg-[#09090b] px-1.5 py-0.5 text-center tabular-nums text-xs text-white outline-none transition focus:border-orange-500/60 focus:ring-1 focus:ring-orange-500/40"
             />
             <span className="text-gray-500">/ {pageCount || 1}</span>
           </div>
@@ -134,7 +134,7 @@ export default function PdfToolbar({
           >
             <ZoomOut size={14} />
           </button>
-          <span className="w-10 text-center text-[11px] text-gray-400">
+          <span className="w-10 text-center tabular-nums text-[11px] text-gray-400">
             {fitWidth ? "Fit" : `${zoom}%`}
           </span>
           <button
@@ -151,7 +151,7 @@ export default function PdfToolbar({
             onClick={onToggleFitWidth}
             className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] transition ${
               fitWidth
-                ? "border-violet-500/40 bg-violet-500/15 text-violet-200"
+                ? "border-orange-500/40 bg-orange-500/15 text-orange-200"
                 : "border-white/10 text-gray-400 hover:text-white"
             }`}
             title="Fit page width"
@@ -183,17 +183,17 @@ export default function PdfToolbar({
               aria-label="Open highlights and bookmarks"
             >
               <Highlighter size={11} className="text-yellow-300" />
-              <span>{annotationCount}</span>
+              <span className="tabular-nums">{annotationCount}</span>
             </button>
           )}
           <button
             type="button"
             onClick={onToggleLinkedImages}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-gray-300 hover:bg-white/10"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-gray-300 transition hover:bg-white/10"
             title="View linked images"
           >
             <ImageIcon size={11} className="text-sky-300" />
-            <span>{linkedImageCount}</span>
+            <span className="tabular-nums">{linkedImageCount}</span>
           </button>
         </div>
       </div>
@@ -201,7 +201,7 @@ export default function PdfToolbar({
       {/* Slim reading progress bar */}
       <div className="h-0.5 w-full bg-white/[0.06]">
         <div
-          className="h-full bg-violet-500 transition-[width]"
+          className="h-full bg-orange-500 transition-[width]"
           style={{ width: `${Math.min(100, Math.max(0, percentComplete))}%` }}
         />
       </div>

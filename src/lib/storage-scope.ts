@@ -25,3 +25,24 @@ export function scopedStorageKey(baseKey: string, scopeOverride?: string): strin
   const scope = scopeOverride ?? activeStorageScope;
   return scope === "guest" ? baseKey : `${baseKey}.${scope}`;
 }
+
+export function purgeScopedStorage(userId: string | null | undefined): void {
+  if (typeof window === "undefined") return;
+  const uid = typeof userId === "string" ? userId.trim() : "";
+  if (!uid || uid === "guest") return;
+  const suffix = `.${uid}`;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key && key.endsWith(suffix)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage access errors
+  }
+}

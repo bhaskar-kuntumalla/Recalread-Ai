@@ -35,6 +35,7 @@ import { useWorkspaceContext } from "@/context/WorkspaceContext";
 import VoiceInputButton from "@/components/audio/VoiceInputButton";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getLibraryRepository } from "@/lib/repositories";
 
 type ChecklistItem = {
   id: string;
@@ -58,7 +59,6 @@ type NoteExtra = {
 
 type NoteExtraMap = Record<string, NoteExtra>;
 
-const LEGACY_EXTRA_STORAGE_KEY = "recallread.notes-extra.v1";
 const EXTRA_STORAGE_PREFIX = "recallread.notes-extra.v2";
 
 function getScopedStorageKey(ownerKey: string): string {
@@ -114,18 +114,22 @@ const ALLOWED_PREVIEW_TAGS = new Set([
 ]);
 
 function sanitizeClientNoteHtml(input: string): string {
-  const withoutDangerousBlocks = input
-    .replace(/<(script|style|iframe|object|embed|svg|math)[\s\S]*?<\/\1>/gi, "")
-    .replace(/<!--[\s\S]*?-->/g, "");
-
-  return withoutDangerousBlocks
-    .replace(/<\/?([a-zA-Z0-9]+)(?:\s[^>]*)?\/?>/g, (match, rawTag: string) => {
-      const tag = rawTag.toLowerCase();
-      if (!ALLOWED_PREVIEW_TAGS.has(tag)) return "";
-      if (tag === "br") return "<br>";
-      return match.startsWith("</") ? `</${tag}>` : `<${tag}>`;
-    })
-    .trim();
+  let clean = input;
+  for (let i = 0; i < 3; i++) {
+    const next = clean
+      .replace(/<(script|style|iframe|object|embed|svg|math)(?=[\s/>])[\s\S]*?<\/\1\s*>/gi, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<\/?([a-zA-Z0-9]+)(?:[\s/][^>]*)?>/g, (match, rawTag: string) => {
+        const tag = rawTag.toLowerCase();
+        if (!ALLOWED_PREVIEW_TAGS.has(tag)) return "";
+        if (tag === "br") return "<br>";
+        return match.startsWith("</") ? `</${tag}>` : `<${tag}>`;
+      })
+      .replace(/<[a-zA-Z/!][^>]*$/g, "");
+    if (next === clean) break;
+    clean = next;
+  }
+  return clean.trim();
 }
 
 function formatDate(iso: string | undefined): string {
@@ -243,10 +247,10 @@ function DrawingBlock({
   };
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#121620] p-2">
+    <div className="rounded-2xl border border-white/10 bg-[#111113] p-2">
       <div className="mb-1.5 flex items-center justify-between px-1 text-[10px] text-gray-500">
         <span className="inline-flex items-center gap-1">
-          <PenTool size={11} className="text-violet-300" /> Drawing
+          <PenTool size={11} className="text-orange-300" /> Drawing
         </span>
         <div className="flex items-center gap-2">
           <button type="button" onClick={clear} className="hover:text-gray-200">
@@ -265,7 +269,7 @@ function DrawingBlock({
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={up}
-        className="h-[220px] w-full cursor-crosshair touch-none rounded-xl bg-[#0d1017] sm:h-[260px]"
+        className="h-[220px] w-full cursor-crosshair touch-none rounded-xl bg-[#09090b] sm:h-[260px]"
       />
     </div>
   );
@@ -290,8 +294,9 @@ function RichTextBlock({
   useEffect(() => {
     if (!ref.current) return;
     if (lastSyncRef.current !== syncKey) {
-      if (ref.current.innerHTML !== html) {
-        ref.current.innerHTML = html;
+      const safeHtml = sanitizeClientNoteHtml(html);
+      if (ref.current.innerHTML !== safeHtml) {
+        ref.current.innerHTML = safeHtml;
       }
       lastSyncRef.current = syncKey;
     }
@@ -323,10 +328,18 @@ function RichTextBlock({
 
 export default function NotesPage() {
   const { notes, addNote, updateNote, deleteNote } = useWorkspaceContext();
+  const [tagDraft, setTagDraft] = useState("");
+  const availableBooks = useMemo(() => {
+    try {
+      return getLibraryRepository().listBooks();
+    } catch {
+      return [];
+    }
+  }, []);
 
   const [extras, setExtras] = useState<NoteExtraMap>({});
-  const [storageKey, setStorageKey] = useState<string>(getScopedStorageKey("guest"));
-  const storageKeyRef = useRef<string>(getScopedStorageKey("guest"));
+  const [storageKey, setStorageKey] = useState<string>("");
+  const storageKeyRef = useRef<string>("");
   const [query, setQuery] = useState("");
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<"Saved" | "Saving...">("Saved");
@@ -397,22 +410,18 @@ export default function NotesPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const loadForOwner = (ownerKey: string, isGuestOwner: boolean) => {
-      const nextKey = getScopedStorageKey(ownerKey);
-      storageKeyRef.current = nextKey;
-      let loaded = readExtras(nextKey);
-      if (isGuestOwner && Object.keys(loaded).length === 0 && typeof window !== "undefined") {
-        const legacy = readExtras(LEGACY_EXTRA_STORAGE_KEY);
-        const ownedIds = new Set(notes.map((n) => n.id));
-        const migrated: NoteExtraMap = {};
-        for (const [id, val] of Object.entries(legacy)) {
-          if (ownedIds.has(id)) migrated[id] = val;
+    const loadForOwner = (userId: string | null) => {
+      if (!userId) {
+        storageKeyRef.current = "";
+        if (!cancelled) {
+          setStorageKey("");
+          setExtras({});
         }
-        if (Object.keys(migrated).length > 0) {
-          loaded = migrated;
-          writeExtras(nextKey, migrated);
-        }
+        return;
       }
+      const nextKey = getScopedStorageKey(`user:${userId}`);
+      storageKeyRef.current = nextKey;
+      const loaded = readExtras(nextKey);
       if (!cancelled) {
         setStorageKey(nextKey);
         setExtras(loaded);
@@ -424,21 +433,24 @@ export default function NotesPage() {
       if (supabase) {
         void supabase.auth.getUser().then(({ data }) => {
           if (cancelled) return;
-          if (data?.user?.id) loadForOwner(`user:${data.user.id}`, false);
-          else loadForOwner("guest", true);
+          loadForOwner(data?.user?.id ?? null);
         });
-      } else {
-        queueMicrotask(() => loadForOwner("guest", true));
+        const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+          if (cancelled) return;
+          loadForOwner(session?.user?.id ?? null);
+        });
+        return () => {
+          cancelled = true;
+          sub.subscription.unsubscribe();
+          if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        };
       }
-    } else {
-      queueMicrotask(() => loadForOwner("guest", true));
     }
 
     return () => {
       cancelled = true;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const flashSaved = useCallback(() => {
@@ -571,23 +583,23 @@ export default function NotesPage() {
   // --- UNIFIED BLOCK EDITOR VIEW ---
   if (activeNote) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-[#0b0d12] text-white">
+      <div className="flex min-h-0 flex-1 flex-col bg-[#09090b] text-white">
         {floatingPos && (
           <div
             style={{ top: floatingPos.top, left: floatingPos.left }}
             onMouseDown={(e) => e.preventDefault()}
-            className="fixed z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-white/15 bg-[#171c28] p-1 shadow-2xl"
+            className="fixed z-40 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-white/15 bg-[#18181b] p-1 shadow-2xl"
           >
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("bold"); }} className={`rounded-lg p-1.5 ${activeFormats.bold ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Bold">
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("bold"); }} className={`rounded-lg p-1.5 ${activeFormats.bold ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Bold">
               <Bold size={14} />
             </button>
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("italic"); }} className={`rounded-lg p-1.5 ${activeFormats.italic ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Italic">
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("italic"); }} className={`rounded-lg p-1.5 ${activeFormats.italic ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Italic">
               <Italic size={14} />
             </button>
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("underline"); }} className={`rounded-lg p-1.5 ${activeFormats.underline ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Underline">
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("underline"); }} className={`rounded-lg p-1.5 ${activeFormats.underline ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Underline">
               <Underline size={14} />
             </button>
-            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("strikeThrough"); }} className={`rounded-lg p-1.5 ${activeFormats.strike ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Strikethrough">
+            <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("strikeThrough"); }} className={`rounded-lg p-1.5 ${activeFormats.strike ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Strikethrough">
               <Strikethrough size={14} />
             </button>
             <label className="cursor-pointer rounded-lg p-1 hover:bg-white/10" title="Text color">
@@ -632,7 +644,7 @@ export default function NotesPage() {
               onClick={() => patchExtra(activeNote.id, { pinned: !activeExtra.pinned })}
               className={`rounded-lg border p-2 transition ${
                 activeExtra.pinned
-                  ? "border-violet-500/40 bg-violet-500/15 text-violet-300"
+                  ? "border-orange-500/40 bg-orange-500/15 text-orange-300"
                   : "border-white/10 text-gray-400 hover:bg-white/10"
               }`}
               title={activeExtra.pinned ? "Unpin" : "Pin"}
@@ -651,7 +663,7 @@ export default function NotesPage() {
         </div>
 
         {/* Single unified smart formatting toolbar */}
-        <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] bg-[#10131b] px-4 py-2 sm:px-6">
+        <div className="flex flex-wrap items-center gap-1 border-b border-white/[0.06] bg-[#111113] px-4 py-2 sm:px-6">
           <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={handleGlobalUndo} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Undo (Ctrl+Z)" aria-label="Undo">
             <Undo2 size={14} />
           </button>
@@ -660,16 +672,16 @@ export default function NotesPage() {
           </button>
           <div className="mx-1 h-4 w-px bg-white/10" />
 
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("bold"); }} className={`rounded-lg p-1.5 ${activeFormats.bold ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Bold">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("bold"); }} className={`rounded-lg p-1.5 ${activeFormats.bold ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Bold">
             <Bold size={15} />
           </button>
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("italic"); }} className={`rounded-lg p-1.5 ${activeFormats.italic ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Italic">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("italic"); }} className={`rounded-lg p-1.5 ${activeFormats.italic ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Italic">
             <Italic size={15} />
           </button>
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("underline"); }} className={`rounded-lg p-1.5 ${activeFormats.underline ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Underline">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("underline"); }} className={`rounded-lg p-1.5 ${activeFormats.underline ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Underline">
             <Underline size={15} />
           </button>
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("strikeThrough"); }} className={`rounded-lg p-1.5 ${activeFormats.strike ? "bg-violet-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Strikethrough">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("strikeThrough"); }} className={`rounded-lg p-1.5 ${activeFormats.strike ? "bg-orange-600 text-white" : "text-gray-200 hover:bg-white/10"}`} title="Strikethrough">
             <Strikethrough size={15} />
           </button>
 
@@ -677,7 +689,7 @@ export default function NotesPage() {
             aria-label="Heading level"
             value={["h1", "h2", "h3"].includes(activeFormats.block) ? activeFormats.block : "p"}
             onChange={(e) => applyRichCommand("formatBlock", e.target.value.toUpperCase())}
-            className="ml-1 rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1 text-[11px] text-gray-200 outline-none"
+            className="ml-1 rounded-lg border border-white/10 bg-[#09090b] px-2 py-1 text-[11px] text-gray-200 outline-none"
           >
             <option value="p">Normal</option>
             <option value="h1">H1</option>
@@ -693,7 +705,7 @@ export default function NotesPage() {
             aria-label="Font size"
             defaultValue="3"
             onChange={(e) => applyRichCommand("fontSize", e.target.value)}
-            className="rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1 text-[11px] text-gray-200 outline-none"
+            className="rounded-lg border border-white/10 bg-[#09090b] px-2 py-1 text-[11px] text-gray-200 outline-none"
           >
             <option value="2">Small</option>
             <option value="3">Normal</option>
@@ -738,10 +750,10 @@ export default function NotesPage() {
           <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("justifyRight"); }} className="rounded-lg p-1.5 text-gray-300 hover:bg-white/10" title="Align right">
             <AlignRight size={14} />
           </button>
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("insertUnorderedList"); }} className={`rounded-lg p-1.5 ${activeFormats.ul ? "bg-violet-600 text-white" : "text-gray-300 hover:bg-white/10"}`} title="Bullet list">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("insertUnorderedList"); }} className={`rounded-lg p-1.5 ${activeFormats.ul ? "bg-orange-600 text-white" : "text-gray-300 hover:bg-white/10"}`} title="Bullet list">
             <List size={14} />
           </button>
-          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("insertOrderedList"); }} className={`rounded-lg p-1.5 ${activeFormats.ol ? "bg-violet-600 text-white" : "text-gray-300 hover:bg-white/10"}`} title="Numbered list">
+          <button type="button" onMouseDown={(e) => { e.preventDefault(); applyRichCommand("insertOrderedList"); }} className={`rounded-lg p-1.5 ${activeFormats.ol ? "bg-orange-600 text-white" : "text-gray-300 hover:bg-white/10"}`} title="Numbered list">
             <ListOrdered size={14} />
           </button>
 
@@ -778,8 +790,8 @@ export default function NotesPage() {
             onClick={() => setDictateOpen((v) => !v)}
             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] transition ${
               dictateOpen
-                ? "bg-violet-600 text-white"
-                : "border border-violet-500/30 bg-violet-500/10 text-violet-200 hover:bg-violet-500/20"
+                ? "bg-orange-600 text-white"
+                : "border border-orange-500/30 bg-orange-500/10 text-orange-200 hover:bg-orange-500/20"
             }`}
             title="Dictate notes with Sarvam Saaras v4"
             aria-pressed={dictateOpen}
@@ -793,7 +805,7 @@ export default function NotesPage() {
             type="button"
             onClick={() => setDrawTool((t) => (t === "eraser" ? "pen" : "eraser"))}
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] ${
-              drawTool === "eraser" ? "bg-violet-600 text-white" : "border border-white/10 text-gray-300 hover:bg-white/10"
+              drawTool === "eraser" ? "bg-orange-600 text-white" : "border border-white/10 text-gray-300 hover:bg-white/10"
             }`}
             title="Toggle Eraser"
           >
@@ -801,16 +813,16 @@ export default function NotesPage() {
           </button>
           <label className="inline-flex items-center gap-1.5 text-[11px] text-gray-400">
             <span>Size</span>
-            <input type="range" min={1} max={12} value={penSize} onChange={(e) => setPenSize(Number(e.target.value))} className="w-16 accent-violet-500" />
+            <input type="range" min={1} max={12} value={penSize} onChange={(e) => setPenSize(Number(e.target.value))} className="w-16 accent-orange-500" />
           </label>
         </div>
 
         {/* Sarvam Dictate panel */}
         {dictateOpen && (
-          <div className="mb-5 rounded-2xl border border-violet-500/25 bg-[#121622] p-4">
+          <div className="mb-5 rounded-2xl border border-orange-500/25 bg-[#111113] p-4">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Mic size={14} className="text-violet-400" />
+                <Mic size={14} className="text-orange-400" />
                 <span className="text-xs font-medium text-white">Dictate Note (Sarvam Saaras v4)</span>
                 <span className="text-[10px] text-gray-500">Clips append automatically (up to 30s each)</span>
               </div>
@@ -825,7 +837,7 @@ export default function NotesPage() {
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#0b0d12] px-2 py-1">
+              <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-[#09090b] px-2 py-1">
                 <VoiceInputButton
                   onError={setDictateError}
                   onTranscript={(transcript) => {
@@ -856,7 +868,7 @@ export default function NotesPage() {
               value={dictateText}
               onChange={(e) => setDictateText(e.target.value)}
               placeholder="Your spoken transcription will appear here. Multiple recordings append without overwriting..."
-              className="mt-3 w-full resize-y rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2 text-xs leading-5 text-gray-100 outline-none focus:border-violet-500/50"
+              className="mt-3 w-full resize-y rounded-xl border border-white/10 bg-[#09090b] px-3 py-2 text-xs leading-5 text-gray-100 outline-none focus:border-orange-500/50"
             />
 
             {dictateError && (
@@ -942,7 +954,7 @@ export default function NotesPage() {
                     setDictateOrganizing(false);
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-violet-500 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-orange-500 disabled:opacity-50"
               >
                 {dictateOrganizing ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
                 {dictateOrganizing ? "Organizing..." : "Organize with AI (Sarvam 105B)"}
@@ -950,23 +962,26 @@ export default function NotesPage() {
             </div>
 
             {(dictateOrganizedHtml !== null || dictateOrganizedChecklist.length > 0) && (
-              <div className="mt-3 rounded-xl border border-violet-500/20 bg-[#0b0d12] p-3">
-                <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-violet-300">
+              <div className="mt-3 rounded-xl border border-orange-500/20 bg-[#09090b] p-3">
+                <p className="mb-2 text-[10px] font-medium uppercase tracking-wider text-orange-300">
                   Structured Preview (Editable)
                 </p>
                 {dictateOrganizedHtml !== null && (
                   <div
                     ref={(el) => {
                       previewEditorRef.current = el;
-                      if (el && el.innerHTML !== dictateOrganizedHtml && document.activeElement !== el) {
-                        el.innerHTML = dictateOrganizedHtml;
+                      if (el && document.activeElement !== el) {
+                        const safeHtml = sanitizeClientNoteHtml(dictateOrganizedHtml);
+                        if (el.innerHTML !== safeHtml) {
+                          el.innerHTML = safeHtml;
+                        }
                       }
                     }}
                     contentEditable
                     suppressContentEditableWarning
                     onInput={(e) => setDictateOrganizedHtml((e.target as HTMLDivElement).innerHTML)}
                     aria-label="Editable structured preview"
-                    className="prose prose-invert min-h-[56px] max-w-none rounded-lg border border-white/10 bg-[#121622]/60 px-2.5 py-2 text-xs leading-6 text-gray-200 outline-none focus:border-violet-500/50 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_h2]:text-sm [&_h2]:font-semibold"
+                    className="prose prose-invert min-h-[56px] max-w-none rounded-lg border border-white/10 bg-[#111113]/60 px-2.5 py-2 text-xs leading-6 text-gray-200 outline-none focus:border-orange-500/50 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5 [&_h2]:text-sm [&_h2]:font-semibold"
                   />
                 )}
                 <div className="mt-2 space-y-1.5">
@@ -984,7 +999,7 @@ export default function NotesPage() {
                         }}
                         placeholder="Checklist item..."
                         aria-label={`Preview checklist item ${i + 1}`}
-                        className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#121622]/60 px-2.5 py-1 text-xs text-gray-200 outline-none focus:border-violet-500/50"
+                        className="min-w-0 flex-1 rounded-lg border border-white/10 bg-[#111113]/60 px-2.5 py-1 text-xs text-gray-200 outline-none focus:border-orange-500/50"
                       />
                       <button
                         type="button"
@@ -1001,7 +1016,7 @@ export default function NotesPage() {
                   <button
                     type="button"
                     onClick={() => setDictateOrganizedChecklist((prev) => [...prev, ""])}
-                    className="inline-flex items-center gap-1 text-[11px] text-violet-300 hover:text-violet-200"
+                    className="inline-flex items-center gap-1 text-[11px] text-orange-300 hover:text-orange-200"
                   >
                     <Plus size={12} /> Add checklist item
                   </button>
@@ -1057,6 +1072,79 @@ export default function NotesPage() {
             className="w-full bg-transparent text-2xl font-semibold text-white outline-none placeholder:text-gray-600"
           />
 
+          {/* Book Link & Tags Bar (persists to Supabase learning_notes) */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] pb-3 text-[11px]">
+            <select
+              aria-label="Link note to a book"
+              value={activeNote.sourceBookId ?? ""}
+              onChange={(e) => {
+                const selectedId = e.target.value || undefined;
+                const matched = selectedId
+                  ? availableBooks.find((b) => b.id === selectedId)
+                  : undefined;
+                updateNote(activeNote.id, {
+                  sourceBookId: selectedId,
+                  sourceBookTitle: matched?.title ?? "",
+                });
+                flashSaved();
+              }}
+              className="rounded-lg border border-white/10 bg-[#111113] px-2.5 py-1 text-[11px] text-gray-300 outline-none focus:border-orange-500/50"
+            >
+              <option value="">No linked book</option>
+              {availableBooks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  Book: {b.title}
+                </option>
+              ))}
+            </select>
+
+            {(activeNote.tags ?? []).map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex items-center gap-1 rounded-md border border-orange-500/25 bg-orange-500/10 px-2 py-0.5 text-[10px] text-orange-200"
+              >
+                #{tag}
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateNote(activeNote.id, {
+                      tags: (activeNote.tags ?? []).filter((t) => t !== tag),
+                    });
+                    flashSaved();
+                  }}
+                  aria-label={`Remove tag ${tag}`}
+                  className="text-orange-300/70 hover:text-white"
+                >
+                  <X size={10} />
+                </button>
+              </span>
+            ))}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const clean = tagDraft.trim().replace(/^#+/, "");
+                if (!clean) return;
+                const existing = activeNote.tags ?? [];
+                if (!existing.includes(clean)) {
+                  updateNote(activeNote.id, { tags: [...existing, clean].slice(0, 12) });
+                  flashSaved();
+                }
+                setTagDraft("");
+              }}
+              className="inline-flex items-center"
+            >
+              <input
+                type="text"
+                value={tagDraft}
+                onChange={(e) => setTagDraft(e.target.value)}
+                placeholder="+ Add tag..."
+                aria-label="Add tag"
+                className="w-24 rounded-md border border-dashed border-white/15 bg-transparent px-2 py-0.5 text-[10px] text-gray-300 outline-none placeholder:text-gray-600 focus:border-orange-500/50"
+              />
+            </form>
+          </div>
+
           {activeBlocks.map((block) => {
             if (block.type === "text") {
               return (
@@ -1083,10 +1171,10 @@ export default function NotesPage() {
 
             if (block.type === "checklist") {
               return (
-                <div key={block.id} className="space-y-1.5 rounded-2xl border border-white/[0.08] bg-[#121620] p-3">
+                <div key={block.id} className="space-y-1.5 rounded-2xl border border-white/[0.08] bg-[#111113] p-3">
                   <div className="mb-1 flex items-center justify-between text-[10px] text-gray-500">
                     <span className="inline-flex items-center gap-1">
-                      <CheckSquare size={11} className="text-violet-300" /> Checklist
+                      <CheckSquare size={11} className="text-orange-300" /> Checklist
                     </span>
                     <button
                       type="button"
@@ -1121,7 +1209,7 @@ export default function NotesPage() {
                             )
                           )
                         }
-                        className="shrink-0 text-violet-300"
+                        className="shrink-0 text-orange-300"
                         aria-label={item.done ? "Uncheck task" : "Check task"}
                       >
                         {item.done ? <CheckSquare size={16} /> : <Square size={16} className="text-gray-500" />}
@@ -1194,7 +1282,7 @@ export default function NotesPage() {
                         )
                       )
                     }
-                    className="mt-1 inline-flex items-center gap-1 text-[11px] text-violet-300 hover:text-violet-200"
+                    className="mt-1 inline-flex items-center gap-1 text-[11px] text-orange-300 hover:text-orange-200"
                   >
                     <Plus size={12} /> Add item
                   </button>
@@ -1240,7 +1328,7 @@ export default function NotesPage() {
       <div
         key={note.id}
         onClick={() => setActiveNoteId(note.id)}
-        className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#121620] p-4 transition hover:border-violet-500/40 hover:bg-violet-500/[0.04]"
+        className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#111113] p-4 transition hover:border-orange-500/40 hover:bg-orange-500/[0.04]"
       >
         <div>
           <div className="flex items-start justify-between gap-2">
@@ -1253,7 +1341,7 @@ export default function NotesPage() {
                   patchExtra(note.id, { pinned: !extra.pinned });
                 }}
                 className={`rounded p-1 transition ${
-                  extra.pinned ? "text-violet-300" : "text-gray-600 opacity-0 group-hover:opacity-100 hover:text-gray-200"
+                  extra.pinned ? "text-orange-300" : "text-gray-600 opacity-0 group-hover:opacity-100 hover:text-gray-200"
                 }`}
               >
                 <Pin size={13} />
@@ -1278,7 +1366,7 @@ export default function NotesPage() {
           <span>{formatDate(note.updatedAt || note.createdAt)}</span>
           <div className="flex items-center gap-2">
             {checklistCount > 0 && (
-              <span className="inline-flex items-center gap-1 text-violet-300">
+              <span className="inline-flex items-center gap-1 text-orange-300">
                 <CheckSquare size={11} /> Checklist
               </span>
             )}
@@ -1294,7 +1382,7 @@ export default function NotesPage() {
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#0b0d12] text-white">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#09090b] text-white">
       <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -1304,7 +1392,7 @@ export default function NotesPage() {
           <button
             type="button"
             onClick={handleCreateNote}
-            className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-violet-500"
+            className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-orange-500"
           >
             <Plus size={16} /> New Note
           </button>
@@ -1317,7 +1405,7 @@ export default function NotesPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search notes by title or content..."
-            className="w-full rounded-xl border border-white/10 bg-[#121620] py-2.5 pl-10 pr-4 text-sm text-white outline-none placeholder:text-gray-500 focus:border-violet-500/50"
+            className="w-full rounded-xl border border-white/10 bg-[#111113] py-2.5 pl-10 pr-4 text-sm text-white outline-none placeholder:text-gray-500 focus:border-orange-500/50"
           />
         </div>
 
@@ -1331,7 +1419,7 @@ export default function NotesPage() {
               <button
                 type="button"
                 onClick={handleCreateNote}
-                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500"
+                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500"
               >
                 <Plus size={14} /> Create your first note
               </button>
@@ -1341,7 +1429,7 @@ export default function NotesPage() {
           <div className="mt-6 space-y-6">
             {pinnedNotes.length > 0 && (
               <section>
-                <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-violet-300">Pinned</p>
+                <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-orange-300">Pinned</p>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{pinnedNotes.map(renderCard)}</div>
               </section>
             )}

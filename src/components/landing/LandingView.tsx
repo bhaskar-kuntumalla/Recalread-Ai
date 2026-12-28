@@ -1,20 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import Logo from "@/components/brand/Logo";
 import {
   ArrowRight,
   BarChart3,
-  BookOpen,
-  Brain,
-  Briefcase,
   CheckCircle2,
-  Clock3,
   FileText,
-  FlaskConical,
-  GraduationCap,
-  Image as ImageIcon,
   Languages,
   Layers,
   Lock,
@@ -22,305 +14,247 @@ import {
   Mic,
   NotebookPen,
   Quote,
-  RefreshCw,
-  Search,
   Shield,
-  Sparkles,
-  Target,
-  Upload,
-  Users,
+  Sun,
+  Moon,
 } from "lucide-react";
-import { markVisitorEnteredChat } from "@/lib/guest-auth";
+import { useTheme } from "@/context/ThemeContext";
 
-const features = [
-  { icon: MessageSquare, title: "AI Chat & Book Q&A", desc: "Ask general or document-grounded questions with streaming Markdown answers." },
-  { icon: FileText, title: "70:30 Smart PDF Reader", desc: "Read PDFs beside AI chat with highlights, bookmarks, and clickable citations." },
-  { icon: ImageIcon, title: "Image Intelligence", desc: "Explain diagrams, charts, equations, and handwritten notes with vision AI." },
-  { icon: NotebookPen, title: "Personal & AI Notes", desc: "Save explanations, highlights, and summaries organized by book." },
-  { icon: Layers, title: "AI Flashcards", desc: "Generate active-recall flashcards from books, chapters, or selected pages." },
-  { icon: Brain, title: "Interactive Quizzes", desc: "Practice MCQ, True/False, and short-answer questions with citations." },
-  { icon: RefreshCw, title: "Smart Revision", desc: "Track reading streaks, daily goals, and spaced revision reminders." },
-  { icon: Languages, title: "10+ Indian Languages", desc: "Translate with Mayura and reply naturally in Telugu, Tanglish, Hindi & more." },
-  { icon: Mic, title: "Voice Read-Aloud", desc: "Listen to answers and translations with Sarvam Bulbul text-to-speech." },
-  { icon: BarChart3, title: "Progress & Goals", desc: "See pages read, streaks, quiz scores, and learning growth over time." },
+const capabilities = [
+  {
+    num: "01",
+    title: "70:30 Split-Screen PDF Reader",
+    desc: "Upload PDFs up to 20 MB and 500 pages into your private cloud library. Read beside a streaming AI tutor with clickable [Page N] citations that jump directly to the source.",
+    span: "md:col-span-2",
+    icon: FileText,
+  },
+  {
+    num: "02",
+    title: "10+ Indian Languages",
+    desc: "Ask in English, Telugu, Hindi, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Odia, Punjabi, or code-mixed text and get natural explanations.",
+    span: "md:col-span-1",
+    icon: Languages,
+  },
+  {
+    num: "03",
+    title: "Hands-Free Voice Tutor",
+    desc: "Speak questions naturally (Saaras STT), get book-grounded answers (Sarvam 105B), and listen aloud (Bulbul TTS) while you read.",
+    span: "md:col-span-1",
+    icon: Mic,
+  },
+  {
+    num: "04",
+    title: "Study Studio & Active Recall",
+    desc: "Turn any chapter or page range into revision sheets, key concepts, question banks, study guides, flashcards, and page-cited quizzes.",
+    span: "md:col-span-2",
+    icon: Layers,
+  },
+  {
+    num: "05",
+    title: "Unified Rich-Text Notes",
+    desc: "Write notes with checklists, embedded sketches, global undo/redo, and voice Dictate that transcribes and organizes text automatically.",
+    span: "md:col-span-2",
+    icon: NotebookPen,
+  },
+  {
+    num: "06",
+    title: "Real Learning Analytics",
+    desc: "Track pages read, quiz accuracy, and flashcard mastery — paired with Sarvam Prism readiness and focus insights.",
+    span: "md:col-span-1",
+    icon: BarChart3,
+  },
 ];
 
-const steps = [
-  { num: "01", icon: Upload, title: "Upload your materials", desc: "Add PDF books or study images into your unified digital library." },
-  { num: "02", icon: MessageSquare, title: "Ask and understand", desc: "Chat naturally, select PDF text, or explain diagrams in your language." },
-  { num: "03", icon: Sparkles, title: "Turn reading into learning", desc: "Create highlights, bookmarks, notes, flashcards, and quizzes in seconds." },
-  { num: "04", icon: Target, title: "Revise and remember", desc: "Track daily goals, quiz scores, and reading progress to retain more." },
+const loopSteps = [
+  {
+    num: "01",
+    title: "Read",
+    desc: "Upload PDFs up to 20 MB / 500 pages and read in a calm split-screen workspace with saved progress.",
+  },
+  {
+    num: "02",
+    title: "Understand",
+    desc: "Ask book-grounded questions with exact page citations, vision analysis for diagrams, and instant translation.",
+  },
+  {
+    num: "03",
+    title: "Learn & Retain",
+    desc: "Generate Study Studio sheets, flashcards, quizzes, and organized notes linked back to the book.",
+  },
+  {
+    num: "04",
+    title: "Own & Sync",
+    desc: "Strict account isolation with automatic background cloud sync across every device you sign into.",
+  },
 ];
 
-const audiences = [
-  { icon: GraduationCap, title: "Students", desc: "Understand subjects faster and prepare with confidence." },
-  { icon: Target, title: "Exam aspirants", desc: "Stay organized and revise what matters most." },
-  { icon: BookOpen, title: "Book readers", desc: "Remember key ideas from the books you love." },
-  { icon: FlaskConical, title: "Researchers", desc: "Make sense of dense papers and connect insights." },
-  { icon: Briefcase, title: "Professionals", desc: "Learn new skills and retain what you read for work." },
-  { icon: Users, title: "Lifelong learners", desc: "Build a personal knowledge system that grows with you." },
-];
-
-export default function LandingView({ onStartReading }: { onStartReading?: () => void }) {
-  const router = useRouter();
-
-  const handleStart = () => {
-    markVisitorEnteredChat();
-    if (onStartReading) {
-      onStartReading();
-    } else {
-      router.push("/");
-    }
-  };
+export default function LandingView() {
+  const { resolvedTheme, toggleTheme } = useTheme();
 
   return (
-    <div className="min-h-screen bg-[#0b0d12] text-white">
-      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#0b0d12]/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 sm:px-8">
-          <div className="flex items-center">
-            <Logo variant="symbol" size="md" />
-          </div>
-          <nav className="hidden items-center gap-7 text-sm text-gray-400 md:flex">
-            <a href="#features" className="transition hover:text-white">
+    <div className="min-h-screen bg-white text-[#0F172A] dark:bg-[#09090B] dark:text-[#FAFAFA]">
+      {/* Clean 3-zone top bar */}
+      <header className="sticky top-0 z-50 border-b border-[#E2E8F0] bg-white/90 backdrop-blur-md dark:border-white/[0.08] dark:bg-[#09090B]/90">
+        <div className="mx-auto flex h-[64px] max-w-6xl items-center justify-between gap-6 px-5 sm:px-8">
+          <Link href="/" className="shrink-0 whitespace-nowrap" aria-label="RecallRead AI home">
+            <Logo variant="full" size="md" />
+          </Link>
+
+          <nav className="hidden items-center gap-7 text-sm font-medium text-zinc-600 dark:text-zinc-400 md:flex">
+            <a href="#features" className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
               Features
             </a>
-            <a href="#how-it-works" className="transition hover:text-white">
-              How it works
+            <a href="#how-it-works" className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
+              Workflow
             </a>
-            <a href="#privacy" className="transition hover:text-white">
+            <a href="#privacy" className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
               Privacy
             </a>
-          </nav>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/login"
-              className="hidden rounded-lg px-4 py-2.5 text-sm text-gray-300 transition hover:text-white sm:block"
-            >
+            <Link href="/login" className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
               Log in
             </Link>
-            <button
-              type="button"
-              onClick={handleStart}
-              className="rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-violet-500"
-            >
-              Get Started – Start Reading
-            </button>
-          </div>
+          </nav>
+
+          <Link
+            href="/register"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-orange-600"
+          >
+            Get Started
+          </Link>
         </div>
       </header>
 
+      {/* Hero */}
       <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0">
-          <div className="absolute left-1/2 top-[-120px] h-[520px] w-[520px] -translate-x-1/2 rounded-full bg-violet-600/20 blur-[120px]" />
-          <div className="absolute right-[10%] top-[200px] h-[260px] w-[260px] rounded-full bg-indigo-500/10 blur-[100px]" />
-        </div>
-        <div className="relative mx-auto max-w-7xl px-5 pb-16 pt-16 sm:px-8 sm:pt-24 lg:pb-24 lg:pt-28">
+        <div className="mx-auto max-w-6xl px-5 pb-16 pt-16 sm:px-8 sm:pt-24 lg:pb-24">
           <div className="mx-auto max-w-3xl text-center">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-500/20 bg-violet-500/10 px-4 py-1.5 text-xs text-violet-300">
-              <Sparkles size={13} /> Read · Learn · Remember
-            </div>
-            <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl lg:text-6xl">
-              Read More. Understand Better. <span className="text-violet-400">Remember Longer.</span>
+            <p className="text-sm font-medium text-orange-600 dark:text-orange-400">
+              Read · Learn · Remember
+            </p>
+            <h1 className="mt-4 text-balance text-4xl font-bold leading-[1.08] tracking-[-0.02em] text-[#0F172A] dark:text-[#FAFAFA] sm:text-5xl lg:text-6xl">
+              Read more books. Actually remember what you learn.
             </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-8 text-gray-400 sm:text-lg">
-              RecallRead AI is your digital library, intelligent PDF reader, image tutor, and personal AI learning assistant — powered by Sarvam AI.
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-[1.65] text-[#64748B] dark:text-[#A1A1AA] sm:text-lg">
+              RecallRead AI pairs a distraction-free 70:30 PDF reader with page-cited Q&amp;A, 10+ Indian languages, a hands-free voice tutor, and study tools that sync automatically across devices.
             </p>
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <button
-                type="button"
-                onClick={handleStart}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-7 py-3.5 text-sm font-medium text-white transition hover:bg-violet-500 sm:w-auto"
+              <Link
+                href="/register"
+                className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-orange-500 px-6 py-3 text-sm font-medium text-white transition hover:bg-orange-600 sm:w-auto"
               >
-                Get Started – Start Reading <ArrowRight size={16} />
-              </button>
-              <a
-                href="#features"
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-7 py-3.5 text-sm font-medium text-gray-200 transition hover:bg-white/[0.06] sm:w-auto"
+                Get Started <ArrowRight size={16} />
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-zinc-200 px-6 py-3 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-200 dark:hover:bg-white/[0.06] sm:w-auto"
               >
-                Explore features
-              </a>
+                Log in
+              </Link>
             </div>
-            <p className="mt-5 text-xs text-gray-500">
-              Try AI chat immediately as a guest · No account required to start
+            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-500">
+              Sign in or create an account to keep your library, notes, flashcards, and conversations synced across devices
             </p>
           </div>
 
-          <div className="mx-auto mt-14 max-w-5xl rounded-2xl border border-white/10 bg-[#121620]/80 p-2 shadow-2xl shadow-black/40 backdrop-blur">
-            <div className="rounded-xl border border-white/[0.06] bg-[#0f131b]">
-              <div className="flex items-center gap-2 border-b border-white/[0.06] px-4 py-3">
-                <div className="flex gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-                  <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-                </div>
-                <div className="mx-auto rounded-md bg-white/[0.04] px-4 py-1 text-[10px] text-gray-500">
-                  RecallRead AI Workspace
+          {/* 70:30 Split-Screen Reader Preview */}
+          <div className="mx-auto mt-14 max-w-5xl overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 dark:border-white/10 dark:bg-[#111113]">
+            <div className="flex items-center justify-between border-b border-zinc-200 bg-white px-4 py-2.5 text-xs text-zinc-500 dark:border-white/[0.08] dark:bg-[#09090b] dark:text-zinc-400">
+              <span className="truncate font-medium text-zinc-800 dark:text-zinc-200">
+                Designing Data-Intensive Applications.pdf
+              </span>
+              <span className="tabular-nums">Page 142 of 590 · 70:30 Reader</span>
+            </div>
+            <div className="grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+              <div className="border-b border-zinc-200 p-6 md:border-b-0 md:border-r dark:border-white/[0.08]">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                  Chapter 5 · Replication
+                </p>
+                <h2 className="mt-2 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                  Leaders and Followers
+                </h2>
+                <div className="mt-3 space-y-2.5 text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                  <p>
+                    Each node that stores a copy of the database is called a replica. With multiple replicas, the most common solution for ensuring every write reaches every replica is leader-based replication.
+                  </p>
+                  <p className="rounded-md bg-orange-50 px-3 py-2 text-zinc-800 dark:bg-orange-500/10 dark:text-zinc-200">
+                    When a client writes to the database, it sends the request to the leader, which writes the data to local storage and forwards the change stream to all followers.
+                  </p>
+                  <p>
+                    Followers apply writes in the exact same order they were processed on the leader, keeping reads eventually or synchronously consistent depending on the configuration.
+                  </p>
                 </div>
               </div>
-              <div className="grid gap-0 md:grid-cols-[220px_minmax(0,1fr)]">
-                <div className="hidden border-r border-white/[0.06] p-4 md:block">
-                  <div className="mb-4 flex items-center gap-2">
-                    <div className="h-8 w-8 rounded-lg bg-violet-600" />
-                    <div>
-                      <div className="h-2.5 w-20 rounded bg-white/20" />
-                      <div className="mt-1.5 h-1.5 w-14 rounded bg-white/10" />
-                    </div>
+              <div className="flex flex-col justify-between bg-white p-5 dark:bg-[#0c0c0e]">
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                    <MessageSquare size={14} className="text-orange-500" />
+                    <span>Book-grounded AI chat</span>
                   </div>
-                  {["Home / New Chat", "Library", "Book Reader", "Notes & Learning", "Flashcards", "Quizzes"].map((n, i) => (
-                    <div
-                      key={n}
-                      className={`mb-1 flex items-center gap-2 rounded-lg px-3 py-2 text-[11px] ${
-                        i === 0 ? "bg-violet-500/15 text-violet-300" : "text-gray-500"
-                      }`}
-                    >
-                      <div className="h-3.5 w-3.5 rounded bg-current opacity-40" />
-                      {n}
-                    </div>
-                  ))}
+                  <div className="ml-auto max-w-[88%] rounded-lg bg-orange-500 px-3.5 py-2.5 text-xs leading-5 text-white">
+                    Summarize leader-based replication in one clear example.
+                  </div>
+                  <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs leading-5 text-zinc-700 dark:border-white/[0.08] dark:bg-[#141417] dark:text-zinc-300">
+                    All writes go to one leader node first, which saves them locally and streams updates in order to follower replicas for read scaling and failover.{" "}
+                    <span className="font-medium text-orange-600 dark:text-orange-400">[Page 142]</span>
+                  </div>
                 </div>
-                <div className="p-5 sm:p-8">
-                  <div className="mx-auto max-w-xl">
-                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-500/10 text-violet-300">
-                      <Sparkles size={22} />
-                    </div>
-                    <p className="text-center text-[10px] uppercase tracking-[3px] text-violet-400">
-                      Your personal learning companion
-                    </p>
-                    <p className="mt-2 text-center text-2xl font-semibold">
-                      Read more. <span className="text-violet-400">Remember</span> longer.
-                    </p>
-                    <div className="mt-6 space-y-3">
-                      <div className="ml-auto max-w-[80%] rounded-2xl bg-violet-600 px-4 py-3 text-xs leading-6 text-white">
-                        Explain supervised learning from my ML book in simple steps.
-                      </div>
-                      <div className="max-w-[85%] rounded-2xl border border-white/[0.07] bg-[#151923] px-4 py-3 text-xs leading-6 text-gray-300">
-                        Supervised learning trains a model on labeled examples (input → output) to predict outcomes for unseen inputs — like spam detection or price prediction.{" "}
-                        <span className="text-violet-300">[Page 5]</span>
-                      </div>
-                    </div>
-                    <div className="mt-5 flex items-center gap-2 rounded-xl border border-white/10 bg-[#151923] px-4 py-3 text-xs text-gray-500">
-                      Ask anything about your books, images, or notes...
-                      <span className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg bg-violet-600 text-white">
-                        <ArrowRight size={13} />
-                      </span>
-                    </div>
-                  </div>
+                <div className="mt-5 flex items-center justify-between border-t border-zinc-200 pt-3 text-xs text-zinc-500 dark:border-white/[0.08] dark:text-zinc-400">
+                  <span>Click any citation to jump to page</span>
+                  <span className="font-medium text-orange-600 dark:text-orange-400">Jump →</span>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      <section className="border-t border-white/[0.06] bg-[#0e1118] py-20" id="why">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">The problem</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Reading more shouldn&apos;t mean remembering less.
-            </h2>
-            <p className="mt-4 leading-7 text-gray-400">
-              Most of what we read fades away. RecallRead AI connects reading, active understanding, and spaced revision.
-            </p>
-          </div>
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { icon: BookOpen, title: "Too much to read", desc: "Books, PDFs, and images pile up faster than you can review them." },
-              { icon: Brain, title: "Hard to remember", desc: "You understand a concept today and forget it before the exam." },
-              { icon: Clock3, title: "Notes take forever", desc: "Extracting highlights, summaries, and cards eats study time." },
-              { icon: Search, title: "Answers are buried", desc: "Finding one citation inside dense PDFs is frustrating." },
-            ].map((p) => {
-              const Icon = p.icon;
-              return (
-                <div key={p.title} className="rounded-2xl border border-white/[0.07] bg-[#121620] p-6">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/10 text-red-300">
-                    <Icon size={20} />
-                  </div>
-                  <h3 className="mt-4 font-medium">{p.title}</h3>
-                  <p className="mt-2 text-sm leading-7 text-gray-500">{p.desc}</p>
-                </div>
-              );
-            })}
+          {/* Ecosystem & Indian-Language Trust Band */}
+          <div className="mx-auto mt-10 flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-[#E2E8F0] pt-6 text-xs text-[#64748B] dark:border-white/[0.08] dark:text-[#A1A1AA]">
+            <span className="font-medium text-[#0F172A] dark:text-[#FAFAFA]">Built on Sarvam AI</span>
+            <span aria-hidden="true">·</span>
+            <span>English</span>
+            <span>తెలుగు</span>
+            <span>हिन्दी</span>
+            <span>தமிழ்</span>
+            <span>ಕನ್ನಡ</span>
+            <span>മലയാളം</span>
+            <span>मराठी</span>
+            <span>বাংলা</span>
+            <span>ગુજરાતી</span>
+            <span>ଓଡ଼ିଆ</span>
+            <span>ਪੰਜਾਬੀ</span>
           </div>
         </div>
       </section>
 
-      <section className="py-20">
-        <div className="mx-auto grid max-w-7xl gap-10 px-5 sm:px-8 lg:grid-cols-2 lg:items-center">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">The solution</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              One workspace to learn from everything you read.
+      {/* Capabilities bento */}
+      <section
+        id="features"
+        className="border-t border-[#E2E8F0] bg-[#F9FAFB] py-20 dark:border-white/[0.08] dark:bg-[#111114]"
+      >
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <div className="max-w-2xl">
+            <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Capabilities</p>
+            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+              Everything you need to finish books and retain concepts.
             </h2>
-            <p className="mt-4 leading-7 text-gray-400">
-              RecallRead AI brings reading, image understanding, note-taking, flashcards, quizzes, and multilingual AI into one focused workspace.
-            </p>
-            <div className="mt-8 space-y-4">
-              {[
-                "Ask questions grounded in your PDFs with clickable page citations.",
-                "Select PDF text to Explain, Translate, Highlight, or Save as Note.",
-                "Generate flashcards and MCQ / True-False / short-answer quizzes.",
-                "Learn in English, Telugu, Tanglish, Hindi, Hinglish, and more.",
-              ].map((t) => (
-                <div key={t} className="flex items-start gap-3 text-sm text-gray-300">
-                  <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-violet-400" />
-                  <span className="leading-7">{t}</span>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={handleStart}
-              className="mt-8 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-medium text-white transition hover:bg-violet-500"
-            >
-              Get Started – Start Reading <ArrowRight size={16} />
-            </button>
           </div>
-          <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-6">
-            <div className="rounded-xl border border-white/[0.06] bg-[#0f131b] p-5">
-              <p className="text-xs text-gray-500">How RecallRead AI helps</p>
-              <div className="mt-4 space-y-3">
-                {[
-                  { a: "READ", b: "70:30 PDF reader with highlights, bookmarks & progress", c: "bg-violet-500" },
-                  { a: "LEARN", b: "Document Q&A, image explanations, and multilingual chat", c: "bg-blue-500" },
-                  { a: "REMEMBER", b: "Flashcards, quizzes, daily goals, and smart revision", c: "bg-emerald-500" },
-                  { a: "OWN", b: "Local-first storage today; cloud sync with Supabase", c: "bg-amber-500" },
-                ].map((r) => (
-                  <div key={r.a} className="flex items-center gap-4 rounded-xl bg-white/[0.03] p-4">
-                    <div className={`h-10 w-1.5 rounded-full ${r.c}`} />
-                    <div>
-                      <p className="text-sm font-medium">{r.a}</p>
-                      <p className="text-xs text-gray-500">{r.b}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
 
-      <section className="border-t border-white/[0.06] bg-[#0e1118] py-20" id="features">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Features</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Everything you need to learn deeply.
-            </h2>
-          </div>
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-5">
-            {features.map((f) => {
-              const Icon = f.icon;
+          <div className="mt-12 grid gap-4 md:grid-cols-3">
+            {capabilities.map((item) => {
+              const Icon = item.icon;
               return (
                 <div
-                  key={f.title}
-                  className="rounded-2xl border border-white/[0.07] bg-[#121620] p-5 transition hover:border-violet-500/30 hover:bg-[#141925]"
+                  key={item.num}
+                  className={`rounded-xl border border-zinc-200 bg-white p-6 dark:border-white/[0.08] dark:bg-[#09090b] ${item.span}`}
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10 text-violet-300">
-                    <Icon size={19} />
+                  <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="font-mono tabular-nums">{item.num}</span>
+                    <Icon size={18} className="text-orange-500" />
                   </div>
-                  <h3 className="mt-4 text-sm font-medium">{f.title}</h3>
-                  <p className="mt-2 text-xs leading-6 text-gray-500">{f.desc}</p>
+                  <h3 className="mt-4 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                    {item.title}
+                  </h3>
+                  <p className="mt-2 max-w-prose text-sm leading-6 text-zinc-600 dark:text-zinc-400">
+                    {item.desc}
+                  </p>
                 </div>
               );
             })}
@@ -328,51 +262,83 @@ export default function LandingView({ onStartReading }: { onStartReading?: () =>
         </div>
       </section>
 
-      <section className="py-20" id="how-it-works">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">How it works</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              From reading to remembering, in four steps.
+      {/* 4-Step Loop */}
+      <section id="how-it-works" className="border-t border-zinc-200 py-20 dark:border-white/[0.08]">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <div className="max-w-2xl">
+            <p className="text-sm font-medium text-orange-600 dark:text-orange-400">Core product loop</p>
+            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+              From uploading a PDF to long-term recall.
             </h2>
           </div>
-          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {steps.map((s) => {
-              const Icon = s.icon;
-              return (
-                <div key={s.num} className="relative rounded-2xl border border-white/[0.07] bg-[#121620] p-6">
-                  <span className="text-3xl font-semibold text-violet-500/20">{s.num}</span>
-                  <div className="mt-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10 text-violet-300">
-                    <Icon size={19} />
-                  </div>
-                  <h3 className="mt-4 font-medium">{s.title}</h3>
-                  <p className="mt-2 text-sm leading-7 text-gray-500">{s.desc}</p>
-                </div>
-              );
-            })}
+
+          <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+            {loopSteps.map((s) => (
+              <div key={s.num} className="border-t border-zinc-200 pt-5 dark:border-white/[0.12]">
+                <p className="font-mono text-xs tabular-nums text-orange-600 dark:text-orange-400">
+                  {s.num}
+                </p>
+                <h3 className="mt-2 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+                  {s.title}
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-zinc-600 dark:text-zinc-400">{s.desc}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      <section className="border-t border-white/[0.06] bg-[#0e1118] py-20">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="mx-auto max-w-2xl text-center">
-            <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Who it&apos;s for</p>
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Built for anyone who loves to learn.
+      {/* Privacy & Grounding */}
+      <section
+        id="privacy"
+        className="border-t border-zinc-200 bg-zinc-50 py-20 dark:border-white/[0.08] dark:bg-[#111113]"
+      >
+        <div className="mx-auto grid max-w-6xl gap-12 px-5 sm:px-8 lg:grid-cols-2 lg:items-center">
+          <div>
+            <p className="text-sm font-medium text-orange-600 dark:text-orange-400">
+              Privacy &amp; grounding
+            </p>
+            <h2 className="mt-2 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
+              Grounded in your books. Isolated per account.
             </h2>
+            <p className="mt-4 text-sm leading-7 text-zinc-600 dark:text-zinc-400">
+              If an answer is not in the uploaded PDF, RecallRead AI says so instead of fabricating citations. Every signed-in account stays strictly isolated across tables, storage, and client caches.
+            </p>
           </div>
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {audiences.map((a) => {
-              const Icon = a.icon;
+          <div className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white dark:divide-white/[0.08] dark:border-white/[0.08] dark:bg-[#09090b]">
+            {[
+              {
+                icon: Quote,
+                title: "Exact [Page N] citations",
+                desc: "Every document answer points back to verifiable pages in your uploaded book.",
+              },
+              {
+                icon: Lock,
+                title: "Row-level account isolation",
+                desc: "Supabase RLS and server ownership checks prevent cross-account access.",
+              },
+              {
+                icon: Shield,
+                title: "Full export & local control",
+                desc: "Export JSON backups or Markdown notes anytime, or clear local browser storage in one click.",
+              },
+              {
+                icon: CheckCircle2,
+                title: "Automatic background sync",
+                desc: "No manual sync buttons — reads and writes persist cleanly when signed in.",
+              },
+            ].map((item) => {
+              const Icon = item.icon;
               return (
-                <div key={a.title} className="flex items-start gap-4 rounded-2xl border border-white/[0.07] bg-[#121620] p-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-300">
-                    <Icon size={19} />
-                  </div>
+                <div key={item.title} className="flex items-start gap-4 p-5">
+                  <Icon size={18} className="mt-0.5 shrink-0 text-orange-500" />
                   <div>
-                    <h3 className="font-medium">{a.title}</h3>
-                    <p className="mt-1 text-sm leading-7 text-gray-500">{a.desc}</p>
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+                      {item.title}
+                    </h3>
+                    <p className="mt-1 text-xs leading-5 text-zinc-600 dark:text-zinc-400">
+                      {item.desc}
+                    </p>
                   </div>
                 </div>
               );
@@ -381,90 +347,58 @@ export default function LandingView({ onStartReading }: { onStartReading?: () =>
         </div>
       </section>
 
-      <section className="py-20" id="privacy">
-        <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="grid gap-10 lg:grid-cols-2 lg:items-center">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-[2px] text-violet-400">Private & trustworthy</p>
-              <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-                Your learning, your resources.
-              </h2>
-              <p className="mt-4 leading-7 text-gray-400">
-                RecallRead AI keeps guest data strictly inside your browser until you opt into cloud synchronization.
-              </p>
-              <div className="mt-8 space-y-4">
-                {[
-                  { icon: Lock, t: "Local-first guest workspace", d: "Books, images, and history stay in your browser's IndexedDB and localStorage." },
-                  { icon: Quote, t: "Answers grounded in your sources", d: "PDF chat answers cite exact source pages and never mix unrelated books." },
-                  { icon: FileText, t: "Page-aware context", d: "Multiple independent conversations can belong to the same book." },
-                  { icon: Shield, t: "Export & control", d: "Export your notes, highlights, flashcards, and learning data anytime." },
-                ].map((i) => {
-                  const Icon = i.icon;
-                  return (
-                    <div key={i.t} className="flex gap-4">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-300">
-                        <Icon size={18} />
-                      </div>
-                      <div>
-                        <p className="text-sm font-medium">{i.t}</p>
-                        <p className="mt-1 text-sm leading-7 text-gray-500">{i.d}</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="rounded-2xl border border-white/[0.07] bg-[#121620] p-8">
-              <p className="text-sm font-medium text-gray-200">Built for the way you actually study</p>
-              <div className="mt-6 space-y-4">
-                {[
-                  "Open the chat immediately — paste notes, ask questions, or attach a PDF.",
-                  "Switch seamlessly between reading a book and asking AI in the 70:30 reader.",
-                  "Turn highlights and diagrams into flashcards, quizzes, and revision streaks.",
-                ].map((q) => (
-                  <div key={q} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 text-sm leading-7 text-gray-300">
-                    {q}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="border-t border-white/[0.06] bg-[#0e1118] py-20">
-        <div className="mx-auto max-w-4xl px-5 text-center sm:px-8">
-          <div className="mx-auto mb-6 flex justify-center">
+      {/* CTA */}
+      <section className="border-t border-zinc-200 py-20 dark:border-white/[0.08]">
+        <div className="mx-auto max-w-3xl px-5 text-center sm:px-8">
+          <div className="mx-auto flex justify-center">
             <Logo variant="symbol" size="lg" />
           </div>
-          <h2 className="text-3xl font-semibold tracking-tight sm:text-5xl">
+          <h2 className="mt-5 text-balance text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 sm:text-4xl">
             Your next chapter starts here.
           </h2>
-          <p className="mx-auto mt-5 max-w-xl leading-7 text-gray-400">
-            Read more. Understand better. Remember longer — with RecallRead AI.
+          <p className="mx-auto mt-4 max-w-xl text-sm leading-7 text-zinc-600 dark:text-zinc-400">
+            Create an account to sync your library, notes, flashcards, and reading progress securely across devices.
           </p>
-          <button
-            type="button"
-            onClick={handleStart}
-            className="mt-8 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-8 py-3.5 text-sm font-medium text-white transition hover:bg-violet-500"
-          >
-            Get Started – Start Reading <ArrowRight size={16} />
-          </button>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              href="/register"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-500 px-6 py-3 text-sm font-medium text-white transition hover:bg-orange-600 sm:w-auto"
+            >
+              Get Started <ArrowRight size={16} />
+            </Link>
+            <Link
+              href="/login"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 px-6 py-3 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-200 dark:hover:bg-white/[0.06] sm:w-auto"
+            >
+              Log in
+            </Link>
+          </div>
         </div>
       </section>
 
-      <footer className="border-t border-white/[0.06] py-10">
-        <div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 sm:px-8 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-col gap-2">
-            <Logo variant="symbol" size="sm" />
-            <p className="text-xs text-gray-500">Read More. Understand Better. Remember Longer.</p>
+      {/* Quiet Footer */}
+      <footer className="border-t border-zinc-200 py-8 dark:border-white/[0.08]">
+        <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 sm:px-8 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-3">
+            <Logo variant="full" size="sm" />
+            <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">Read · Learn · Remember</span>
           </div>
-          <div className="flex flex-wrap items-center gap-5 text-xs text-gray-400">
-            <a href="#features" className="hover:text-white">Features</a>
-            <a href="#how-it-works" className="hover:text-white">How it works</a>
-            <a href="#privacy" className="hover:text-white">Privacy</a>
-            <Link href="/login" className="hover:text-white">Log in</Link>
-            <Link href="/register" className="hover:text-white">Sign up</Link>
+          <div className="flex flex-wrap items-center gap-5 text-xs text-zinc-600 dark:text-zinc-400">
+            <a href="#features" className="hover:text-zinc-900 dark:hover:text-zinc-50">Features</a>
+            <a href="#how-it-works" className="hover:text-zinc-900 dark:hover:text-zinc-50">Workflow</a>
+            <a href="#privacy" className="hover:text-zinc-900 dark:hover:text-zinc-50">Privacy</a>
+            <Link href="/login" className="hover:text-zinc-900 dark:hover:text-zinc-50">Sign in</Link>
+            <Link href="/register" className="hover:text-zinc-900 dark:hover:text-zinc-50">Register</Link>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-2.5 py-1 text-zinc-700 transition hover:bg-zinc-100 dark:border-white/10 dark:text-zinc-300 dark:hover:bg-white/[0.06]"
+              aria-label={`Switch to ${resolvedTheme === "dark" ? "light" : "dark"} mode`}
+            >
+              {resolvedTheme === "dark" ? <Sun size={13} /> : <Moon size={13} />}
+              <span>{resolvedTheme === "dark" ? "Light" : "Dark"}</span>
+            </button>
           </div>
         </div>
       </footer>

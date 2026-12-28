@@ -26,7 +26,7 @@ export default function ChatHomeSecondary({
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[1.2px] text-gray-500">
               <Clock3 size={12} /> Recent conversations
             </span>
-            <Link href="/history" className="text-[11px] text-violet-300/80 hover:text-violet-200">
+            <Link href="/history" className="text-[11px] text-orange-300/80 hover:text-orange-200">
               View all
             </Link>
           </div>
@@ -36,11 +36,11 @@ export default function ChatHomeSecondary({
                 key={conv.id}
                 type="button"
                 onClick={() => onSelectConversation(conv)}
-                className="flex flex-col items-start rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-violet-500/30 hover:bg-violet-500/[0.05]"
+                className="flex flex-col items-start rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-left transition hover:border-orange-500/30 hover:bg-orange-500/[0.05]"
               >
                 <div className="flex w-full items-center gap-1.5 text-xs font-medium text-gray-200">
                   {conv.contextType === "book" ? (
-                    <FileText size={12} className="shrink-0 text-violet-300" />
+                    <FileText size={12} className="shrink-0 text-orange-300" />
                   ) : (
                     <MessageSquare size={12} className="shrink-0 text-gray-400" />
                   )}

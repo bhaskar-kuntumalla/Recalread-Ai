@@ -1,3 +1,4 @@
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { NextRequest, NextResponse } from "next/server";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
@@ -74,6 +75,9 @@ function extractSafeDeltaContent(rawLine: string): {
 }
 
 export async function POST(request: NextRequest) {
+  const authCheck = await requireAuthenticatedUser(request);
+  if (!authCheck.ok) return authCheck.response;
+
   const limited = await enforceRateLimit(request, "ai");
   if (limited) return limited;
 

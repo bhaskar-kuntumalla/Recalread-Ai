@@ -53,6 +53,17 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [translateText, setTranslateText] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!translateText && !showLinkModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (translateText) setTranslateText(null);
+      else if (showLinkModal) setShowLinkModal(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [translateText, showLinkModal]);
+
   const revokeCurrent = useCallback(() => {
     if (urlRef.current) {
       URL.revokeObjectURL(urlRef.current);
@@ -224,7 +235,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
         <h1 className="text-lg font-semibold text-white">Image not found</h1>
         <Link
           href="/library"
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500"
         >
           <ArrowLeft size={14} /> Back to My Library
         </Link>
@@ -233,10 +244,10 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
   }
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden bg-[#0b0d12] lg:flex-row">
+    <div className="flex flex-1 flex-col overflow-hidden bg-[#09090b] lg:flex-row">
       {/* Left: Image Viewer */}
       <div className="flex min-h-[340px] flex-1 flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#10131b] px-4 py-2.5">
+        <div className="flex items-center justify-between border-b border-white/[0.07] bg-[#111113] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <ImageIcon size={15} className="shrink-0 text-sky-400" />
             <span className="truncate text-xs font-medium text-gray-200">{image.title}</span>
@@ -282,11 +293,11 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
       </div>
 
       {/* Right: Vision AI Tutor + Details + Linked Books */}
-      <aside className="flex w-full shrink-0 flex-col border-t border-white/[0.07] bg-[#10131b] lg:w-[420px] lg:border-l lg:border-t-0">
+      <aside className="flex w-full shrink-0 flex-col border-t border-white/[0.07] bg-[#111113] lg:w-[420px] lg:border-l lg:border-t-0">
         <div className="border-b border-white/[0.07] p-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-sm font-semibold text-white">
-              <Sparkles size={15} className="text-violet-400" /> Image Intelligence
+              <Sparkles size={15} className="text-orange-400" /> Image Intelligence
             </h2>
             {convId && (
               <button
@@ -312,7 +323,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
               type="button"
               disabled={busy || missingBlob}
               onClick={() => void askVision("explain")}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-3 py-2 text-xs font-medium text-white hover:bg-violet-500 disabled:opacity-60"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-xs font-medium text-white hover:bg-orange-500 disabled:opacity-60"
             >
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
               Explain Image
@@ -348,12 +359,12 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
             messages.map((m) => (
               <div key={m.id} className={m.role === "user" ? "flex justify-end" : ""}>
                 {m.role === "user" ? (
-                  <div className="max-w-[88%] rounded-2xl bg-violet-600/90 px-3.5 py-2 text-xs text-white">
+                  <div className="max-w-[88%] rounded-2xl bg-orange-600/90 px-3.5 py-2 text-xs text-white">
                     {m.content}
                   </div>
                 ) : (
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
-                    {m.meta && <p className="mb-1.5 text-[10px] text-violet-300/80">{m.meta}</p>}
+                    {m.meta && <p className="mb-1.5 text-[10px] text-orange-300/80">{m.meta}</p>}
                     <div className="rr-markdown text-xs text-gray-200">
                       <MarkdownRenderer content={m.content} />
                     </div>
@@ -404,12 +415,12 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Ask a follow-up about this image..."
             disabled={busy || missingBlob}
-            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#0b0d12] px-3 py-2 text-xs text-white outline-none focus:border-violet-500/50"
+            className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#09090b] px-3 py-2 text-xs text-white outline-none focus:border-orange-500/50"
           />
           <button
             type="submit"
             disabled={busy || missingBlob || !prompt.trim()}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white hover:bg-violet-500 disabled:opacity-50"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-600 text-white hover:bg-orange-500 disabled:opacity-50"
             aria-label="Send image question"
           >
             <Send size={14} />
@@ -429,7 +440,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                 setAllBooks(lib.listBooks());
                 setShowLinkModal(true);
               }}
-              className="inline-flex items-center gap-1 rounded-lg border border-violet-500/30 bg-violet-500/10 px-2.5 py-1 text-[11px] font-medium text-violet-200 transition hover:bg-violet-500/20"
+              className="inline-flex items-center gap-1 rounded-lg border border-orange-500/30 bg-orange-500/10 px-2.5 py-1 text-[11px] font-medium text-orange-200 transition hover:bg-orange-500/20"
             >
               <Link2 size={12} /> Link to book
             </button>
@@ -443,8 +454,8 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                   key={b.id}
                   className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-1.5"
                 >
-                  <Link href={`/books/${b.id}`} className="flex min-w-0 items-center gap-2 text-xs text-gray-200 hover:text-violet-200">
-                    <BookOpen size={13} className="shrink-0 text-violet-300" />
+                  <Link href={`/books/${b.id}`} className="flex min-w-0 items-center gap-2 text-xs text-gray-200 hover:text-orange-200">
+                    <BookOpen size={13} className="shrink-0 text-orange-300" />
                     <span className="truncate">{b.title}</span>
                   </Link>
                   <button
@@ -467,8 +478,17 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
       </aside>
 
       {translateText && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#121620] p-4 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTranslateText(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-4 shadow-2xl"
+          >
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-sm font-semibold text-white">Translate Image Explanation</h2>
               <button type="button" onClick={() => setTranslateText(null)} className="rounded p-1 text-gray-400 hover:text-white" aria-label="Close translation modal">
@@ -481,8 +501,17 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
       )}
 
       {showLinkModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-[#121620] p-5 shadow-2xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowLinkModal(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111113] p-5 shadow-2xl"
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold text-white">Link Image to Books</h2>
@@ -500,7 +529,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
               value={bookQuery}
               onChange={(e) => setBookQuery(e.target.value)}
               placeholder="Search library books..."
-              className="mt-4 w-full rounded-xl border border-white/10 bg-[#0d111a] px-3 py-2 text-xs text-gray-200 outline-none focus:border-violet-500/50"
+              className="mt-4 w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-3 py-2 text-xs text-gray-200 outline-none focus:border-orange-500/50"
             />
 
             <div className="mt-3 max-h-72 space-y-2 overflow-y-auto pr-1">
@@ -514,7 +543,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                   return (
                     <div key={b.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-500/15 text-violet-300">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-500/15 text-orange-300">
                           <BookOpen size={15} />
                         </div>
                         <div className="min-w-0">
@@ -535,7 +564,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
                         className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition ${
                           linked
                             ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-200 hover:border-red-500/30 hover:bg-red-500/15 hover:text-red-200"
-                            : "border-white/10 bg-white/[0.04] text-gray-200 hover:border-violet-500/40 hover:bg-violet-500/15 hover:text-violet-200"
+                            : "border-white/10 bg-white/[0.04] text-gray-200 hover:border-orange-500/40 hover:bg-orange-500/15 hover:text-orange-200"
                         }`}
                       >
                         {linked ? <Unlink size={12} /> : <Link2 size={12} />}
@@ -548,7 +577,7 @@ export default function ImageViewerView({ imageId }: { imageId: string }) {
             </div>
 
             <div className="mt-4 flex justify-end">
-              <button type="button" onClick={() => setShowLinkModal(false)} className="rounded-xl bg-violet-600 px-4 py-2 text-xs font-medium text-white hover:bg-violet-500">
+              <button type="button" onClick={() => setShowLinkModal(false)} className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white hover:bg-orange-500">
                 Done
               </button>
             </div>

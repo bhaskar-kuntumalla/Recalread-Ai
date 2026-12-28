@@ -8,26 +8,14 @@ import {
   getSarvamLanguageByCode,
 } from "@/lib/sarvam-options";
 
+import { cleanTextForSpeech } from "@/lib/speech-text";
+
+export { cleanTextForSpeech };
+
 type ListenStatus = "idle" | "loading" | "playing" | "paused" | "stopped" | "error";
 
 const AUDIO_START_EVENT = "rr-audio-start";
 const MAX_SPEECH_CHARS = 2500;
-
-export function cleanTextForSpeech(text: string): string {
-  // Strip ATX Markdown heading markers (# .. ######) only at the start of lines,
-  // preserving legitimate # characters inside code or normal text.
-  return text
-    .replace(/\[(?:Pages?|pages?)\s*\d+(?:\s*[-–]\s*\d+)?\]/g, " ")
-    .replace(/^ {0,3}#{1,6}[ \t]+(.+?)[ \t]*#*$/gm, "$1.")
-    .replace(/^ {0,3}[-*+][ \t]+/gm, "")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/__([^_]+)__/g, "$1")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\r?\n+/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/\.\./g, ".")
-    .trim();
-}
 
 /**
  * Splits speech text into chunks that respect Sarvam Bulbul's 2,500-character limit,
@@ -439,7 +427,7 @@ export default function ListenControls({
           type="button"
           onClick={handlePrimary}
           disabled={status === "loading"}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/25 bg-violet-500/10 px-2 py-1 text-[11px] text-violet-200 transition hover:bg-violet-500/20 disabled:cursor-wait disabled:opacity-70"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/25 bg-orange-500/10 px-2 py-1 text-[11px] text-orange-200 transition hover:bg-orange-500/20 disabled:cursor-wait disabled:opacity-70"
           title={primaryLabel}
         >
           {status === "loading" ? (
@@ -484,7 +472,7 @@ export default function ListenControls({
           aria-label="Speech language"
           value={languageCode}
           onChange={(e) => switchLanguage(e.target.value)}
-          className="max-w-[96px] rounded-md border border-white/10 bg-[#121722] px-1.5 py-1 text-[10px] text-gray-300 outline-none focus:border-violet-500/40"
+          className="max-w-[96px] rounded-md border border-white/10 bg-[#121722] px-1.5 py-1 text-[10px] text-gray-300 outline-none focus:border-orange-500/40"
           title="Speech language"
         >
           {SARVAM_LANGUAGES.map((lang) => (
@@ -498,7 +486,7 @@ export default function ListenControls({
           aria-label="Speech voice"
           value={voice}
           onChange={(e) => switchVoice(e.target.value)}
-          className="max-w-[128px] rounded-md border border-white/10 bg-[#121722] px-1.5 py-1 text-[10px] text-gray-300 outline-none focus:border-violet-500/40"
+          className="max-w-[128px] rounded-md border border-white/10 bg-[#121722] px-1.5 py-1 text-[10px] text-gray-300 outline-none focus:border-orange-500/40"
           title="Speech voice"
         >
           {currentLanguage.voices.map((v) => (
@@ -510,7 +498,7 @@ export default function ListenControls({
       </div>
 
       {(error || hint) && (
-        <p className={`text-[10px] leading-4 ${error ? "text-red-300" : "text-violet-200/80"}`}>
+        <p className={`text-[10px] leading-4 ${error ? "text-red-300" : "text-orange-200/80"}`}>
           {error || hint}
         </p>
       )}

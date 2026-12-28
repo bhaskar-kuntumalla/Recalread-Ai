@@ -1,7 +1,9 @@
+import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { NextRequest, NextResponse } from "next/server";
 import { getSarvamLanguageByCode } from "@/lib/sarvam-options";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { cleanTextForSpeech } from "@/lib/speech-text";
 
 // Official Sarvam Bulbul REST text-to-speech API.
 // Docs: https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/rest-api
@@ -23,16 +25,11 @@ function jsonError(message: string, status = 400) {
 }
 
 export async function POST(request: NextRequest) {
+  const authCheck = await requireAuthenticatedUser(request);
+  if (!authCheck.ok) return authCheck.response;
+
   const limited = await enforceRateLimit(request, "light");
   if (limited) return limited;
-
-  const apiKey = process.env.SARVAM_API_KEY;
-  if (!apiKey) {
-    return jsonError(
-      "Speech service is not configured. Please add SARVAM_API_KEY on the server.",
-      500
-    );
-  }
 
   let body: SpeechBody;
   try {
@@ -45,7 +42,8 @@ export async function POST(request: NextRequest) {
     return jsonError("Invalid request body.");
   }
 
-  const text = typeof body.text === "string" ? body.text.trim() : "";
+  const rawText = typeof body.text === "string" ? body.text.trim() : "";
+  const text = cleanTextForSpeech(rawText);
   if (!text) {
     return jsonError("Please enter text to convert to speech.");
   }
@@ -92,6 +90,14 @@ export async function POST(request: NextRequest) {
       return jsonError("Pace must be between 0.5 and 2.0.");
     }
     payload.pace = body.pace;
+  }
+
+  const apiKey = process.env.SARVAM_API_KEY;
+  if (!apiKey) {
+    return jsonError(
+      "Speech service is not configured. Please add SARVAM_API_KEY on the server.",
+      500
+    );
   }
 
   let upstream: Response;

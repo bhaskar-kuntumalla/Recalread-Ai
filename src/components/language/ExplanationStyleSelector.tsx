@@ -17,7 +17,7 @@ export default function ExplanationStyleSelector({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as ExplanationStyle)}
-        className="w-full rounded-xl border border-white/10 bg-[#0f131b] px-4 py-3 text-sm outline-none focus:border-violet-500/50"
+        className="w-full rounded-xl border border-white/10 bg-[#0c0c0e] px-4 py-3 text-sm outline-none focus:border-orange-500/50"
       >
         {EXPLANATION_STYLES.map((s) => (
           <option key={s.id} value={s.id}>{s.label}</option>

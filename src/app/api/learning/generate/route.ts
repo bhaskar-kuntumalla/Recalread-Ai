@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { resolveLanguagePreference } from "@/lib/language-intelligence";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
+import { requireAuthenticatedUser, resolveAuthenticatedDocumentOwner } from "@/lib/document-owner";
 import { getOwnedDocument, UUID_PATTERN } from "@/lib/pdf-documents";
 import { PDF_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 import { getCachedDocumentPages, setCachedDocumentPages } from "@/lib/document-cache";
@@ -126,7 +126,7 @@ async function loadAuthorizedDocumentContext(params: {
   }
 
   const owner = await resolveAuthenticatedDocumentOwner(request);
-  if (owner.issuedToken) {
+  if (!owner) {
     return { ok: false, status: 404, error: "Document not found." };
   }
 
@@ -243,6 +243,9 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
 }
 
 export async function POST(request: NextRequest) {
+  const authCheck = await requireAuthenticatedUser(request);
+  if (!authCheck.ok) return authCheck.response;
+
   const limited = await enforceRateLimit(request, "ai");
   if (limited) return limited;
 
