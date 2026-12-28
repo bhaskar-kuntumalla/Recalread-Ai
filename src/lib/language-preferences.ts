@@ -6,6 +6,7 @@
 */
 
 import { ExplanationStyle } from "./languages";
+import { scopedStorageKey } from "@/lib/storage-scope";
 
 export type ScriptPreference = "native" | "roman";
 export type InputLanguageSetting = "auto" | string; // "auto" or language id
@@ -43,7 +44,7 @@ function canUseStorage() {
 export function getLanguagePreferences(): LanguagePreferences {
   if (!canUseStorage()) return DEFAULT_LANGUAGE_PREFERENCES;
   try {
-    const raw = localStorage.getItem(PREF_KEY);
+    const raw = localStorage.getItem(scopedStorageKey(PREF_KEY));
     if (!raw) return DEFAULT_LANGUAGE_PREFERENCES;
     const parsed = JSON.parse(raw) as Partial<LanguagePreferences>;
     return { ...DEFAULT_LANGUAGE_PREFERENCES, ...parsed };
@@ -54,12 +55,12 @@ export function getLanguagePreferences(): LanguagePreferences {
 
 export function setLanguagePreferences(patch: Partial<LanguagePreferences>): LanguagePreferences {
   const next = { ...getLanguagePreferences(), ...patch };
-  if (canUseStorage()) localStorage.setItem(PREF_KEY, JSON.stringify(next));
+  if (canUseStorage()) localStorage.setItem(scopedStorageKey(PREF_KEY), JSON.stringify(next));
   return next;
 }
 
 export function resetLanguagePreferences(): LanguagePreferences {
-  if (canUseStorage()) localStorage.removeItem(PREF_KEY);
+  if (canUseStorage()) localStorage.removeItem(scopedStorageKey(PREF_KEY));
   return DEFAULT_LANGUAGE_PREFERENCES;
 }
 
@@ -72,7 +73,7 @@ export type ChatLanguageOverride = {
 export function getChatLanguageOverride(): ChatLanguageOverride | null {
   if (!canUseStorage()) return null;
   try {
-    const raw = localStorage.getItem(CHAT_OVERRIDE_KEY);
+    const raw = localStorage.getItem(scopedStorageKey(CHAT_OVERRIDE_KEY));
     if (!raw) return null;
     return JSON.parse(raw) as ChatLanguageOverride;
   } catch {
@@ -82,8 +83,8 @@ export function getChatLanguageOverride(): ChatLanguageOverride | null {
 
 export function setChatLanguageOverride(override: ChatLanguageOverride | null) {
   if (!canUseStorage()) return;
-  if (!override) localStorage.removeItem(CHAT_OVERRIDE_KEY);
-  else localStorage.setItem(CHAT_OVERRIDE_KEY, JSON.stringify(override));
+  if (!override) localStorage.removeItem(scopedStorageKey(CHAT_OVERRIDE_KEY));
+  else localStorage.setItem(scopedStorageKey(CHAT_OVERRIDE_KEY), JSON.stringify(override));
 }
 
 export function getEffectiveResponseLanguage(override?: ChatLanguageOverride | null): ResponseLanguageSetting {

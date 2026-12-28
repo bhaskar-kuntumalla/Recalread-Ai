@@ -15,6 +15,8 @@ import {
 // Dedicated learning artifact generator using existing Sarvam 105B (leaves /api/chat/route.ts untouched).
 const SARVAM_CHAT_URL = "https://api.sarvam.ai/v2/chat/completions";
 const SARVAM_MODEL = "sarvam-105b";
+// Direct multipart upload is capped at 10 MB to protect serverless request body limits;
+// the `documentId` path reads from Supabase Storage and supports up to 20 MB / 500 pages.
 const MAX_PDF_BYTES = 10 * 1024 * 1024;
 const MAX_PAGES = 25;
 const MAX_CONTEXT_CHARS = 30000;

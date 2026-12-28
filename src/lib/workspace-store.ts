@@ -4,6 +4,7 @@
   Designed to be replaceable with a Supabase adapter later.
 */
 
+import { scopedStorageKey } from "@/lib/storage-scope";
 import {
   WORKSPACE_STORAGE_KEY,
   type WorkspaceStateV1,
@@ -93,10 +94,12 @@ function seedState(): WorkspaceStateV1 {
  * Load workspace state from localStorage.
  * Returns seeded state on server-side or if data is corrupted.
  */
-export function loadWorkspaceState(): WorkspaceStateV1 {
+export function loadWorkspaceState(scopeOverride?: string): WorkspaceStateV1 {
   if (typeof window === "undefined") return seedState();
   try {
-    const raw = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
+    const raw = window.localStorage.getItem(
+      scopedStorageKey(WORKSPACE_STORAGE_KEY, scopeOverride),
+    );
     if (!raw) return seedState();
     const parsed = JSON.parse(raw) as unknown;
     if (!isObject(parsed) || (parsed as { version?: number }).version !== 1) return seedState();
@@ -119,10 +122,13 @@ export function loadWorkspaceState(): WorkspaceStateV1 {
  * Save workspace state to localStorage.
  * No-op on the server (ssr).
  */
-export function saveWorkspaceState(state: WorkspaceStateV1) {
+export function saveWorkspaceState(state: WorkspaceStateV1, scopeOverride?: string) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(
+      scopedStorageKey(WORKSPACE_STORAGE_KEY, scopeOverride),
+      JSON.stringify(state),
+    );
   } catch {
     // best-effort; ignore quota errors, etc.
   }

@@ -3,6 +3,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { loadWorkspaceState, saveWorkspaceState, createNote, createDeck, createFlashcard, toggleNoteFavorite, findOrCreateDeck, isDuplicateNote, isDuplicateFlashcard } from "@/lib/workspace-store";
 import type { WorkspaceStateV1, WorkspaceNote, WorkspaceFlashcard, WorkspaceFlashcardDeck, FlashcardDifficulty } from "@/lib/workspace-types";
+import { setActiveStorageScope } from "@/lib/storage-scope";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export type ReaderTarget = { bookId?: string; bookTitle?: string; pageNumber?: number; chapter?: string } | null;
 
@@ -51,39 +53,50 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [readerTarget, setReaderTarget] = useState<ReaderTarget>(null);
   const [pendingNoteId, setPendingNoteId] = useState<string | null>(null);
   const [pendingDeckId, setPendingDeckId] = useState<string | null>(null);
-  const stateRef = useRef<WorkspaceStateV1 | null>(null);
-  const readyRef = useRef<boolean>(false);
+  const loadedScopeRef = useRef<string>("guest");
+  const currentScopeRef = useRef<string>("guest");
 
-  // Load workspace state from localStorage on mount, using refs to avoid setState-in-effect
+  // Load workspace state from localStorage and reload whenever auth scope changes.
   useEffect(() => {
-    if (typeof window === "undefined") { readyRef.current = true; return; }
-    const stored = loadWorkspaceState();
-    if (stored.version === 1) {
-      stateRef.current = stored;
-    }
-    readyRef.current = true;
-  }, []);
+    if (typeof window === "undefined") return;
+    let cancelled = false;
 
-  // Initialize state from ref after first render
-  useEffect(() => {
-    if (stateRef.current) {
-      setState(stateRef.current);
-      stateRef.current = null;
-    }
-  }, []);
-
-  // Sync ready state from ref to state after first render
-  useEffect(() => {
-    if (readyRef.current) {
+    const applyScope = (nextUserId: string | null) => {
+      if (cancelled) return;
+      const scope = setActiveStorageScope(nextUserId);
+      currentScopeRef.current = scope;
+      const stored = loadWorkspaceState(scope);
+      loadedScopeRef.current = scope;
+      setState(stored);
       setReady(true);
-      readyRef.current = false;
+    };
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      queueMicrotask(() => applyScope(null));
+      return () => {
+        cancelled = true;
+      };
     }
+
+    void supabase.auth.getUser().then(({ data }) => {
+      applyScope(data.user?.id ?? null);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      applyScope(session?.user?.id ?? null);
+    });
+
+    return () => {
+      cancelled = true;
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
-  // Persist to localStorage whenever state changes, but only after ready
+  // Persist to localStorage whenever state changes for the currently loaded scope.
   useEffect(() => {
     if (!ready) return;
-    saveWorkspaceState(state);
+    if (loadedScopeRef.current !== currentScopeRef.current) return;
+    saveWorkspaceState(state, loadedScopeRef.current);
   }, [state, ready]);
 
   const addNote = useCallback((input: Partial<WorkspaceNote> & Pick<WorkspaceNote, "title" | "content" | "language" | "sourceBookId" | "sourceBookTitle" | "chapter" | "pageNumber" | "tags" | "notebookId">) => {

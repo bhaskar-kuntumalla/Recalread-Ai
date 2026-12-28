@@ -101,21 +101,19 @@ export function triggerFileDownload(filename: string, content: string, mimeType:
 
 export async function clearAllLocalRecallReadData(): Promise<void> {
   if (typeof window === "undefined") return;
-  const keys = [
-    "recallread.conversations.v1",
-    "recallread.library.v1",
-    "recallread.learning.v1",
-    "recallread.learning-profile.v1",
-    "recallread.reader-prefs.v1",
-    "recallread.guest.v1",
-    "recallread.active-uploads.v1",
-  ];
-  for (const k of keys) {
-    try {
-      window.localStorage.removeItem(k);
-    } catch {
-      // ignore
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const k = window.localStorage.key(i);
+      if (k && (k.startsWith("recallread.") || k.startsWith("rr_"))) {
+        keysToRemove.push(k);
+      }
     }
+    for (const k of keysToRemove) {
+      window.localStorage.removeItem(k);
+    }
+  } catch {
+    // ignore
   }
   if (typeof window.indexedDB !== "undefined") {
     await new Promise<void>((resolve) => {
