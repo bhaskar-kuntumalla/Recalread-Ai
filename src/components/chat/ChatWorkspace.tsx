@@ -30,12 +30,59 @@ import type {
   MessageAttachment,
   MessageRecord,
   MessageSource,
+  SourceMode,
+  WebSource,
+  WebStatus,
 } from "@/lib/repositories/types";
 import { streamChatCompletion } from "@/lib/sse-client";
 import { scopedStorageKey } from "@/lib/storage-scope";
 
 const MAX_CHAT_IMAGE_SIZE = 7 * 1024 * 1024;
 const CONV_DOC_MAP_KEY = "recallread.conv-doc-ids.v1";
+const SOURCE_MODE_STORAGE_KEY = "recallread.source-mode.v1";
+
+function readStoredSourceMode(): SourceMode {
+  if (typeof window === "undefined") return "resources_only";
+  try {
+    const val = window.localStorage.getItem(scopedStorageKey(SOURCE_MODE_STORAGE_KEY));
+    return val === "resources_web" ? "resources_web" : "resources_only";
+  } catch {
+    return "resources_only";
+  }
+}
+
+function writeStoredSourceMode(mode: SourceMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(scopedStorageKey(SOURCE_MODE_STORAGE_KEY), mode);
+  } catch {
+    // non-fatal
+  }
+}
+
+function sanitizeIncomingWebSources(raw: unknown): WebSource[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const clean: WebSource[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const obj = item as { title?: unknown; url?: unknown; snippet?: unknown; domain?: unknown };
+    if (typeof obj.url !== "string" || !obj.url.trim()) continue;
+    try {
+      const parsed = new URL(obj.url.trim());
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") continue;
+      const domain =
+        typeof obj.domain === "string" && obj.domain.trim()
+          ? obj.domain.trim()
+          : parsed.hostname.replace(/^www\./i, "");
+      const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : domain;
+      const snippet = typeof obj.snippet === "string" ? obj.snippet.trim() : "";
+      clean.push({ title, url: parsed.toString(), snippet, domain });
+    } catch {
+      continue;
+    }
+  }
+  return clean.length > 0 ? clean : undefined;
+}
 
 function readConvDocMap(): Record<string, string> {
   if (typeof window === "undefined") return {};
@@ -196,11 +243,22 @@ export default function ChatWorkspace({
   const [selectedImage, setSelectedImage] = useState<{ file: File; previewUrl: string } | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
-  const [mode, setMode] = useState("My Resources Only");
+  const [sourceMode, setSourceMode] = useState<SourceMode>("resources_only");
   const [translateMessageId, setTranslateMessageId] = useState<string | null>(null);
   const [composerTranslateOpen, setComposerTranslateOpen] = useState(false);
   const [composerTranslationSeed, setComposerTranslationSeed] = useState("");
   void _isGuest;
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setSourceMode(readStoredSourceMode());
+    });
+  }, []);
+
+  const handleSourceModeChange = useCallback((nextMode: SourceMode) => {
+    setSourceMode(nextMode);
+    writeStoredSourceMode(nextMode);
+  }, []);
 
   // Synchronize messages strictly by conversationId and cancel any in-flight request.
   useEffect(() => {
@@ -1439,6 +1497,7 @@ export default function ChatWorkspace({
               ? { currentPage }
               : {}),
             message: text,
+            sourceMode,
             language: chatLang || "same_as_input",
             style: chatStyle || "simple",
             ...(historyForRequest.length > 0 ? { history: historyForRequest } : {}),
@@ -1476,6 +1535,8 @@ export default function ChatWorkspace({
           answer?: unknown;
           content?: unknown;
           sources?: unknown;
+          webSources?: unknown;
+          webStatus?: unknown;
           usedOcr?: unknown;
           truncatedContext?: unknown;
         };
@@ -1492,12 +1553,18 @@ export default function ChatWorkspace({
               )
               .map((s) => ({ page: Number(s.page), excerpt: String(s.excerpt) }))
           : undefined;
+        const webSources = sanitizeIncomingWebSources(data.webSources);
+        const webStatus: WebStatus | undefined =
+          data.webStatus === "ok" || data.webStatus === "empty" || data.webStatus === "unavailable"
+            ? data.webStatus
+            : undefined;
 
         const metaParts = [
           `Response: ${getLanguageLabel(chatLang || undefined)}`,
           data.usedOcr ? "Sarvam Document AI OCR" : "Document-grounded",
         ];
         if (resolvedDocNames.length > 1) metaParts.push(`${resolvedDocNames.length} PDFs`);
+        if (webSources && webSources.length > 0) metaParts.push(`${webSources.length} web source(s)`);
         if (imageAnalyses.length > 0) metaParts.push(`${imageAnalyses.length} image(s) analyzed`);
         if (failedImageCount > 0) metaParts.push(`${failedImageCount} image(s) failed`);
         if (data.truncatedContext) metaParts.push("Key pages selected");
@@ -1508,6 +1575,8 @@ export default function ChatWorkspace({
           content: answer,
           meta: metaParts.join(" · "),
           sources: sources && sources.length > 0 ? sources : undefined,
+          webSources,
+          webStatus,
           documentName: resolvedDocNames.join(", "),
           modelId: "sarvam-105b",
           status: "complete",
@@ -1544,6 +1613,8 @@ export default function ChatWorkspace({
     const controller = new AbortController();
     streamAbortRef.current = controller;
     let streamedContent = "";
+    let streamWebSources: WebSource[] | undefined;
+    let streamWebStatus: WebStatus | undefined;
 
     const placeholder: MessageRecord = {
       id: tempId,
@@ -1564,6 +1635,7 @@ export default function ChatWorkspace({
         message: text,
         history: historyForRequest,
         languageHint: chatLang,
+        sourceMode,
         learningProfile: {
           difficulty: lp.difficulty,
           simpleExplanations: lp.simpleExplanations,
@@ -1571,6 +1643,18 @@ export default function ChatWorkspace({
           stepByStep: lp.stepByStep,
         },
         signal: controller.signal,
+        onMeta: (meta) => {
+          streamWebSources = meta.webSources;
+          streamWebStatus = meta.webStatus;
+          if (activeConvIdRef.current !== convId) return;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === tempId
+                ? { ...m, webSources: meta.webSources, webStatus: meta.webStatus }
+                : m
+            )
+          );
+        },
         onDelta: (_chunk, accumulated) => {
           streamedContent = accumulated;
           if (activeConvIdRef.current !== convId) return;
@@ -1581,14 +1665,22 @@ export default function ChatWorkspace({
       });
       if (activeConvIdRef.current !== convId) return;
 
+      const finalWebSources = result.webSources ?? streamWebSources;
+      const finalWebStatus = result.webStatus ?? streamWebStatus;
+      const streamMetaParts = [`Response: ${getLanguageLabel(chatLang || undefined)}`];
+      if (finalWebSources && finalWebSources.length > 0) {
+        streamMetaParts.push(`${finalWebSources.length} web source(s)`);
+      }
+      if (result.truncated) streamMetaParts.push("Truncated");
+
       const finalSaved = repo.appendMessage({
         id: tempId,
         conversationId: convId,
         role: "assistant",
         content: result.content,
-        meta: result.truncated
-          ? `Response: ${getLanguageLabel(chatLang || undefined)} · Truncated`
-          : `Response: ${getLanguageLabel(chatLang || undefined)}`,
+        meta: streamMetaParts.join(" · "),
+        webSources: finalWebSources,
+        webStatus: finalWebStatus,
         modelId: "sarvam-105b",
         status: "complete",
       });
@@ -1606,6 +1698,8 @@ export default function ChatWorkspace({
             role: "assistant",
             content: streamedContent,
             meta: `Response: ${getLanguageLabel(chatLang || undefined)} · Stopped`,
+            webSources: streamWebSources,
+            webStatus: streamWebStatus,
             modelId: "sarvam-105b",
             status: "complete",
           });
@@ -1980,8 +2074,16 @@ export default function ChatWorkspace({
         }}
         imageError={imageError}
         missingPdfNotice={missingPdfNotice}
-        mode={mode}
-        onModeChange={setMode}
+        sourceMode={sourceMode}
+        onSourceModeChange={handleSourceModeChange}
+        hasDocumentContext={Boolean(
+          lockedBook ||
+            selectedPdf ||
+            uploadedDoc ||
+            pdfQueue.length > 0 ||
+            libraryBooks.length > 0 ||
+            getStoredDocId(conversationId)
+        )}
         chatLang={chatLang}
         chatStyle={chatStyle}
         hasChatOverride={hasChatOverride}

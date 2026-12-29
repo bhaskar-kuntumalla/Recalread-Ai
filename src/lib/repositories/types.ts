@@ -8,9 +8,19 @@ export type ConversationTitleSource = "auto" | "manual";
 export type MessageRole = "user" | "assistant";
 export type MessageStatus = "complete" | "error";
 
+export type SourceMode = "resources_only" | "resources_web";
+export type WebStatus = "ok" | "empty" | "unavailable";
+
 export type MessageSource = {
   page: number;
   excerpt: string;
+};
+
+export type WebSource = {
+  title: string;
+  url: string;
+  snippet: string;
+  domain?: string;
 };
 
 export type MessageAttachment = {
@@ -44,6 +54,8 @@ export type MessageRecord = {
   meta?: string;
   languageCode?: string;
   sources?: MessageSource[];
+  webSources?: WebSource[];
+  webStatus?: WebStatus;
   attachments?: MessageAttachment[];
   documentName?: string;
   modelId?: string;
@@ -71,6 +83,8 @@ export type AddMessageInput = {
   meta?: string;
   languageCode?: string;
   sources?: MessageSource[];
+  webSources?: WebSource[];
+  webStatus?: WebStatus;
   attachments?: MessageAttachment[];
   documentName?: string;
   modelId?: string;
@@ -82,7 +96,7 @@ export type AddMessageInput = {
 export type UpdateMessagePatch = Partial<
   Pick<
     MessageRecord,
-    "content" | "meta" | "languageCode" | "sources" | "documentName" | "modelId" | "status" | "errorMessage" | "retryText"
+    "content" | "meta" | "languageCode" | "sources" | "webSources" | "webStatus" | "documentName" | "modelId" | "status" | "errorMessage" | "retryText"
   >
 >;
 

@@ -3,6 +3,8 @@
 // trailing commas, unescaped newlines, or truncated JSON. Recover the readable
 // answer instead of failing the request with HTTP 502.
 
+import type { WebSource, WebStatus } from "@/lib/web-search";
+
 export type Source = { page: number; excerpt: string; documentName?: string };
 
 export type DocQAResponse = {
@@ -10,6 +12,8 @@ export type DocQAResponse = {
   sources: Source[];
   usedOcr?: boolean;
   truncatedContext?: boolean;
+  webSources?: WebSource[];
+  webStatus?: WebStatus;
 };
 
 function validateModelResponse(data: unknown): DocQAResponse | null {

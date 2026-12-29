@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   ArrowUp,
   BookOpen,
+  Check,
   ChevronDown,
   FileText,
   Globe,
@@ -22,7 +23,27 @@ import TranslationPanel from "@/components/translation/TranslationPanel";
 import { getLanguageLabel, getStyleLabel, type ExplanationStyle } from "@/lib/languages";
 import type { OcrProgressView } from "@/lib/pdf-ocr-client";
 import type { UploadedPdfDocument } from "@/lib/pdf-upload-client";
-import type { BookRecord } from "@/lib/repositories/types";
+import type { BookRecord, SourceMode } from "@/lib/repositories/types";
+
+const SOURCE_MODE_OPTIONS: Array<{
+  value: SourceMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+}> = [
+  {
+    value: "resources_only",
+    label: "My Resources Only",
+    shortLabel: "Resources",
+    description: "Answer strictly from attached PDFs",
+  },
+  {
+    value: "resources_web",
+    label: "My Resources + Web",
+    shortLabel: "Web",
+    description: "Combine PDFs with live Tavily web results",
+  },
+];
 
 export type QueuedPdfItem = {
   id: string;
@@ -62,8 +83,9 @@ export default function ChatComposer({
   onRetryPdf,
   pdfError,
   missingPdfNotice,
-  mode,
-  onModeChange,
+  sourceMode,
+  onSourceModeChange,
+  hasDocumentContext = false,
   chatLang,
   chatStyle,
   hasChatOverride,
@@ -108,8 +130,9 @@ export default function ChatComposer({
   onRetryPdf?: () => void;
   pdfError: string | null;
   missingPdfNotice?: string | null;
-  mode: string;
-  onModeChange: (mode: string) => void;
+  sourceMode: SourceMode;
+  onSourceModeChange: (mode: SourceMode) => void;
+  hasDocumentContext?: boolean;
   chatLang: string;
   chatStyle: ExplanationStyle;
   hasChatOverride: boolean;
@@ -143,6 +166,28 @@ export default function ChatComposer({
   const [modeOpen, setModeOpen] = useState(false);
   const [chatLangOpen, setChatLangOpen] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const modeMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!modeOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (modeMenuRef.current && !modeMenuRef.current.contains(event.target as Node)) {
+        setModeOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setModeOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [modeOpen]);
+
+  const activeModeOption =
+    SOURCE_MODE_OPTIONS.find((o) => o.value === sourceMode) ?? SOURCE_MODE_OPTIONS[0];
 
   return (
     <div className="shrink-0 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:px-4 sm:pb-5">
@@ -627,34 +672,83 @@ export default function ChatComposer({
               </div>
               )}
 
-              <div className="relative">
+              <div ref={modeMenuRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setModeOpen((v) => !v)}
-                  className="flex items-center gap-1.5 rounded-lg px-2 py-2 text-[10px] text-[var(--muted)] hover:bg-[var(--surface-elevated)] sm:text-xs"
+                  aria-haspopup="menu"
+                  aria-expanded={modeOpen}
+                  title={
+                    !hasDocumentContext && sourceMode === "resources_only"
+                      ? "General AI (attach a PDF for grounded answers)"
+                      : activeModeOption.description
+                  }
+                  className={`flex items-center gap-1.5 rounded-lg px-2 py-2 text-[10px] transition hover:bg-orange-500/10 sm:text-xs ${
+                    sourceMode === "resources_web"
+                      ? "text-orange-700 dark:text-orange-300"
+                      : "text-[var(--muted)] hover:text-[var(--foreground)]"
+                  }`}
                 >
-                  <span className="hidden sm:inline">{mode}</span>
-                  <span className="sm:hidden">Mode</span>
-                  <ChevronDown size={13} />
+                  {sourceMode === "resources_web" ? (
+                    <Globe size={13} className="shrink-0 text-orange-600 dark:text-orange-400" />
+                  ) : (
+                    <FileText size={13} className="shrink-0" />
+                  )}
+                  <span className="hidden sm:inline">{activeModeOption.label}</span>
+                  <span className="sm:hidden">{activeModeOption.shortLabel}</span>
+                  <ChevronDown size={13} className="shrink-0" />
                 </button>
                 {modeOpen && (
-                  <div className="absolute bottom-12 left-0 z-20 w-52 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-2 shadow-xl">
-                    {["My Resources Only", "My Resources + Web"].map((option) => (
-                      <button
-                        type="button"
-                        key={option}
-                        onClick={() => {
-                          onModeChange(option);
-                          setModeOpen(false);
-                        }}
-                        className="w-full rounded-lg p-2.5 text-left text-xs text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
-                      >
-                        {option}
-                      </button>
-                    ))}
+                  <div
+                    role="menu"
+                    aria-label="Grounding source mode"
+                    className="absolute bottom-12 left-0 z-20 w-64 rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-1.5 shadow-xl"
+                  >
+                    {SOURCE_MODE_OPTIONS.map((option) => {
+                      const active = sourceMode === option.value;
+                      return (
+                        <button
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={active}
+                          key={option.value}
+                          onClick={() => {
+                            onSourceModeChange(option.value);
+                            setModeOpen(false);
+                          }}
+                          className={`flex w-full items-start justify-between gap-2 rounded-lg p-2.5 text-left transition hover:bg-orange-500/10 ${
+                            active
+                              ? "bg-orange-500/10 text-[var(--foreground)]"
+                              : "text-[var(--foreground)]/85"
+                          }`}
+                        >
+                          <span className="min-w-0">
+                            <span className="block text-xs font-medium">{option.label}</span>
+                            <span className="mt-0.5 block text-[10px] text-[var(--muted)]">
+                              {option.description}
+                            </span>
+                          </span>
+                          {active && (
+                            <Check
+                              size={14}
+                              className="mt-0.5 shrink-0 text-orange-600 dark:text-orange-400"
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>
+
+              {!hasDocumentContext && sourceMode === "resources_only" && (
+                <span
+                  className="hidden text-[10px] text-[var(--muted)] md:inline"
+                  title="No PDF is currently attached to this chat"
+                >
+                  General AI (attach a PDF for grounded answers)
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">

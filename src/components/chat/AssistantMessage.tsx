@@ -1,11 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, Sparkles } from "lucide-react";
+import { ExternalLink, FileText, Globe, Sparkles } from "lucide-react";
 import MarkdownRenderer from "@/components/chat/MarkdownRenderer";
 import MessageActionBar from "@/components/chat/MessageActionBar";
 import TranslationPanel from "@/components/translation/TranslationPanel";
 import type { MessageRecord } from "@/lib/repositories/types";
+
+function getSafeWebHref(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function AssistantMessage({
   message,
@@ -151,32 +160,107 @@ export default function AssistantMessage({
               </div>
             )}
 
-            {message.sources && message.sources.length > 0 && (
+            {message.webStatus === "unavailable" && !isStreaming && (
+              <p
+                role="status"
+                className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200"
+              >
+                <Globe size={12} className="shrink-0" />
+                <span>Web search is unavailable right now — answered without live web results.</span>
+              </p>
+            )}
+
+            {((message.sources && message.sources.length > 0) ||
+              (message.webSources && message.webSources.length > 0)) && (
               <details
                 open={sourcesOpen}
                 onToggle={(e) => setSourcesOpen(e.currentTarget.open)}
                 className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2"
               >
                 <summary className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-[1px] text-[var(--muted)]">
-                  Sources · {message.sources.map((s) => `Page ${s.page}`).join(", ")}
+                  {[
+                    "Sources",
+                    message.sources && message.sources.length > 0
+                      ? message.sources.map((s) => `Page ${s.page}`).join(", ")
+                      : null,
+                    message.webSources && message.webSources.length > 0
+                      ? `${message.webSources.length} web`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </summary>
                 <div className="mt-2 space-y-2">
-                  {message.sources.map((s, si) => {
-                    const active = highlightedPage === s.page;
-                    return (
-                      <div
-                        key={`${s.page}-${si}`}
-                        className={`rounded-md px-2 py-1 text-xs leading-5 transition ${
-                          active ? "bg-orange-500/10 text-[var(--foreground)]" : "text-[var(--muted)]"
-                        }`}
-                      >
-                        <span className="mr-2 inline-flex rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-700 dark:text-orange-200">
-                          Page {s.page}
-                        </span>
-                        <span>{s.excerpt}</span>
-                      </div>
-                    );
-                  })}
+                  {message.sources && message.sources.length > 0 && (
+                    <div className="space-y-1.5">
+                      {message.sources.map((s, si) => {
+                        const active = highlightedPage === s.page;
+                        return (
+                          <div
+                            key={`pdf-${s.page}-${si}`}
+                            className={`rounded-md px-2 py-1 text-xs leading-5 transition ${
+                              active ? "bg-orange-500/10 text-[var(--foreground)]" : "text-[var(--muted)]"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleCitationClick(s.page)}
+                              className="mr-2 inline-flex rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-700 transition hover:bg-orange-500/25 dark:text-orange-200"
+                            >
+                              Page {s.page}
+                            </button>
+                            <span>{s.excerpt}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {message.webSources && message.webSources.length > 0 && (
+                    <div
+                      className={
+                        message.sources && message.sources.length > 0
+                          ? "space-y-1.5 border-t border-[var(--border)] pt-2"
+                          : "space-y-1.5"
+                      }
+                    >
+                      <p className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[1px] text-[var(--muted)]">
+                        <Globe size={11} className="text-orange-600 dark:text-orange-400" />
+                        Web Sources
+                      </p>
+                      {message.webSources.map((ws, wi) => {
+                        const safeHref = getSafeWebHref(ws.url);
+                        if (!safeHref) return null;
+                        const labelDomain = ws.domain || new URL(safeHref).hostname.replace(/^www\./i, "");
+                        return (
+                          <a
+                            key={`web-${safeHref}-${wi}`}
+                            href={safeHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-xs transition hover:border-orange-500/40 hover:bg-orange-500/[0.06]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="inline-flex min-w-0 items-center gap-1.5">
+                                <span className="shrink-0 rounded bg-orange-500/15 px-1.5 py-0.5 text-[10px] font-medium text-orange-700 dark:text-orange-300">
+                                  {labelDomain}
+                                </span>
+                                <span className="truncate font-medium text-[var(--foreground)]">
+                                  {ws.title || labelDomain}
+                                </span>
+                              </span>
+                              <ExternalLink size={12} className="shrink-0 text-[var(--muted)]" />
+                            </div>
+                            {ws.snippet && (
+                              <p className="mt-1 line-clamp-2 text-[11px] leading-4 text-[var(--muted)]">
+                                {ws.snippet}
+                              </p>
+                            )}
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </details>
             )}

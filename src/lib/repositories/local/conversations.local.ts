@@ -268,6 +268,8 @@ export class LocalConversationRepository implements ConversationRepository {
       meta: input.meta,
       languageCode: input.languageCode,
       sources: input.sources && input.sources.length > 0 ? input.sources : undefined,
+      webSources: input.webSources && input.webSources.length > 0 ? input.webSources : undefined,
+      webStatus: input.webStatus,
       documentName: input.documentName,
       modelId: input.modelId,
       status: input.status ?? "complete",
