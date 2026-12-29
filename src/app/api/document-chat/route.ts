@@ -19,7 +19,7 @@ const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_DOCS_PER_REQUEST = 3;
 const MAX_IMAGES_PER_REQUEST = 6;
 const MAX_SCAN_PAGES = Math.min(PDF_MAX_PAGES, 200); // 200 pages per PDF
-const MAX_EXTRACTED_CHARS = 40000;
+const MAX_EXTRACTED_CHARS = 32000;
 
 function jsonError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
@@ -292,8 +292,8 @@ function buildDocumentOutline(pages: { page: number; text: string }[]): string {
 const ROUTE_BUDGET_MS = 55000;
 const MIN_ANSWER_ATTEMPT_MS = 18000;
 // sarvam-105b is a reasoning model; max_tokens includes reasoning_content.
-// Start at 4096 so reasoning tokens don't starve message.content, with one bounded retry.
-const ANSWER_TOKEN_BUDGETS = [4096, 6144];
+// Start at 5120 so reasoning tokens don't starve message.content, with one bounded retry.
+const ANSWER_TOKEN_BUDGETS = [5120, 7680];
 
 export async function POST(request: NextRequest) {
   const authCheck = await requireAuthenticatedUser(request);

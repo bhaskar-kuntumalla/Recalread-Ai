@@ -4,7 +4,7 @@ import {
   generateId,
 } from "@/lib/conversation-utils";
 import { setCloudSyncStatus } from "@/lib/cloud-sync";
-import { isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
+import { getActiveStorageScope, isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
 import type {
   AddMessageInput,
   ConversationRecord,
@@ -418,11 +418,26 @@ export function fireCloudConversationSync(
     });
 }
 
-export async function hydrateConversationsFromCloud(): Promise<boolean> {
+const CONV_HYDRATE_COOLDOWN_MS = 15_000;
+let inFlightConvHydrate: { scope: string; promise: Promise<boolean> } | null = null;
+const lastConvHydrateAt = new Map<string, number>();
+
+export async function hydrateConversationsFromCloud(options?: { force?: boolean }): Promise<boolean> {
   if (typeof window === "undefined" || isGuestStorageScope()) return false;
+  const scope = getActiveStorageScope();
+  if (inFlightConvHydrate && inFlightConvHydrate.scope === scope) {
+    return inFlightConvHydrate.promise;
+  }
+  const lastAt = lastConvHydrateAt.get(scope) ?? 0;
+  if (!options?.force && Date.now() - lastAt < CONV_HYDRATE_COOLDOWN_MS) {
+    return true;
+  }
+
+  const run = async (): Promise<boolean> => {
   try {
     const res = await fetch("/api/cloud/conversations", { cache: "no-store" });
     if (!res.ok) return false;
+    lastConvHydrateAt.set(scope, Date.now());
     const data = (await res.json()) as {
       ok?: boolean;
       conversations?: Array<Record<string, unknown>>;
@@ -490,5 +505,14 @@ export async function hydrateConversationsFromCloud(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  } finally {
+    if (inFlightConvHydrate?.promise === promise) {
+      inFlightConvHydrate = null;
+    }
   }
+  };
+
+  const promise = run();
+  inFlightConvHydrate = { scope, promise };
+  return promise;
 }

@@ -70,11 +70,43 @@ export async function GET(request: NextRequest) {
     return jsonError("Could not load documents.", 500);
   }
 
+  type DocRow = {
+    id: string;
+    file_name: string;
+    byte_size: number;
+    page_count: number | null;
+    status: string;
+    has_extractable_text: boolean | null;
+    last_error: string | null;
+    created_at: string;
+    updated_at: string;
+  };
+  const rows = (data ?? []) as DocRow[];
+  const byKey = new Map<string, DocRow>();
+  for (const row of rows) {
+    const key = `${row.file_name.trim().toLowerCase()}::${row.byte_size}`;
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, row);
+      continue;
+    }
+    const rowReady = row.status === "ready";
+    const prevReady = prev.status === "ready";
+    const rowTime = Date.parse(row.updated_at || row.created_at) || 0;
+    const prevTime = Date.parse(prev.updated_at || prev.created_at) || 0;
+    if ((rowReady && !prevReady) || (rowReady === prevReady && rowTime > prevTime)) {
+      byKey.set(key, row);
+    }
+  }
+  const deduped = Array.from(byKey.values()).sort(
+    (a, b) => (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0),
+  );
+
   const response = NextResponse.json(
     {
       ok: true,
       ownerKind: owner.ownerKind,
-      documents: (data ?? []).map((d) => ({
+      documents: deduped.map((d) => ({
         id: d.id,
         fileName: d.file_name,
         byteSize: d.byte_size,
@@ -136,6 +168,40 @@ export async function POST(request: NextRequest) {
   }
 
   await cleanupAbandonedUploads(service, owner.ownerKey);
+
+  // Deduplicate: return an existing ready/processing document for the same owner, name, and byte size.
+  const { data: existingRows } = await service
+    .from("pdf_documents")
+    .select("id, file_name, byte_size, page_count, status, has_extractable_text, last_error, created_at, updated_at")
+    .eq("owner_key", owner.ownerKey)
+    .eq("byte_size", byteSize)
+    .in("status", ["ready", "ocr_pending", "ocr_running", "validating"])
+    .order("updated_at", { ascending: false })
+    .limit(20);
+  const lowerTargetName = cleanName.toLowerCase();
+  const existingMatch = (existingRows ?? []).find(
+    (r) => typeof r.file_name === "string" && r.file_name.trim().toLowerCase() === lowerTargetName,
+  );
+  if (existingMatch) {
+    return NextResponse.json(
+      {
+        alreadyExists: true,
+        documentId: existingMatch.id,
+        document: {
+          id: existingMatch.id,
+          fileName: existingMatch.file_name,
+          byteSize: existingMatch.byte_size,
+          pageCount: existingMatch.page_count,
+          status: existingMatch.status,
+          hasExtractableText: existingMatch.has_extractable_text,
+          lastError: existingMatch.last_error,
+          createdAt: existingMatch.created_at,
+          updatedAt: existingMatch.updated_at,
+        },
+      },
+      { status: 200, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   const documentId = randomUUID();
   // Storage path is server-generated and namespaced by the owner key hash. It is never client-chosen.

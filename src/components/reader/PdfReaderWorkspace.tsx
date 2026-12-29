@@ -22,7 +22,7 @@ import { generateId } from "@/lib/conversation-utils";
 import { formatFileSize } from "@/lib/file-validation";
 import { recordReadingActivity } from "@/lib/learning-profile";
 import { getBlobStore, getLibraryRepository } from "@/lib/repositories";
-import { ensureBookBlob, syncCloudLibrary } from "@/lib/cloud-library-sync";
+import { ensureBookBlob, resolveCanonicalDocumentId, syncCloudLibrary } from "@/lib/cloud-library-sync";
 import { hydrateConversationsFromCloud } from "@/lib/repositories/local/conversations.local";
 import type { LocalLibraryRepository } from "@/lib/repositories/local/library.local";
 import { scopedStorageKey, setActiveStorageScope } from "@/lib/storage-scope";
@@ -231,7 +231,8 @@ export default function PdfReaderWorkspace({
       setHydrated(true);
 
       if (loadedBook) {
-        void ensureBookBlob(loadedBook.blobKey, loadedBook.documentId).then((fetched) => {
+        const canonicalDocId = resolveCanonicalDocumentId(loadedBook) ?? undefined;
+        void ensureBookBlob(loadedBook.blobKey, canonicalDocId).then((fetched) => {
           if (cancelled) return;
           if (!fetched) {
             setMissingBlob(true);
@@ -455,7 +456,7 @@ export default function PdfReaderWorkspace({
         </p>
         <Link
           href="/library"
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium transition hover:bg-orange-500"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-orange-500"
         >
           <ArrowLeft size={14} /> Open My Library
         </Link>
@@ -604,7 +605,7 @@ export default function PdfReaderWorkspace({
                       <button
                         type="button"
                         onClick={() => handlePageChange(bm.pageNumber)}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left text-amber-100 hover:underline"
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left text-amber-900 hover:underline dark:text-amber-100"
                       >
                         <Bookmark size={12} className="shrink-0 text-amber-700 dark:text-amber-300" />
                         <span className="truncate font-medium">p.{bm.pageNumber}: {bm.title}</span>
@@ -615,7 +616,7 @@ export default function PdfReaderWorkspace({
                           deleteBookmark(bm.id);
                           reloadAnnotations();
                         }}
-                        className="rounded p-0.5 text-[var(--muted)] hover:text-red-300"
+                        className="rounded p-0.5 text-[var(--muted)] hover:text-red-600 dark:hover:text-red-300"
                         aria-label={`Delete bookmark ${bm.title}`}
                       >
                         <Trash2 size={12} />
@@ -639,7 +640,7 @@ export default function PdfReaderWorkspace({
                           deleteHighlight(hl.id);
                           reloadAnnotations();
                         }}
-                        className="rounded p-0.5 text-[var(--muted)] hover:text-red-300"
+                        className="rounded p-0.5 text-[var(--muted)] hover:text-red-600 dark:hover:text-red-300"
                         aria-label="Delete highlight"
                       >
                         <Trash2 size={12} />
@@ -654,12 +655,24 @@ export default function PdfReaderWorkspace({
           {missingBlob ? (
             <div className="flex flex-1 items-center justify-center p-8 text-center">
               <div className="max-w-sm rounded-2xl border border-amber-500/25 bg-amber-500/10 p-5 text-xs leading-5 text-amber-800 dark:text-amber-200">
-                The local PDF file is missing from this browser. Re-upload{" "}
-                <strong>{book.fileName}</strong> in{" "}
-                <Link href="/library" className="underline">
-                  My Library
-                </Link>{" "}
-                to restore reading. Your conversations and metadata are preserved.
+                {resolveCanonicalDocumentId(book) ? (
+                  <>
+                    Could not load <strong>{book.fileName}</strong> from cloud storage. Please refresh the page or re-upload it in{" "}
+                    <Link href="/library" className="underline">
+                      My Library
+                    </Link>
+                    . Your conversations and notes are preserved.
+                  </>
+                ) : (
+                  <>
+                    The local PDF file is missing from this browser. Re-upload{" "}
+                    <strong>{book.fileName}</strong> in{" "}
+                    <Link href="/library" className="underline">
+                      My Library
+                    </Link>{" "}
+                    to restore reading. Your conversations and metadata are preserved.
+                  </>
+                )}
               </div>
             </div>
           ) : blob ? (
@@ -674,7 +687,9 @@ export default function PdfReaderWorkspace({
             />
           ) : (
             <div className="flex flex-1 items-center justify-center text-xs text-[var(--muted)]">
-              Loading PDF from local storage...
+              {resolveCanonicalDocumentId(book)
+                ? "Loading PDF from cloud..."
+                : "Loading PDF from local storage..."}
             </div>
           )}
         </section>
@@ -784,7 +799,7 @@ export default function PdfReaderWorkspace({
                     setBookmarkModal(null);
                     flashNotice("Bookmark removed");
                   }}
-                  className="text-xs text-red-400 hover:text-red-300"
+                  className="text-xs text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
                 >
                   Remove
                 </button>

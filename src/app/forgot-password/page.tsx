@@ -55,6 +55,7 @@ export default function ForgotPasswordPage() {
             </button>
             <Link
               href="/login"
+              prefetch={false}
               className="flex w-full items-center justify-center gap-2 rounded-lg bg-orange-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-orange-600"
             >
               <ArrowLeft size={16} /> Back to sign in
@@ -88,7 +89,7 @@ export default function ForgotPasswordPage() {
           >
             {loading && <Loader2 size={16} className="animate-spin" />} Send reset link
           </button>
-          <Link href="/login" className="flex items-center justify-center gap-2 pt-2 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50">
+          <Link href="/login" prefetch={false} className="flex items-center justify-center gap-2 pt-2 text-sm text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50">
             <ArrowLeft size={15} /> Back to sign in
           </Link>
         </form>

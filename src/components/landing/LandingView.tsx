@@ -110,13 +110,14 @@ export default function LandingView() {
             <a href="#privacy" className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
               Privacy
             </a>
-            <Link href="/login" className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
+            <Link href="/login" prefetch={false} className="whitespace-nowrap shrink-0 transition hover:text-zinc-900 dark:hover:text-zinc-50">
               Log in
             </Link>
           </nav>
 
           <Link
             href="/register"
+            prefetch={false}
             className="shrink-0 whitespace-nowrap rounded-lg bg-orange-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-orange-600"
           >
             Get Started
@@ -140,12 +141,14 @@ export default function LandingView() {
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link
                 href="/register"
+                prefetch={false}
                 className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-orange-500 px-6 py-3 text-sm font-medium text-white transition hover:bg-orange-600 sm:w-auto"
               >
                 Get Started <ArrowRight size={16} />
               </Link>
               <Link
                 href="/login"
+                prefetch={false}
                 className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-zinc-200 px-6 py-3 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-200 dark:hover:bg-white/[0.06] sm:w-auto"
               >
                 Log in
@@ -362,12 +365,14 @@ export default function LandingView() {
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Link
               href="/register"
+              prefetch={false}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-orange-500 px-6 py-3 text-sm font-medium text-white transition hover:bg-orange-600 sm:w-auto"
             >
               Get Started <ArrowRight size={16} />
             </Link>
             <Link
               href="/login"
+              prefetch={false}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-200 px-6 py-3 text-sm font-medium text-zinc-800 transition hover:bg-zinc-50 dark:border-white/10 dark:text-zinc-200 dark:hover:bg-white/[0.06] sm:w-auto"
             >
               Log in
@@ -388,8 +393,8 @@ export default function LandingView() {
             <a href="#features" className="hover:text-zinc-900 dark:hover:text-zinc-50">Features</a>
             <a href="#how-it-works" className="hover:text-zinc-900 dark:hover:text-zinc-50">Workflow</a>
             <a href="#privacy" className="hover:text-zinc-900 dark:hover:text-zinc-50">Privacy</a>
-            <Link href="/login" className="hover:text-zinc-900 dark:hover:text-zinc-50">Sign in</Link>
-            <Link href="/register" className="hover:text-zinc-900 dark:hover:text-zinc-50">Register</Link>
+            <Link href="/login" prefetch={false} className="hover:text-zinc-900 dark:hover:text-zinc-50">Sign in</Link>
+            <Link href="/register" prefetch={false} className="hover:text-zinc-900 dark:hover:text-zinc-50">Register</Link>
             <button
               type="button"
               onClick={toggleTheme}

@@ -1,6 +1,6 @@
 import { generateId } from "@/lib/conversation-utils";
 import { setCloudSyncStatus } from "@/lib/cloud-sync";
-import { isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
+import { getActiveStorageScope, isGuestStorageScope, scopedStorageKey } from "@/lib/storage-scope";
 import type { StudyStudioMode, StudyStudioOutput } from "@/lib/study-studio";
 
 const LEARNING_STORAGE_KEY = "recallread.learning.v1";
@@ -855,11 +855,26 @@ function fireCloudLearningSync(
     });
 }
 
-export async function hydrateLearningFromCloud(): Promise<boolean> {
+const LEARNING_HYDRATE_COOLDOWN_MS = 15_000;
+let inFlightLearningHydrate: { scope: string; promise: Promise<boolean> } | null = null;
+const lastLearningHydrateAt = new Map<string, number>();
+
+export async function hydrateLearningFromCloud(options?: { force?: boolean }): Promise<boolean> {
   if (!canUseStorage() || isGuestStorageScope()) return false;
+  const scope = getActiveStorageScope();
+  if (inFlightLearningHydrate && inFlightLearningHydrate.scope === scope) {
+    return inFlightLearningHydrate.promise;
+  }
+  const lastAt = lastLearningHydrateAt.get(scope) ?? 0;
+  if (!options?.force && Date.now() - lastAt < LEARNING_HYDRATE_COOLDOWN_MS) {
+    return true;
+  }
+
+  const run = async (): Promise<boolean> => {
   try {
     const res = await fetch("/api/cloud/learning", { cache: "no-store" });
     if (!res.ok) return false;
+    lastLearningHydrateAt.set(scope, Date.now());
     const data = (await res.json()) as {
       ok?: boolean;
       flashcards?: Array<Record<string, unknown>>;
@@ -1027,7 +1042,16 @@ export async function hydrateLearningFromCloud(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  } finally {
+    if (inFlightLearningHydrate?.promise === promise) {
+      inFlightLearningHydrate = null;
+    }
   }
+  };
+
+  const promise = run();
+  inFlightLearningHydrate = { scope, promise };
+  return promise;
 }
 
 export { fireCloudLearningSync };

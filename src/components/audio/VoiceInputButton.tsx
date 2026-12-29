@@ -31,11 +31,26 @@ export default function VoiceInputButton({
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const levelTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const levelStatsRef = useRef<{ maxRms: number; activeFrames: number; analyserActive: boolean }>({
+    maxRms: 0,
+    activeFrames: 0,
+    analyserActive: false,
+  });
 
   const stopTracks = () => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
+    }
+    if (levelTimerRef.current) {
+      clearInterval(levelTimerRef.current);
+      levelTimerRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -123,16 +138,57 @@ export default function VoiceInputButton({
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
       streamRef.current = stream;
 
       const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
         : MediaRecorder.isTypeSupported("audio/webm")
           ? "audio/webm"
-          : MediaRecorder.isTypeSupported("audio/mp4")
-            ? "audio/mp4"
-            : "";
+          : MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")
+            ? "audio/ogg;codecs=opus"
+            : MediaRecorder.isTypeSupported("audio/mp4")
+              ? "audio/mp4"
+              : "";
+
+      const stats = { maxRms: 0, activeFrames: 0, analyserActive: false };
+      levelStatsRef.current = stats;
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioCtxRef.current = ctx;
+          if (ctx.state === "suspended") {
+            void ctx.resume().catch(() => undefined);
+          }
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 512;
+          source.connect(analyser);
+          const buf = new Float32Array(analyser.fftSize);
+          stats.analyserActive = true;
+          levelTimerRef.current = setInterval(() => {
+            analyser.getFloatTimeDomainData(buf);
+            let sumSq = 0;
+            for (let i = 0; i < buf.length; i++) {
+              sumSq += buf[i] * buf[i];
+            }
+            const rms = Math.sqrt(sumSq / buf.length);
+            if (rms > stats.maxRms) stats.maxRms = rms;
+            if (rms >= 0.012) stats.activeFrames += 1;
+          }, 80);
+        }
+      } catch {
+        stats.analyserActive = false;
+      }
 
       const recorder = preferredMime
         ? new MediaRecorder(stream, { mimeType: preferredMime })
@@ -146,14 +202,25 @@ export default function VoiceInputButton({
         const mime = recorder.mimeType || preferredMime || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: mime });
         chunksRef.current = [];
+        const finalStats = levelStatsRef.current;
         stopTracks();
         recorderRef.current = null;
-        if (blob.size > 0) {
-          void transcribeBlob(blob, mime);
-        } else {
+
+        const looksSilent =
+          (finalStats.analyserActive &&
+            finalStats.maxRms < 0.012 &&
+            finalStats.activeFrames < 2) ||
+          (blob.size < 1200 && finalStats.maxRms < 0.015);
+
+        if (blob.size === 0 || looksSilent) {
+          onError?.(
+            "No audible voice detected. Check that your microphone is not muted and the right input device is selected in Chrome and Windows sound settings."
+          );
           setStatus("idle");
           setSeconds(0);
+          return;
         }
+        void transcribeBlob(blob, mime);
       };
 
       recorderRef.current = recorder;
@@ -172,7 +239,7 @@ export default function VoiceInputButton({
       }, 1000);
     } catch {
       stopTracks();
-      onError?.("Microphone access was denied. Please allow mic permission in your browser.");
+      onError?.("Microphone access was denied or unavailable. Please allow mic permission in your browser.");
       setStatus("idle");
     }
   };

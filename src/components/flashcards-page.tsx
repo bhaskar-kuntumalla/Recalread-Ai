@@ -249,7 +249,7 @@ export default function FlashcardsPage() {
       <div className="mx-auto max-w-[1300px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
+            <div className="mb-2 flex items-center gap-2 text-xs text-orange-600 dark:text-orange-400">
               <Layers size={14} /> REMEMBER WHAT YOU LEARN
             </div>
             <h1 className="text-3xl font-semibold tracking-tight">Flashcards</h1>
@@ -270,7 +270,7 @@ export default function FlashcardsPage() {
             </button>
             <button
               onClick={() => setShowCreate(true)}
-              className="flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium hover:bg-orange-500"
+              className="flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium text-white hover:bg-orange-500"
             >
               <Plus size={16} /> New card
             </button>
@@ -289,7 +289,7 @@ export default function FlashcardsPage() {
               <div key={s.label} className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-[var(--muted)]">{s.label}</span>
-                  <Icon size={17} className="text-orange-400" />
+                  <Icon size={17} className="text-orange-600 dark:text-orange-400" />
                 </div>
                 <p className="mt-3 text-2xl font-semibold">{s.value}</p>
                 <p className="mt-1 text-[11px] text-[var(--muted)]">{s.sub}</p>
@@ -325,7 +325,7 @@ export default function FlashcardsPage() {
                           <span className="truncate">{d.title}</span>
                           <span className="text-[11px] text-[var(--muted)]">{d.count}</span>
                         </div>
-                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10">
+                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-[var(--border)]">
                           <div className="h-full rounded-full bg-orange-500" style={{ width: `${pct}%` }} />
                         </div>
                       </button>
@@ -467,7 +467,7 @@ export default function FlashcardsPage() {
                   {current && (
                     <button
                       onClick={handleDeleteCurrent}
-                      className="rounded-lg border border-[var(--border)] p-2 text-[var(--muted)] hover:bg-red-500/10 hover:text-red-300"
+                      className="rounded-lg border border-[var(--border)] p-2 text-[var(--muted)] hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-300"
                       title="Delete card"
                     >
                       <Trash2 size={16} />
@@ -480,11 +480,11 @@ export default function FlashcardsPage() {
                 <>
                   <button onClick={() => setFlipped((f) => !f)} className="group mt-6 w-full [perspective:1200px]">
                     <div
-                      className="relative min-h-[300px] w-full rounded-2xl border border-[var(--border)] bg-gradient-to-b from-[#18181b] to-[#111113] p-8 text-center transition duration-300"
+                      className="relative min-h-[300px] w-full rounded-2xl border border-[var(--border)] bg-gradient-to-b from-[var(--surface-elevated)] to-[var(--background)] p-8 text-center shadow-sm transition duration-300"
                       style={{ transformStyle: "preserve-3d" }}
                     >
                       <div className="mb-4 flex items-center justify-center gap-2">
-                        <span className="text-[10px] font-semibold uppercase tracking-[2px] text-orange-400">
+                        <span className="text-[10px] font-semibold uppercase tracking-[2px] text-orange-600 dark:text-orange-400">
                           {flipped ? "Answer" : "Question"}
                         </span>
                         {current.sourcePage && (
@@ -569,7 +569,7 @@ export default function FlashcardsPage() {
                   <p className="mt-1 text-xs text-[var(--muted)]">
                     Generate cards from an uploaded book on the left or create one manually.
                   </p>
-                  <button onClick={() => setShowCreate(true)} className="mt-4 text-sm text-orange-400 hover:underline">
+                  <button onClick={() => setShowCreate(true)} className="mt-4 text-sm font-medium text-orange-600 hover:underline dark:text-orange-400">
                     Create a card
                   </button>
                 </div>
@@ -647,7 +647,7 @@ export default function FlashcardsPage() {
                 <button
                   onClick={handleCreateManualCard}
                   disabled={!newFront.trim() || !newBack.trim()}
-                  className="w-full rounded-xl bg-orange-600 py-3 text-sm font-medium hover:bg-orange-500 disabled:opacity-50"
+                  className="w-full rounded-xl bg-orange-600 py-3 text-sm font-medium text-white hover:bg-orange-500 disabled:opacity-50"
                 >
                   Create card
                 </button>

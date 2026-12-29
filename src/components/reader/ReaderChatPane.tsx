@@ -17,7 +17,7 @@ import type { ExplanationStyle } from "@/lib/languages";
 import { mapAppLanguageToSarvamCode } from "@/lib/sarvam-options";
 import { getConversationRepository } from "@/lib/repositories";
 import { hydrateConversationsFromCloud } from "@/lib/repositories/local/conversations.local";
-import { ensureBookBlob } from "@/lib/cloud-library-sync";
+import { ensureBookBlob, resolveCanonicalDocumentId } from "@/lib/cloud-library-sync";
 import type { BookRecord, ConversationRecord } from "@/lib/repositories/types";
 import { setActiveStorageScope } from "@/lib/storage-scope";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -168,11 +168,13 @@ export default function ReaderChatPane({
       ? book.extractionError || "This PDF could not be parsed for AI chat."
       : `Readable here. AI Document Chat currently supports PDFs up to 20 MB.`;
 
+  const canonicalDocumentId = resolveCanonicalDocumentId(book) ?? undefined;
+
   const loadBookFile = useCallback(async (): Promise<File | null> => {
-    const blob = await ensureBookBlob(book.blobKey, book.documentId);
+    const blob = await ensureBookBlob(book.blobKey, canonicalDocumentId);
     if (!blob) return null;
     return new File([blob], book.fileName, { type: "application/pdf" });
-  }, [book.blobKey, book.documentId, book.fileName]);
+  }, [book.blobKey, book.fileName, canonicalDocumentId]);
 
   const handleNewConversation = () => {
     awaitingVoiceAnswerRef.current = false;
@@ -286,7 +288,7 @@ export default function ReaderChatPane({
               const next = reloadBookConvs();
               setActiveConvId(next[0]?.id ?? null);
             }}
-            className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-300"
+            className="rounded-lg border border-[var(--border)] p-1.5 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-600 dark:hover:text-red-300"
             title="Delete current book conversation"
             aria-label="Delete book conversation"
           >
@@ -505,6 +507,7 @@ export default function ReaderChatPane({
           isGuest={false}
           lockedBook={{
             id: book.id,
+            documentId: canonicalDocumentId,
             fileName: book.fileName,
             aiEligible,
             aiIneligibleReason,

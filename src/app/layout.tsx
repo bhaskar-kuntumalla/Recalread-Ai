@@ -55,12 +55,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased dark`}
+      className={`${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
-      <body className="flex min-h-full flex-col bg-white text-zinc-900 dark:bg-[var(--background)] dark:text-zinc-50">
+      <body className="flex min-h-full flex-col bg-[var(--background)] text-[var(--foreground)]">
         <ThemeProvider>
           <PwaRegister />
           <WorkspaceProvider>{children}</WorkspaceProvider>

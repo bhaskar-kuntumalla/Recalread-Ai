@@ -15,34 +15,62 @@ export interface CloudDocumentSummary {
   updatedAt: string;
 }
 
+const CLOUD_LIBRARY_COOLDOWN_MS = 15_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Resolves the canonical Supabase `pdf_documents.id` UUID for a book record,
+ * preferring `book.documentId` and falling back to stripping the `cloud_` prefix
+ * from `book.id`.
+ */
+export function resolveCanonicalDocumentId(
+  book: { id?: string | null; documentId?: string | null } | null | undefined,
+): string | null {
+  if (!book) return null;
+  const rawDocId = typeof book.documentId === "string" ? book.documentId.trim() : "";
+  if (rawDocId) {
+    const normalized = rawDocId.startsWith("cloud_") ? rawDocId.slice(6) : rawDocId;
+    if (UUID_RE.test(normalized)) return normalized;
+  }
+  const rawId = typeof book.id === "string" ? book.id.trim() : "";
+  if (rawId.startsWith("cloud_")) {
+    const stripped = rawId.slice(6);
+    if (UUID_RE.test(stripped)) return stripped;
+  }
+  return null;
+}
+
 let inFlightSync: {
   scope: string;
   promise: Promise<{ synced: boolean; count: number }>;
 } | null = null;
+const lastSyncAtByScope = new Map<string, number>();
 
 /**
- * Claims any eligible guest documents for the signed-in user, then merges
- * cloud-stored documents into the local library cache without duplicates.
- * Uses an in-flight singleton promise per account scope so concurrent mounts
- * and upload callbacks share a single request and never race to create duplicates.
+ * Merges cloud-stored documents into the local library cache without duplicates.
+ * Uses an in-flight singleton promise and a 15s cooldown per account scope so
+ * concurrent mounts and back-navigation never spam `/api/documents`.
  */
 export async function syncCloudLibrary(
   lib: LocalLibraryRepository,
+  options?: { force?: boolean },
 ): Promise<{ synced: boolean; count: number }> {
   const scope = getActiveStorageScope();
   if (inFlightSync && inFlightSync.scope === scope) {
     return inFlightSync.promise;
+  }
+  const lastAt = lastSyncAtByScope.get(scope) ?? 0;
+  if (!options?.force && Date.now() - lastAt < CLOUD_LIBRARY_COOLDOWN_MS) {
+    return { synced: true, count: 0 };
   }
 
   const run = async (): Promise<{ synced: boolean; count: number }> => {
     try {
       let changed = lib.deduplicateBooks();
 
-      // Best-effort claim: returns 401 for unauthenticated callers.
-      await fetch("/api/documents/claim", { method: "POST" }).catch(() => undefined);
-
       const res = await fetch("/api/documents", { cache: "no-store" });
       if (!res.ok) return { synced: false, count: changed };
+      lastSyncAtByScope.set(scope, Date.now());
 
       const json = (await res.json()) as {
         ok?: boolean;

@@ -1,11 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Brain, CalendarDays, Layers, Sparkles } from "lucide-react";
+import { BookOpen, Brain, CalendarDays, Layers } from "lucide-react";
+import Logo from "@/components/brand/Logo";
 import ChatComposer, { type QueuedImageItem, type QueuedPdfItem } from "@/components/chat/ChatComposer";
 import ChatHomeSecondary from "@/components/chat/ChatHomeSecondary";
 import MessageList from "@/components/chat/MessageList";
 import { useWorkspaceContext } from "@/context/WorkspaceContext";
+import { resolveCanonicalDocumentId } from "@/lib/cloud-library-sync";
 import { buildPdfFingerprint, generateId } from "@/lib/conversation-utils";
 import { detectKindFromBytes } from "@/lib/file-validation";
 import { getLanguageLabel, type ExplanationStyle } from "@/lib/languages";
@@ -156,6 +158,7 @@ export default function ChatWorkspace({
   isGuest?: boolean;
   lockedBook?: {
     id: string;
+    documentId?: string;
     fileName: string;
     aiEligible: boolean;
     aiIneligibleReason?: string;
@@ -173,6 +176,7 @@ export default function ChatWorkspace({
   const streamAbortRef = useRef<AbortController | null>(null);
   const ocrAbortRef = useRef<AbortController | null>(null);
   const activeConvIdRef = useRef<string | null>(null);
+  const submittingRef = useRef(false);
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<MessageRecord[]>([]);
@@ -840,7 +844,9 @@ export default function ChatWorkspace({
     options?: { skipUserAppend?: boolean; baseMessages?: MessageRecord[] }
   ) => {
     const text = (typeof overrideText === "string" ? overrideText : input).trim();
-    if (isLoading) return;
+    if (isLoading || submittingRef.current) return;
+    submittingRef.current = true;
+    try {
 
     // Only the composer's send action uses the attached image(s). Retry, regenerate and quick
     // prompts pass explicit text and must stay on the text path.
@@ -948,7 +954,8 @@ export default function ChatWorkspace({
         return;
       }
       if (!activeDoc || activeDoc.status === "failed") {
-        const cachedDocId = getStoredDocId(`book:${lockedBook.id}`);
+        const canonicalLockedId = resolveCanonicalDocumentId(lockedBook);
+        const cachedDocId = canonicalLockedId || getStoredDocId(`book:${lockedBook.id}`);
         if (cachedDocId) {
           try {
             const statusResp = await fetch(`/api/documents/${encodeURIComponent(cachedDocId)}`);
@@ -956,19 +963,23 @@ export default function ChatWorkspace({
               const statusBody = (await statusResp.json()) as { document?: UploadedPdfDocument };
               if (statusBody.document) {
                 activeDoc = statusBody.document;
+                setStoredDocId(`book:${lockedBook.id}`, statusBody.document.id);
                 setUploadedDoc(activeDoc);
               }
             }
           } catch {
-            // Will upload below if lookup fails.
+            // Will fall back to upload only if no canonical cloud record is reachable.
           }
         }
       }
       if (!activeDoc || activeDoc.status === "failed") {
+        const canonicalLockedId = resolveCanonicalDocumentId(lockedBook);
         const loadedFile = await lockedBook.loadFile();
         if (!loadedFile) {
           setPdfError(
-            `Could not load "${lockedBook.fileName}" from local browser storage. Please re-upload it in My Library.`
+            canonicalLockedId
+              ? `Could not load "${lockedBook.fileName}" from cloud storage. Please refresh and try again.`
+              : `Could not load "${lockedBook.fileName}" from local browser storage. Please re-upload it in My Library.`
           );
           return;
         }
@@ -1026,15 +1037,17 @@ export default function ChatWorkspace({
       setIsLoading(true);
       setLoadingStatusText("Retrieving book content...");
       for (const libBook of libraryBooks) {
-        let libDocId = getStoredDocId(`book:${libBook.id}`);
+        const canonicalLibId = resolveCanonicalDocumentId(libBook);
+        let libDocId = canonicalLibId || getStoredDocId(`book:${libBook.id}`);
         if (libDocId) {
           try {
             const stResp = await fetch(`/api/documents/${encodeURIComponent(libDocId)}`);
             if (stResp.ok) {
               const stBody = (await stResp.json()) as { document?: UploadedPdfDocument };
               if (stBody.document?.status === "ready") {
-                if (!resolvedDocIds.includes(libDocId)) {
-                  resolvedDocIds.push(libDocId);
+                setStoredDocId(`book:${libBook.id}`, stBody.document.id);
+                if (!resolvedDocIds.includes(stBody.document.id)) {
+                  resolvedDocIds.push(stBody.document.id);
                   resolvedDocNames.push(libBook.title);
                 }
                 continue;
@@ -1048,7 +1061,11 @@ export default function ChatWorkspace({
         if (!blob) {
           setIsLoading(false);
           setLoadingStatusText(null);
-          setPdfError(`Could not load "${libBook.title}" from local storage.`);
+          setPdfError(
+            canonicalLibId
+              ? `Could not reach "${libBook.title}" in cloud storage. Please refresh and try again.`
+              : `Could not load "${libBook.title}" from local storage.`
+          );
           return;
         }
         try {
@@ -1558,6 +1575,9 @@ export default function ChatWorkspace({
       setStreamingMessageId(null);
       setIsLoading(false);
     }
+    } finally {
+      submittingRef.current = false;
+    }
   };
 
   const consumedPromptIdRef = useRef<string | null>(null);
@@ -1727,8 +1747,8 @@ export default function ChatWorkspace({
           <div className={`mx-auto flex min-h-full max-w-[790px] flex-col justify-center ${compact ? "py-6" : "py-8"}`}>
             {compact ? (
               <div className="px-2 text-center">
-                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10">
-                  <Sparkles size={20} className="text-orange-700 dark:text-orange-300" />
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-orange-500/20 bg-orange-500/10">
+                  <Logo variant="symbol" size="sm" />
                 </div>
                 <h2 className="text-base font-semibold text-[var(--foreground)]">Ask about this book</h2>
                 <p className="mt-1 text-xs leading-5 text-[var(--muted)]">
@@ -1759,20 +1779,20 @@ export default function ChatWorkspace({
             ) : (
               <>
                 <div className="mb-5 flex justify-center">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-400/20 bg-orange-500/10 shadow-xl shadow-orange-900/10">
-                    <Sparkles size={26} className="text-orange-700 dark:text-orange-300" />
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-500/20 bg-orange-500/10 shadow-xl shadow-orange-900/10">
+                    <Logo variant="symbol" size="md" />
                   </div>
                 </div>
 
                 <div className="text-center">
-                  <p className="mb-2 text-[11px] font-medium uppercase tracking-[2.6px] text-orange-400">
+                  <p className="mb-2 text-[11px] font-medium uppercase tracking-[2.6px] text-orange-600 dark:text-orange-400">
                     Read · Learn · Remember
                   </p>
                   <h2 className="text-2xl font-semibold tracking-tight sm:text-4xl">
-                    Read more. <span className="text-orange-400">Understand</span> better.
+                    Read more. <span className="text-orange-600 dark:text-orange-400">Understand</span> better.
                   </h2>
                   <p className="mx-auto mt-3 max-w-[500px] text-sm leading-6 text-[var(--muted)]">
-                    Ask any question, paste notes with <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[11px] text-[var(--foreground)]">Ctrl+V</kbd>, or attach a PDF for page-cited answers.
+                    Ask any question, paste notes with <kbd className="rounded border border-[var(--border)] bg-[var(--surface-elevated)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--foreground)]">Ctrl+V</kbd>, or attach a PDF for page-cited answers.
                   </p>
                 </div>
 

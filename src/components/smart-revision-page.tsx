@@ -87,28 +87,28 @@ export default function SmartRevisionPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[var(--background)] text-zinc-50">
+    <div className="flex-1 overflow-y-auto bg-[var(--background)] text-[var(--foreground)]">
       <div className="mx-auto max-w-[1200px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-medium text-orange-400">Spaced repetition</p>
+            <p className="text-xs font-medium text-orange-600 dark:text-orange-400">Spaced repetition</p>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight">Smart Revision</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
               Review real flashcards from your library to reinforce long-term recall.
             </p>
           </div>
           <div className="inline-flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-sm tabular-nums">
-            <Flame size={16} className="text-orange-400" />
+            <Flame size={16} className="text-orange-600 dark:text-orange-400" />
             <span className="font-medium">{streak} day streak</span>
           </div>
         </div>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { label: "Due to review", value: queue.length, icon: Clock3, color: "text-orange-400" },
-            { label: "New cards", value: newCards.length, icon: Layers, color: "text-zinc-300" },
-            { label: "Learning", value: learning.length, icon: Brain, color: "text-amber-400" },
-            { label: "Mastered", value: mastered.length, icon: CheckCircle2, color: "text-emerald-400" },
+            { label: "Due to review", value: queue.length, icon: Clock3, color: "text-orange-600 dark:text-orange-400" },
+            { label: "New cards", value: newCards.length, icon: Layers, color: "text-[var(--muted)]" },
+            { label: "Learning", value: learning.length, icon: Brain, color: "text-amber-600 dark:text-amber-400" },
+            { label: "Mastered", value: mastered.length, icon: CheckCircle2, color: "text-emerald-600 dark:text-emerald-400" },
           ].map((stat) => {
             const Icon = stat.icon;
             return (
@@ -165,7 +165,7 @@ export default function SmartRevisionPage() {
             </div>
           ) : !current ? (
             <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-emerald-500/30 bg-emerald-500/[0.05] px-6 py-12 text-center">
-              <CheckCircle2 size={32} className="text-emerald-400" />
+              <CheckCircle2 size={32} className="text-emerald-600 dark:text-emerald-400" />
               <h3 className="mt-4 text-base font-semibold">All cards mastered</h3>
               <p className="mt-2 max-w-md text-sm leading-6 text-[var(--muted)]">
                 You have cleared every due card across your {cards.length} flashcard{cards.length === 1 ? "" : "s"}. Generate more from a new chapter whenever you are ready.
@@ -187,7 +187,7 @@ export default function SmartRevisionPage() {
                 <span className="tabular-nums">{queue.length} remaining</span>
               </div>
 
-              <p className="mt-5 text-xl font-medium leading-8 text-zinc-50">
+              <p className="mt-5 text-xl font-medium leading-8 text-[var(--foreground)]">
                 {current.question}
               </p>
 

@@ -178,7 +178,7 @@ export default function QuizzesPage() {
       <div className="mx-auto max-w-[1250px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
+            <div className="mb-2 flex items-center gap-2 text-xs text-orange-600 dark:text-orange-400">
               <Brain size={14} /> TEST YOUR KNOWLEDGE
             </div>
             <h1 className="text-3xl font-semibold tracking-tight">Quizzes</h1>
@@ -293,7 +293,7 @@ export default function QuizzesPage() {
                   <button
                     onClick={handleGenerateAndStart}
                     disabled={busyGen || !selectedBookId}
-                    className="mt-6 flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium hover:bg-orange-500 disabled:opacity-50"
+                    className="mt-6 flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-medium text-white hover:bg-orange-500 disabled:opacity-50"
                   >
                     {busyGen ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
                     {busyGen ? "Generating quiz with Sarvam 105B..." : "Generate & Start quiz"}
@@ -397,7 +397,7 @@ export default function QuizzesPage() {
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-xs text-orange-400">
+                  <p className="text-xs text-orange-600 dark:text-orange-400">
                     {activeQuiz.title} · {activeQuiz.difficulty}
                     {q.sourcePage ? ` · Page ${q.sourcePage}` : ""}
                   </p>
@@ -406,12 +406,12 @@ export default function QuizzesPage() {
                   </h2>
                 </div>
                 <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2 text-xs text-[var(--foreground)]/85">
-                  <Clock3 size={14} className="text-orange-400" />
+                  <Clock3 size={14} className="text-orange-600 dark:text-orange-400" />
                   {q.type.replace("_", " ").toUpperCase()}
                 </div>
               </div>
 
-              <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
                 <div
                   className="h-full rounded-full bg-orange-500 transition-all"
                   style={{ width: `${((current + 1) / questions.length) * 100}%` }}
@@ -440,8 +440,8 @@ export default function QuizzesPage() {
                         onClick={() => setAnswers((a) => ({ ...a, [q.id]: opt }))}
                         className={`flex w-full items-center gap-3 rounded-xl border px-4 py-4 text-left text-sm transition ${
                           selected
-                            ? "border-orange-500/50 bg-orange-500/10 text-orange-100"
-                            : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)]/85 hover:bg-[var(--surface-elevated)]"
+                            ? "border-orange-500/60 bg-orange-500/12 text-orange-950 dark:text-orange-100"
+                            : "border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--foreground)]/90 hover:border-orange-500/35"
                         }`}
                       >
                         <span
@@ -468,14 +468,14 @@ export default function QuizzesPage() {
                 {current < questions.length - 1 ? (
                   <button
                     onClick={() => setCurrent((c) => Math.min(questions.length - 1, c + 1))}
-                    className="flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium hover:bg-orange-500"
+                    className="flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-orange-500"
                   >
                     Next <ChevronRight size={16} />
                   </button>
                 ) : (
                   <button
                     onClick={submit}
-                    className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium hover:bg-orange-500"
+                    className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-orange-500"
                   >
                     Submit quiz
                   </button>
@@ -535,16 +535,16 @@ export default function QuizzesPage() {
                 <div className="mt-6 grid grid-cols-2 gap-3 text-left">
                   <div className="rounded-xl bg-[var(--surface-elevated)] p-3">
                     <p className="text-[11px] text-[var(--muted)]">Correct</p>
-                    <p className="mt-1 text-lg font-semibold text-emerald-400">{score}</p>
+                    <p className="mt-1 text-lg font-semibold text-emerald-600 dark:text-emerald-400">{score}</p>
                   </div>
                   <div className="rounded-xl bg-[var(--surface-elevated)] p-3">
                     <p className="text-[11px] text-[var(--muted)]">Incorrect</p>
-                    <p className="mt-1 text-lg font-semibold text-red-400">{questions.length - score}</p>
+                    <p className="mt-1 text-lg font-semibold text-red-600 dark:text-red-400">{questions.length - score}</p>
                   </div>
                 </div>
                 <button
                   onClick={restart}
-                  className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-medium hover:bg-orange-500"
+                  className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-medium text-white hover:bg-orange-500"
                 >
                   <RotateCcw size={16} /> Back to quizzes
                 </button>
@@ -559,9 +559,9 @@ export default function QuizzesPage() {
                       <div key={qq.id} className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
                         <div className="flex items-start gap-3">
                           {correct ? (
-                            <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-400" />
+                            <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                           ) : (
-                            <XCircle size={18} className="mt-0.5 shrink-0 text-red-400" />
+                            <XCircle size={18} className="mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
                           )}
                           <div>
                             <p className="text-sm text-[var(--foreground)]">
@@ -574,13 +574,13 @@ export default function QuizzesPage() {
                             </p>
                             <p className="mt-2 text-xs text-[var(--muted)]">
                               Your answer:{" "}
-                              <span className={correct ? "text-emerald-400" : "text-red-400"}>
+                              <span className={correct ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}>
                                 {user?.trim() ? user : "Not answered"}
                               </span>
                             </p>
                             {!correct && (
                               <p className="mt-1 text-xs text-[var(--muted)]">
-                                Correct answer: <span className="text-emerald-400">{qq.correctAnswer}</span>
+                                Correct answer: <span className="text-emerald-600 dark:text-emerald-400">{qq.correctAnswer}</span>
                               </p>
                             )}
                             {qq.explanation && (

@@ -86,7 +86,7 @@ export async function proxy(request: NextRequest) {
     return buildLoginRedirect(request);
   }
 
-  if (isAuthenticated && isAuthEntryPath(pathname)) {
+  if (isAuthenticated && (pathname === "/" || isAuthEntryPath(pathname))) {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

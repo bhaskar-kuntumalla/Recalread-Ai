@@ -225,21 +225,108 @@ async function loadAuthorizedDocumentContext(params: {
   return { ok: true, text, fileName: doc.file_name };
 }
 
-function extractJsonObject(raw: string): Record<string, unknown> | null {
-  const trimmed = raw.trim();
-  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1].trim() : trimmed;
+const ROUTE_BUDGET_MS = 55000;
+const LEARN_TOKEN_BUDGETS = [8192, 10240] as const;
+
+function stripThinkBlocks(raw: string): string {
+  return raw
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think\b[^>]*>[\s\S]*$/gi, "")
+    .trim();
+}
+
+function stripTrailingCommas(json: string): string {
+  return json.replace(/,\s*([}\]])/g, "$1");
+}
+
+function salvageArrayItems(candidate: string, key: "cards" | "questions"): Record<string, unknown>[] {
+  const keyMatch = new RegExp(`"${key}"\\s*:\\s*\\[`).exec(candidate);
+  if (!keyMatch) return [];
+  let idx = keyMatch.index + keyMatch[0].length;
+  const items: Record<string, unknown>[] = [];
+  let inString = false;
+  let escaped = false;
+  let depth = 0;
+  let objStart = -1;
+
+  for (; idx < candidate.length; idx++) {
+    const ch = candidate[idx];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === "{") {
+      if (depth === 0) objStart = idx;
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0 && objStart >= 0) {
+        const slice = stripTrailingCommas(candidate.slice(objStart, idx + 1));
+        try {
+          const parsed = JSON.parse(slice);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            items.push(parsed as Record<string, unknown>);
+          }
+        } catch {
+          // Skip malformed element and continue salvaging earlier/other complete items.
+        }
+        objStart = -1;
+      }
+    } else if (ch === "]" && depth === 0) {
+      break;
+    }
+  }
+
+  return items;
+}
+
+function extractJsonObject(
+  raw: string,
+  expectedArrayKey?: "cards" | "questions"
+): Record<string, unknown> | null {
+  const cleaned = stripThinkBlocks(raw);
+  const fenced = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = (fenced ? fenced[1] : cleaned).trim();
+
+  const tryParse = (text: string): Record<string, unknown> | null => {
+    try {
+      const parsed = JSON.parse(stripTrailingCommas(text));
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const direct = tryParse(candidate);
+  if (direct) return direct;
+
   const firstBrace = candidate.indexOf("{");
   const lastBrace = candidate.lastIndexOf("}");
-  if (firstBrace < 0 || lastBrace <= firstBrace) return null;
-  try {
-    const parsed = JSON.parse(candidate.slice(firstBrace, lastBrace + 1));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    const sliced = tryParse(candidate.slice(firstBrace, lastBrace + 1));
+    if (sliced) return sliced;
   }
+
+  if (expectedArrayKey) {
+    const salvaged = salvageArrayItems(candidate, expectedArrayKey);
+    if (salvaged.length > 0) {
+      return { [expectedArrayKey]: salvaged };
+    }
+  }
+
+  return null;
 }
 
 export async function POST(request: NextRequest) {
@@ -355,24 +442,27 @@ export async function POST(request: NextRequest) {
   }
 
   const resolvedLang = resolveLanguagePreference(languageHint, chapterLabel || contextText.slice(0, 400));
+  const strictLangRule = resolvedLang.isAutoDetected
+    ? ""
+    : ` CRITICAL LANGUAGE REQUIREMENT: Write ALL human-readable fields strictly in ${resolvedLang.label}. Follow the required script/style with NO fallback to English (keep JSON keys in English exactly as specified, and keep standard code/formula terms accurate).`;
 
   let systemPrompt = "";
   let userPrompt = "";
 
   if (mode === "summary") {
     systemPrompt =
-      `You are RecallRead AI. Produce a concise, accurate Markdown summary strictly grounded in the provided document text. Preserve [Page N] citations. Do not invent facts. Do not include internal reasoning. ${resolvedLang.promptInstruction}`;
-    userPrompt = `Write a clear ${scope} summary${chapterLabel ? ` for "${chapterLabel}"` : ""} (${resolvedLang.label}). Include key takeaways and cite source pages as [Page N].\n\nDOCUMENT:\n${contextText}`;
+      `You are RecallRead AI. Produce a concise, accurate Markdown summary strictly grounded in the provided document text. Preserve [Page N] citations. Do not invent facts. Do not include internal reasoning or <think> tags. ${resolvedLang.promptInstruction}${strictLangRule}`;
+    userPrompt = `Write a clear ${scope} summary${chapterLabel ? ` for "${chapterLabel}"` : ""} strictly in ${resolvedLang.label}. Include key takeaways and cite source pages as [Page N].\n\nDOCUMENT:\n${contextText}`;
   } else if (mode === "flashcards") {
     systemPrompt =
-      `You are RecallRead AI. Output ONLY valid JSON matching {"cards":[{"question":"...","answer":"...","explanation":"...","sourcePage":1}]}. Every card must come strictly from the document text. Use null for sourcePage if unknown. Do not fabricate facts. ${resolvedLang.promptInstruction}`;
-    userPrompt = `Generate ${count} concise study flashcards (${resolvedLang.label}) from the document below.\n\nDOCUMENT:\n${contextText}`;
+      `You are RecallRead AI. Output ONLY valid raw JSON (no markdown fences, no commentary, no <think> tags) matching {"cards":[{"question":"...","answer":"...","explanation":"...","sourcePage":1}]}. Keep JSON keys in English exactly as shown. Every card must come strictly from the document text. Use null for sourcePage if unknown. Do not fabricate facts. ${resolvedLang.promptInstruction}${strictLangRule}`;
+    userPrompt = `Generate ${count} concise study flashcards strictly in ${resolvedLang.label} (every question, answer, and explanation must be in ${resolvedLang.label}) from the document below.\n\nDOCUMENT:\n${contextText}`;
   } else if (isStudyStudioMode(mode)) {
     const studioPrompts = buildStudyStudioPrompts({
       mode,
       contextText,
       languageLabel: resolvedLang.label,
-      promptInstruction: resolvedLang.promptInstruction,
+      promptInstruction: `${resolvedLang.promptInstruction}${strictLangRule}`.trim(),
       chapterLabel,
       count,
       difficulty,
@@ -381,87 +471,32 @@ export async function POST(request: NextRequest) {
     userPrompt = studioPrompts.userPrompt;
   } else {
     systemPrompt =
-      `You are RecallRead AI. Output ONLY valid JSON matching {"questions":[{"type":"mcq"|"true_false"|"short_answer","question":"...","options":["A","B","C","D"],"correctAnswer":"...","explanation":"...","sourcePage":1}]}. Include a mix of mcq, true_false, and short_answer. For true_false, options must be ["True","False"]. For short_answer, omit options. Every question and answer must be grounded strictly in the document text. ${resolvedLang.promptInstruction}`;
-    userPrompt = `Generate ${count} ${difficulty} quiz questions (${resolvedLang.label}) from the document below.\n\nDOCUMENT:\n${contextText}`;
+      `You are RecallRead AI. Output ONLY valid raw JSON (no markdown fences, no commentary, no <think> tags) matching {"questions":[{"type":"mcq"|"true_false"|"short_answer","question":"...","options":["A","B","C","D"],"correctAnswer":"...","explanation":"...","sourcePage":1}]}. Keep JSON keys and "type" values in English exactly as shown. Include a mix of mcq, true_false, and short_answer. For true_false, options must be ["True","False"]. For short_answer, omit options. For mcq, ensure correctAnswer matches one of the options verbatim. Every question, option, answer, and explanation must be grounded strictly in the document text. ${resolvedLang.promptInstruction}${strictLangRule}`;
+    userPrompt = `Generate ${count} ${difficulty} quiz questions strictly in ${resolvedLang.label} (every question, option, correctAnswer, and explanation must be in ${resolvedLang.label}) from the document below.\n\nDOCUMENT:\n${contextText}`;
   }
 
-  try {
-    const resp = await fetchSarvamWithRetry({
-      service: "LearningGenerate",
-      url: SARVAM_CHAT_URL,
-      init: {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "api-subscription-key": apiKey,
-        },
-        body: JSON.stringify({
-          model: SARVAM_MODEL,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: userPrompt },
-          ],
-          temperature: mode === "summary" ? 0.3 : 0.2,
-          max_tokens: 6000,
-        }),
-      },
-      timeoutMs: 60000,
-    });
+  const startedAt = Date.now();
+  const expectedArrayKey = mode === "flashcards" ? "cards" : mode === "quiz" ? "questions" : undefined;
 
-    if (!resp.ok) {
-      return jsonError("AI learning generation failed. Please try again shortly.", 502);
-    }
+  const parseCards = (parsed: Record<string, unknown>) => {
+    const rawCards = Array.isArray(parsed.cards) ? parsed.cards : [];
+    return rawCards
+      .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
+      .map((c) => ({
+        question: typeof c.question === "string" ? c.question.trim() : "",
+        answer: typeof c.answer === "string" ? c.answer.trim() : "",
+        explanation: typeof c.explanation === "string" ? c.explanation.trim() : "",
+        sourcePage:
+          typeof c.sourcePage === "number" && Number.isFinite(c.sourcePage) && c.sourcePage >= 1
+            ? Math.floor(c.sourcePage)
+            : null,
+      }))
+      .filter((c) => c.question && c.answer);
+  };
 
-    const data = (await resp.json()) as {
-      choices?: Array<{ message?: { content?: unknown } }>;
-    };
-    const content =
-      typeof data.choices?.[0]?.message?.content === "string"
-        ? data.choices[0].message.content.trim()
-        : "";
-    if (!content) {
-      return jsonError("AI returned an empty response. Please try again.", 502);
-    }
-
-    if (mode === "summary") {
-      return NextResponse.json({ summary: content });
-    }
-
-    if (isStudyStudioMode(mode)) {
-      const studioOutput = parseStudyStudioOutput(mode, content, { fromPage, toPage });
-      if (!studioOutput) {
-        return jsonError("Could not parse structured Study Studio output. Please retry.", 502);
-      }
-      return NextResponse.json(studioOutput);
-    }
-
-    const parsed = extractJsonObject(content);
-    if (!parsed) {
-      return jsonError("Could not parse structured learning output. Please retry.", 502);
-    }
-
-    if (mode === "flashcards") {
-      const rawCards = Array.isArray(parsed.cards) ? parsed.cards : [];
-      const cards = rawCards
-        .filter((c): c is Record<string, unknown> => !!c && typeof c === "object")
-        .map((c) => ({
-          question: typeof c.question === "string" ? c.question.trim() : "",
-          answer: typeof c.answer === "string" ? c.answer.trim() : "",
-          explanation: typeof c.explanation === "string" ? c.explanation.trim() : "",
-          sourcePage:
-            typeof c.sourcePage === "number" && Number.isFinite(c.sourcePage) && c.sourcePage >= 1
-              ? Math.floor(c.sourcePage)
-              : null,
-        }))
-        .filter((c) => c.question && c.answer);
-      if (cards.length === 0) {
-        return jsonError("No valid flashcards were generated. Try a richer page range.", 502);
-      }
-      return NextResponse.json({ cards });
-    }
-
+  const parseQuestions = (parsed: Record<string, unknown>) => {
     const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions : [];
-    const questions = rawQuestions
+    return rawQuestions
       .filter((q): q is Record<string, unknown> => !!q && typeof q === "object")
       .map((q) => {
         const type =
@@ -486,11 +521,106 @@ export async function POST(request: NextRequest) {
         };
       })
       .filter((q) => q.question && q.correctAnswer);
+  };
 
-    if (questions.length === 0) {
-      return jsonError("No valid quiz questions were generated. Please retry.", 502);
+  try {
+    let lastFinishReason: string | undefined;
+    let lastFailureMessage = "Could not parse structured learning output. Please retry.";
+
+    for (let attempt = 0; attempt < LEARN_TOKEN_BUDGETS.length; attempt++) {
+      const remainingMs = ROUTE_BUDGET_MS - (Date.now() - startedAt);
+      if (attempt > 0 && remainingMs < 12000) break;
+
+      const maxTokens = LEARN_TOKEN_BUDGETS[attempt];
+      const retryNote =
+        attempt > 0
+          ? "\n\nIMPORTANT: Your previous response was empty, truncated, or invalid JSON. Respond concisely with ONLY the complete valid JSON object and zero extra text."
+          : "";
+
+      const resp = await fetchSarvamWithRetry({
+        service: "LearningGenerate",
+        url: SARVAM_CHAT_URL,
+        init: {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "api-subscription-key": apiKey,
+          },
+          body: JSON.stringify({
+            model: SARVAM_MODEL,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt + retryNote },
+            ],
+            temperature: mode === "summary" ? 0.3 : 0.2,
+            max_tokens: maxTokens,
+          }),
+        },
+        timeoutMs: Math.max(10000, Math.min(52000, remainingMs)),
+      });
+
+      if (!resp.ok) {
+        return jsonError("AI learning generation failed. Please try again shortly.", 502);
+      }
+
+      const data = (await resp.json()) as {
+        choices?: Array<{ finish_reason?: unknown; message?: { content?: unknown } }>;
+      };
+      const choice = data.choices?.[0];
+      lastFinishReason = typeof choice?.finish_reason === "string" ? choice.finish_reason : undefined;
+      const rawContent = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
+      const content = stripThinkBlocks(rawContent);
+
+      if (!content) {
+        lastFailureMessage =
+          lastFinishReason === "length"
+            ? "AI ran out of response space before finishing. Try fewer items or a smaller page range."
+            : "AI returned an empty response. Please try again.";
+        continue;
+      }
+
+      if (mode === "summary") {
+        return NextResponse.json({ summary: content });
+      }
+
+      if (isStudyStudioMode(mode)) {
+        const studioOutput = parseStudyStudioOutput(mode, content, { fromPage, toPage });
+        if (studioOutput) {
+          return NextResponse.json(studioOutput);
+        }
+        lastFailureMessage =
+          lastFinishReason === "length"
+            ? "Study Studio output was truncated. Try a smaller page range."
+            : "Could not parse structured Study Studio output. Please retry.";
+        continue;
+      }
+
+      const parsed = extractJsonObject(content, expectedArrayKey);
+      if (!parsed) {
+        lastFailureMessage =
+          lastFinishReason === "length"
+            ? "AI output was truncated before finishing JSON. Try fewer cards/questions or a smaller page range."
+            : "Could not parse structured learning output. Please retry.";
+        continue;
+      }
+
+      if (mode === "flashcards") {
+        const cards = parseCards(parsed);
+        if (cards.length > 0) {
+          return NextResponse.json({ cards });
+        }
+        lastFailureMessage = "No valid flashcards were generated. Try a richer page range.";
+        continue;
+      }
+
+      const questions = parseQuestions(parsed);
+      if (questions.length > 0) {
+        return NextResponse.json({ questions });
+      }
+      lastFailureMessage = "No valid quiz questions were generated. Please retry.";
     }
-    return NextResponse.json({ questions });
+
+    return jsonError(lastFailureMessage, 502);
   } catch (err) {
     console.error("[LearningGenerate] request failed:", err instanceof Error ? err.name : err);
     return jsonError("Could not reach Sarvam AI for learning generation. Please retry.", 502);

@@ -5,6 +5,7 @@ import type { BookRecord } from "@/lib/repositories/types";
 import type { QuizDifficulty, QuizQuestion, SummaryScope } from "@/lib/repositories/local/learning.local";
 import { PdfUploadError, uploadPdfDirect } from "@/lib/pdf-upload-client";
 import { runDocumentOcr } from "@/lib/pdf-ocr-client";
+import { resolveCanonicalDocumentId } from "@/lib/cloud-library-sync";
 
 export type GenerateLearningParams = {
   mode: "summary" | "flashcards" | "quiz";
@@ -60,9 +61,13 @@ export async function generateBookLearningMaterial(
   params: GenerateLearningParams
 ): Promise<GenerateLearningResult> {
   const lib = getLibraryRepository();
+  const canonicalDocId = resolveCanonicalDocumentId(book);
 
-  if (book.documentId) {
-    const res = await callGenerateWithDocumentId(book.documentId, params);
+  if (canonicalDocId) {
+    if (book.documentId !== canonicalDocId) {
+      lib.updateBook(book.id, { documentId: canonicalDocId });
+    }
+    const res = await callGenerateWithDocumentId(canonicalDocId, params);
     if (res.ok) return res.data;
     if (res.status !== 404) {
       throw new Error(res.error);
@@ -72,7 +77,11 @@ export async function generateBookLearningMaterial(
 
   const pdfBlob = await getBlobStore().getBlob(book.blobKey);
   if (!pdfBlob) {
-    throw new Error("Local PDF binary is missing. Re-upload this book in My Library first.");
+    throw new Error(
+      canonicalDocId
+        ? "Could not reach this PDF in cloud storage. Please refresh and try again."
+        : "Local PDF binary is missing. Re-upload this book in My Library first."
+    );
   }
 
   const file = new File([pdfBlob], book.fileName, { type: "application/pdf" });

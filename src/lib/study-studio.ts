@@ -69,13 +69,16 @@ export type StudyStudioOutput =
   | { mode: "study_guide"; studyGuide: StudyGuideOutput };
 
 export function extractStudioJsonObject(raw: string): Record<string, unknown> | null {
-  const cleaned = raw
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```\s*$/i, "")
+  const withoutThink = raw
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think\b[^>]*>[\s\S]*$/gi, "")
     .trim();
+  const fenced = withoutThink.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const cleaned = (fenced ? fenced[1] : withoutThink).trim();
+  const stripTrailingCommas = (text: string) => text.replace(/,\s*([}\]])/g, "$1");
+
   try {
-    const parsed = JSON.parse(cleaned);
+    const parsed = JSON.parse(stripTrailingCommas(cleaned));
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null;
@@ -84,7 +87,7 @@ export function extractStudioJsonObject(raw: string): Record<string, unknown> | 
     const end = cleaned.lastIndexOf("}");
     if (start >= 0 && end > start) {
       try {
-        const parsed = JSON.parse(cleaned.slice(start, end + 1));
+        const parsed = JSON.parse(stripTrailingCommas(cleaned.slice(start, end + 1)));
         return parsed && typeof parsed === "object" && !Array.isArray(parsed)
           ? (parsed as Record<string, unknown>)
           : null;

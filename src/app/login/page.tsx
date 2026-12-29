@@ -130,7 +130,7 @@ function LoginForm() {
 
       <p className="pt-2 text-center text-sm text-[var(--muted)]">
         Don&apos;t have an account?{" "}
-        <Link href="/register" className="font-medium text-orange-600 hover:text-orange-500 dark:text-orange-400">
+        <Link href="/register" prefetch={false} className="font-medium text-orange-600 hover:text-orange-500 dark:text-orange-400">
           Create one
         </Link>
       </p>

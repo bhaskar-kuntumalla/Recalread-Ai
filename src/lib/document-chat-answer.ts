@@ -121,7 +121,10 @@ function extractJsonStringValue(text: string, key: string): string | null {
 }
 
 export function parseModelAnswer(text: string): DocQAResponse | null {
-  const trimmed = text.trim();
+  const trimmed = text
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think\b[^>]*>[\s\S]*$/gi, "")
+    .trim();
   if (!trimmed) return null;
 
   const candidates = new Set<string>([trimmed, stripCodeFences(trimmed)]);

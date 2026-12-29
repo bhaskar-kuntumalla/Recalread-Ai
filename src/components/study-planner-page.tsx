@@ -187,11 +187,11 @@ export default function StudyPlannerPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[var(--background)] text-zinc-50">
+    <div className="flex-1 overflow-y-auto bg-[var(--background)] text-[var(--foreground)]">
       <div className="mx-auto max-w-[1250px] px-5 py-8 sm:px-8 lg:px-10">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-xs font-medium text-orange-400">Your study plan</p>
+            <p className="text-xs font-medium text-orange-600 dark:text-orange-400">Your study plan</p>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight">Study Planner</h1>
             <p className="mt-2 text-sm text-[var(--muted)]">
               Schedule real reading blocks, revision sessions, and exam milestones saved per account.
@@ -253,7 +253,7 @@ export default function StudyPlannerPage() {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-[var(--muted)]">{stat.label}</span>
-                  <Icon size={16} className="text-orange-400" />
+                  <Icon size={16} className="text-orange-600 dark:text-orange-400" />
                 </div>
                 <p className="mt-3 text-2xl font-semibold tabular-nums">{stat.value}</p>
                 <p className="mt-1 text-xs text-[var(--muted)]">{stat.sub}</p>
@@ -313,7 +313,7 @@ export default function StudyPlannerPage() {
                           : "border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-elevated)]"
                       }`}
                     >
-                      <p className={`text-[10px] font-medium ${active ? "text-orange-400" : "text-[var(--muted)]"}`}>
+                      <p className={`text-[10px] font-medium ${active ? "text-orange-600 dark:text-orange-400" : "text-[var(--muted)]"}`}>
                         {shortDay(d)}
                       </p>
                       <p className="mt-1 text-sm font-semibold tabular-nums">
@@ -337,7 +337,7 @@ export default function StudyPlannerPage() {
                     setNewTask((p) => ({ ...p, date: selectedDay }));
                     setShowAdd(true);
                   }}
-                  className="text-xs font-medium text-orange-400 hover:text-orange-300"
+                  className="text-xs font-medium text-orange-600 hover:text-orange-700 dark:text-orange-400 dark:hover:text-orange-300"
                 >
                   + Add
                 </button>
@@ -345,7 +345,7 @@ export default function StudyPlannerPage() {
               <div className="mt-4 space-y-2">
                 {todayTasks.length === 0 ? (
                   <div className="rounded-xl border border-dashed border-[var(--border)] py-10 text-center">
-                    <CalendarDays size={24} className="mx-auto text-zinc-600" />
+                    <CalendarDays size={24} className="mx-auto text-[var(--muted)]" />
                     <p className="mt-2 text-sm text-[var(--muted)]">No tasks scheduled for this day.</p>
                   </div>
                 ) : (
@@ -357,13 +357,13 @@ export default function StudyPlannerPage() {
                       <button
                         type="button"
                         onClick={() => toggleTask(t.id)}
-                        className="text-orange-400"
+                        className="text-orange-600 dark:text-orange-400"
                         aria-label={`Mark ${t.title} ${t.done ? "incomplete" : "complete"}`}
                       >
                         {t.done ? (
                           <CheckCircle2 size={18} />
                         ) : (
-                          <Circle size={18} className="text-zinc-600" />
+                          <Circle size={18} className="text-[var(--muted)]" />
                         )}
                       </button>
                       <div className="min-w-0 flex-1">
@@ -377,7 +377,7 @@ export default function StudyPlannerPage() {
                       <button
                         type="button"
                         onClick={() => removeTask(t.id)}
-                        className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-400"
+                        className="rounded-lg p-2 text-[var(--muted)] hover:bg-[var(--surface-elevated)] hover:text-red-600 dark:hover:text-red-400"
                         aria-label={`Delete ${t.title}`}
                       >
                         <Trash2 size={15} />
@@ -408,7 +408,7 @@ export default function StudyPlannerPage() {
                           {done}/{st.length}
                         </span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--border)]">
                         <div
                           className="h-full rounded-full bg-orange-500"
                           style={{ width: `${pct}%` }}

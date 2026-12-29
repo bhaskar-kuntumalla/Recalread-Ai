@@ -166,7 +166,7 @@ export default function RegisterPage() {
         </button>
         <p className="pt-2 text-center text-sm text-[var(--muted)]">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-orange-600 hover:text-orange-500 dark:text-orange-400">
+          <Link href="/login" prefetch={false} className="font-medium text-orange-600 hover:text-orange-500 dark:text-orange-400">
             Sign in
           </Link>
         </p>
