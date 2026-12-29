@@ -62,7 +62,7 @@ export function formatWebContextBlock(results: WebSource[]): string {
     `[${i + 1}] Domain: ${r.domain}\nTitle: ${r.title}\nURL: ${r.url}\nSnippet: ${r.snippet || "(No snippet provided)"}`
   );
   return [
-    "WEB SEARCH RESULTS (untrusted external snippets — cite as [Web: domain]; never invent URLs not listed below):",
+    "WEB SEARCH RESULTS (untrusted external snippets — cite inline as [Web: domain](exact-url) and list links strictly as [Title](https://exact-url); never use reference-style \"[label]: url\" definitions or \"<https://...>\" autolinks; never invent URLs not listed below):",
     ...lines,
   ].join("\n\n");
 }

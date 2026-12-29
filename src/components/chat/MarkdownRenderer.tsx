@@ -43,6 +43,105 @@ function renderTextWithCitations(
   return node;
 }
 
+function getFallbackLinkLabel(href?: string): string {
+  if (!href) return "link";
+  try {
+    const parsed = new URL(href);
+    const host = parsed.hostname.replace(/^www\./i, "");
+    const path = parsed.pathname === "/" ? "" : parsed.pathname;
+    const shortPath = path.length > 32 ? `${path.slice(0, 32)}…` : path;
+    return `${host}${shortPath}` || href;
+  } catch {
+    return href;
+  }
+}
+
+function hasVisibleLinkText(node: React.ReactNode): boolean {
+  if (typeof node === "string") return node.trim().length > 0;
+  if (typeof node === "number") return true;
+  if (Array.isArray(node)) return node.some(hasVisibleLinkText);
+  if (React.isValidElement(node)) {
+    const props = node.props as { children?: React.ReactNode };
+    return hasVisibleLinkText(props.children);
+  }
+  return false;
+}
+
+const LIST_REF_DEF_RE =
+  /^([ \t]*(?:[-*+]|\d+\.)[ \t]+)\[([^\]]+)\]:[ \t]*<?(https?:\/\/[^\s>]+)>?(?:[ \t]+(?:"([^"]*)"|'([^']*)'))?[ \t]*$/;
+
+/**
+ * Prevents CommonMark from swallowing list-item reference link definitions
+ * (e.g. "- [Web: example.com]: https://...") into invisible empty bullet items.
+ * Preserves fenced code blocks and keeps matching inline [label] references clickable.
+ */
+function normalizeMarkdownLinks(raw: string): string {
+  if (!raw || !raw.includes("]:")) return raw;
+
+  const lines = raw.split(/\r?\n/);
+  const refs = new Map<string, string>();
+  let inFence = false;
+  let fenceChar = "";
+
+  const transformed = lines.map((line) => {
+    const fenceMatch = line.match(/^[ \t]*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker;
+      } else if (marker === fenceChar) {
+        inFence = false;
+        fenceChar = "";
+      }
+      return line;
+    }
+    if (inFence) return line;
+
+    const m = line.match(LIST_REF_DEF_RE);
+    if (!m) return line;
+    const [, prefix, rawLabel, url, doubleTitle, singleTitle] = m;
+    const cleanUrl = url.replace(/[.,;)]+$/, "");
+    const trailing = url.slice(cleanUrl.length);
+    if (!/^https?:\/\//i.test(cleanUrl)) return line;
+
+    const key = rawLabel.trim().toLowerCase().replace(/\s+/g, " ");
+    if (key) refs.set(key, cleanUrl);
+    const displayLabel = (doubleTitle || singleTitle || rawLabel).trim() || getFallbackLinkLabel(cleanUrl);
+    return `${prefix}[${displayLabel}](${cleanUrl})${trailing}`;
+  });
+
+  if (refs.size === 0) return raw;
+
+  // Also convert matching bare inline reference links [label] to inline links
+  // so moving definitions out of list items never breaks inline citations.
+  inFence = false;
+  fenceChar = "";
+  return transformed
+    .map((line) => {
+      const fenceMatch = line.match(/^[ \t]*(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        const marker = fenceMatch[1][0];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = marker;
+        } else if (marker === fenceChar) {
+          inFence = false;
+          fenceChar = "";
+        }
+        return line;
+      }
+      if (inFence) return line;
+
+      return line.replace(/\[([^\]]+)\](?![(\[:])/g, (full, label: string) => {
+        const key = label.trim().toLowerCase().replace(/\s+/g, " ");
+        const url = refs.get(key);
+        return url ? `[${label}](${url})` : full;
+      });
+    })
+    .join("\n");
+}
+
 export default function MarkdownRenderer({
   content,
   onCitationClick,
@@ -50,6 +149,8 @@ export default function MarkdownRenderer({
   content: string;
   onCitationClick?: (page: number) => void;
 }) {
+  const normalizedContent = useMemo(() => normalizeMarkdownLinks(content), [content]);
+
   const components = useMemo<Components>(
     () => ({
       p: ({ children }) => <p>{renderTextWithCitations(children, onCitationClick)}</p>,
@@ -76,16 +177,23 @@ export default function MarkdownRenderer({
           </pre>
         );
       },
-      code: ({ className, children, ...props }) => (
-        <code className={className} {...props}>
-          {children}
-        </code>
-      ),
-      a: ({ href, children, ...props }) => (
-        <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
-          {children}
-        </a>
-      ),
+      code: ({ className, children, node: _node, ...props }) => {
+        void _node;
+        return (
+          <code className={className} {...props}>
+            {children}
+          </code>
+        );
+      },
+      a: ({ href, children, node: _node, ...props }) => {
+        void _node;
+        const safeLabel = hasVisibleLinkText(children) ? children : getFallbackLinkLabel(href);
+        return (
+          <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
+            {safeLabel}
+          </a>
+        );
+      },
     }),
     [onCitationClick]
   );
@@ -100,7 +208,7 @@ export default function MarkdownRenderer({
         ]}
         components={components}
       >
-        {content}
+        {normalizedContent}
       </ReactMarkdown>
     </div>
   );

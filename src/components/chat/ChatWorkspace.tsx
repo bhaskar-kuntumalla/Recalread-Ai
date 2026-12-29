@@ -116,6 +116,60 @@ function setStoredDocId(key: string, docId: string | null): void {
   }
 }
 
+type UploadedChatImage = {
+  storagePath: string;
+  previewUrl: string;
+};
+
+async function uploadChatImage(file: File, conversationId: string): Promise<UploadedChatImage | null> {
+  try {
+    const form = new FormData();
+    form.append("file", file, file.name);
+    form.append("conversationId", conversationId);
+    const resp = await fetch("/api/chat/images", { method: "POST", body: form });
+    if (!resp.ok) return null;
+    const data = (await resp.json().catch(() => null)) as {
+      ok?: unknown;
+      storagePath?: unknown;
+      url?: unknown;
+      signedUrl?: unknown;
+    } | null;
+    if (!data?.ok || typeof data.storagePath !== "string" || !data.storagePath.trim()) {
+      return null;
+    }
+    const previewUrl =
+      typeof data.url === "string" && data.url.startsWith("/api/chat/images?")
+        ? data.url
+        : typeof data.signedUrl === "string" && data.signedUrl.startsWith("https://")
+          ? data.signedUrl
+          : "";
+    if (!previewUrl) return null;
+    return { storagePath: data.storagePath, previewUrl };
+  } catch {
+    return null;
+  }
+}
+
+function getLatestStoredImage(
+  msgs: MessageRecord[]
+): { name: string; storagePath: string; previewUrl?: string } | null {
+  for (let i = msgs.length - 1; i >= Math.max(0, msgs.length - 8); i--) {
+    const m = msgs[i];
+    if (m.role !== "user" || !m.attachments || m.attachments.length === 0) continue;
+    for (let j = m.attachments.length - 1; j >= 0; j--) {
+      const att = m.attachments[j];
+      if (att.kind === "image" && typeof att.storagePath === "string" && att.storagePath.trim()) {
+        return {
+          name: att.name,
+          storagePath: att.storagePath,
+          previewUrl: att.previewUrl,
+        };
+      }
+    }
+  }
+  return null;
+}
+
 const suggestions = [
   {
     icon: BookOpen,
@@ -226,6 +280,14 @@ export default function ChatWorkspace({
   const ocrAbortRef = useRef<AbortController | null>(null);
   const activeConvIdRef = useRef<string | null>(null);
   const submittingRef = useRef(false);
+  const sentBlobUrlsRef = useRef<Set<string>>(new Set());
+  const lastSentImageRef = useRef<{
+    conversationId: string;
+    file: File;
+    name: string;
+    storagePath?: string;
+    previewUrl?: string;
+  } | null>(null);
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<MessageRecord[]>([]);
@@ -260,6 +322,17 @@ export default function ChatWorkspace({
     writeStoredSourceMode(nextMode);
   }, []);
 
+  const persistConversationDocId = useCallback(
+    (convId: string | null | undefined, docId: string | null, fileName?: string | null) => {
+      if (!convId) return;
+      setStoredDocId(convId, docId);
+      if (!convId.startsWith("book:")) {
+        repo.updateConversationDocument(convId, docId, fileName);
+      }
+    },
+    [repo]
+  );
+
   // Synchronize messages strictly by conversationId and cancel any in-flight request.
   useEffect(() => {
     const prevId = activeConvIdRef.current;
@@ -271,11 +344,15 @@ export default function ChatWorkspace({
     }
 
     activeConvIdRef.current = conversationId;
+    if (lastSentImageRef.current && lastSentImageRef.current.conversationId !== conversationId) {
+      lastSentImageRef.current = null;
+    }
+    const knownDocId = conversationMeta?.documentId || getStoredDocId(conversationId);
     const shouldClearPdf =
       !lockedBook &&
       (selectedPdf !== null
         ? conversationMeta?.bookId !== buildPdfFingerprint(selectedPdf)
-        : uploadedDoc !== null && getStoredDocId(conversationId) !== uploadedDoc.id);
+        : uploadedDoc !== null && knownDocId !== uploadedDoc.id);
 
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
@@ -336,12 +413,16 @@ export default function ChatWorkspace({
     [chatLang]
   );
 
-  // Refresh recovery: if this conversation or locked book already has a server document ID,
-  // check its real status and resume OCR automatically when pending/running.
+  // Refresh / cross-device recovery: prefer cloud pdf_document_id on conversationMeta,
+  // falling back to localStorage for legacy conversations with null pdf_document_id.
   useEffect(() => {
     const lookupKey = lockedBook ? `book:${lockedBook.id}` : conversationId;
-    const savedDocId = getStoredDocId(lookupKey);
+    const cloudDocId = !lockedBook ? conversationMeta?.documentId || null : null;
+    const savedDocId = cloudDocId || getStoredDocId(lookupKey);
     if (!savedDocId) return;
+    if (!lockedBook && conversationId && cloudDocId && getStoredDocId(conversationId) !== cloudDocId) {
+      setStoredDocId(conversationId, cloudDocId);
+    }
 
     let cancelled = false;
     const expectedConv = conversationId;
@@ -366,12 +447,17 @@ export default function ChatWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [conversationId, lockedBook, startOcrLoop]);
+  }, [conversationId, conversationMeta?.documentId, lockedBook, startOcrLoop]);
 
   useEffect(() => {
+    const blobUrls = sentBlobUrlsRef.current;
     return () => {
       streamAbortRef.current?.abort();
       ocrAbortRef.current?.abort();
+      for (const url of blobUrls) {
+        URL.revokeObjectURL(url);
+      }
+      blobUrls.clear();
     };
   }, []);
 
@@ -383,6 +469,7 @@ export default function ChatWorkspace({
     !uploadedDoc &&
     pdfQueue.length === 0 &&
     libraryBooks.length === 0 &&
+    !conversationMeta.documentId &&
     !getStoredDocId(conversationId)
       ? `Re-attach "${conversationMeta.resourceName}" to ask new questions grounded in this PDF. Past messages remain preserved.`
       : lockedBook && !lockedBook.aiEligible
@@ -424,11 +511,15 @@ export default function ChatWorkspace({
     [conversationId, lockedBook, onConversationCreated, repo]
   );
 
-  // Revoke the preview URL when the selected image is replaced, removed or the workspace unmounts.
+  // Revoke the preview URL when the selected image is replaced, removed or the workspace unmounts,
+  // unless it was handed off to a sent message as an in-session fallback thumbnail.
   useEffect(() => {
     const previewUrl = selectedImage?.previewUrl;
+    const sentUrls = sentBlobUrlsRef.current;
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      if (previewUrl && !sentUrls.has(previewUrl)) {
+        URL.revokeObjectURL(previewUrl);
+      }
     };
   }, [selectedImage]);
 
@@ -476,7 +567,8 @@ export default function ChatWorkspace({
       try {
         const doc = await uploadPdfDirect(file);
         if (activeConvIdRef.current !== convId) return;
-        setStoredDocId(convId, doc.id);
+        persistConversationDocId(convId, doc.id, doc.fileName);
+        lastSentImageRef.current = null;
         setUploadedDoc(doc);
         if (doc.status === "ready") {
           setPdfPhase("ready");
@@ -496,7 +588,7 @@ export default function ChatWorkspace({
         );
       }
     },
-    [startOcrLoop]
+    [persistConversationDocId, startOcrLoop]
   );
 
   const handlePdfSelect = (file: File | null) => {
@@ -575,7 +667,10 @@ export default function ChatWorkspace({
     async (item: QueuedPdfItem, expectedConvId: string | null) => {
       try {
         const doc = await uploadPdfDirect(item.file);
-        if (expectedConvId) setStoredDocId(expectedConvId, doc.id);
+        if (expectedConvId) {
+          persistConversationDocId(expectedConvId, doc.id, doc.fileName);
+        }
+        lastSentImageRef.current = null;
         if (doc.status === "ready") {
           setUploadedDoc(doc);
           setPdfPhase("ready");
@@ -639,7 +734,7 @@ export default function ChatWorkspace({
         );
       }
     },
-    [chatLang]
+    [chatLang, persistConversationDocId]
   );
 
   const handleSelectFiles = useCallback(
@@ -810,8 +905,9 @@ export default function ChatWorkspace({
     streamAbortRef.current = null;
   };
 
-  // IMAGE PATH: reuses the existing /api/image-chat route (Gemma 4 vision). Text is optional.
-  const sendImageMessage = async (image: File, text: string) => {
+  // IMAGE PATH: reuses the existing /api/image-chat route (Gemma 4 vision) and uploads
+  // the image to private Supabase Storage ("chat-images") in parallel with local blob fallback.
+  const sendImageMessage = async (image: File, text: string, localPreviewUrl?: string) => {
     if (conversationMeta?.contextType === "book") {
       setImageError("Images cannot be added to a PDF conversation. Start a new conversation to ask about an image.");
       return;
@@ -821,6 +917,11 @@ export default function ChatWorkspace({
     const conv = ensureConversation(null);
     const convId = conv.id;
     const historyForRequest = buildCleanHistory(messages, 8, 2000);
+    const attId = generateId();
+    const fallbackPreview = localPreviewUrl || URL.createObjectURL(image);
+    if (fallbackPreview.startsWith("blob:")) {
+      sentBlobUrlsRef.current.add(fallbackPreview);
+    }
 
     setIsLoading(true);
     setImageError(null);
@@ -828,11 +929,20 @@ export default function ChatWorkspace({
     setStorageWarning(null);
     setInput("");
 
+    const initialAttachment: MessageAttachment = {
+      id: attId,
+      name: image.name,
+      kind: "image",
+      previewUrl: fallbackPreview,
+      sizeBytes: image.size,
+    };
+
     const userSaved = repo.appendMessage({
       conversationId: convId,
       role: "user",
       content: prompt,
       meta: `Image: ${image.name}`,
+      attachments: [initialAttachment],
       status: "complete",
     });
     if (userSaved.storageWarning) setStorageWarning(userSaved.storageWarning);
@@ -872,7 +982,45 @@ export default function ChatWorkspace({
         form.append("history", JSON.stringify(historyForRequest));
       }
 
-      const resp = await fetch("/api/image-chat", { method: "POST", body: form });
+      const [uploadRes, resp] = await Promise.all([
+        uploadChatImage(image, convId),
+        fetch("/api/image-chat", { method: "POST", body: form }),
+      ]);
+
+      if (uploadRes) {
+        const persistentAttachment: MessageAttachment = {
+          ...initialAttachment,
+          storagePath: uploadRes.storagePath,
+          previewUrl: uploadRes.previewUrl,
+        };
+        repo.updateMessage(convId, userSaved.data.id, { attachments: [persistentAttachment] });
+        if (activeConvIdRef.current === convId) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === userSaved.data.id ? { ...m, attachments: [persistentAttachment] } : m
+            )
+          );
+        }
+        if (fallbackPreview.startsWith("blob:")) {
+          sentBlobUrlsRef.current.delete(fallbackPreview);
+          URL.revokeObjectURL(fallbackPreview);
+        }
+        lastSentImageRef.current = {
+          conversationId: convId,
+          file: image,
+          name: image.name,
+          storagePath: uploadRes.storagePath,
+          previewUrl: uploadRes.previewUrl,
+        };
+      } else {
+        lastSentImageRef.current = {
+          conversationId: convId,
+          file: image,
+          name: image.name,
+          previewUrl: fallbackPreview,
+        };
+      }
+
       const data = (await resp.json().catch(() => null)) as {
         answer?: unknown;
         error?: unknown;
@@ -932,24 +1080,31 @@ export default function ChatWorkspace({
       setIsLoading(true);
       setImageError(null);
       setInput("");
-      const userSaved = repo.appendMessage({
-        conversationId: convId,
-        role: "user",
-        content: prompt,
-        meta: `Images (${imageQueue.length}): ${imageQueue.map((i) => i.file.name).join(", ")}`,
-        attachments: imageQueue.map<MessageAttachment>((img) => ({
+      const initialAttachments: MessageAttachment[] = imageQueue.map((img) => {
+        if (img.previewUrl.startsWith("blob:")) {
+          sentBlobUrlsRef.current.add(img.previewUrl);
+        }
+        return {
           id: img.id,
           name: img.file.name,
           kind: "image",
           previewUrl: img.previewUrl,
           sizeBytes: img.file.size,
-        })),
+        };
+      });
+      const userSaved = repo.appendMessage({
+        conversationId: convId,
+        role: "user",
+        content: prompt,
+        meta: `Images (${imageQueue.length}): ${imageQueue.map((i) => i.file.name).join(", ")}`,
+        attachments: initialAttachments,
         status: "complete",
       });
       setMessages((prev) => [...prev, userSaved.data]);
       onConversationsChanged();
+      const snapshotQueue = [...imageQueue];
       const results = await Promise.allSettled(
-        imageQueue.map(async (img) => {
+        snapshotQueue.map(async (img) => {
           const form = new FormData();
           form.append("file", img.file, img.file.name);
           form.append("mode", text ? "ask" : "explain");
@@ -958,20 +1113,41 @@ export default function ChatWorkspace({
           if (historyForRequest.length > 0) {
             form.append("history", JSON.stringify(historyForRequest));
           }
-          const resp = await fetch("/api/image-chat", { method: "POST", body: form });
+          const [uploaded, resp] = await Promise.all([
+            uploadChatImage(img.file, convId),
+            fetch("/api/image-chat", { method: "POST", body: form }),
+          ]);
           const data = (await resp.json().catch(() => null)) as { answer?: unknown; error?: unknown } | null;
           if (!resp.ok || typeof data?.answer !== "string" || !data.answer.trim()) {
             throw new Error(typeof data?.error === "string" ? data.error : `Failed to analyze ${img.file.name}`);
           }
-          return { id: img.id, name: img.file.name, answer: data.answer.trim() };
+          return {
+            id: img.id,
+            file: img.file,
+            name: img.file.name,
+            previewUrl: img.previewUrl,
+            uploaded,
+            answer: data.answer.trim(),
+          };
         })
       );
       const succeededIds = new Set<string>();
+      const uploadedById = new Map<string, UploadedChatImage>();
       const parts: string[] = [];
       const failedNames: string[] = [];
       for (const r of results) {
         if (r.status === "fulfilled") {
           succeededIds.add(r.value.id);
+          if (r.value.uploaded) {
+            uploadedById.set(r.value.id, r.value.uploaded);
+          }
+          lastSentImageRef.current = {
+            conversationId: convId,
+            file: r.value.file,
+            name: r.value.name,
+            storagePath: r.value.uploaded?.storagePath,
+            previewUrl: r.value.uploaded?.previewUrl ?? r.value.previewUrl,
+          };
           parts.push(
             results.length > 1
               ? `### ${r.value.name}\n\n${r.value.answer}`
@@ -981,12 +1157,27 @@ export default function ChatWorkspace({
           failedNames.push(r.reason instanceof Error ? r.reason.message : "Image failed");
         }
       }
+      if (uploadedById.size > 0) {
+        const updatedAttachments = initialAttachments.map((att) => {
+          const up = uploadedById.get(att.id);
+          if (!up) return att;
+          return { ...att, storagePath: up.storagePath, previewUrl: up.previewUrl };
+        });
+        repo.updateMessage(convId, userSaved.data.id, { attachments: updatedAttachments });
+        if (activeConvIdRef.current === convId) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === userSaved.data.id ? { ...m, attachments: updatedAttachments } : m
+            )
+          );
+        }
+      }
       if (parts.length > 0) {
         const saved = repo.appendMessage({
           conversationId: convId,
           role: "assistant",
           content: parts.join("\n\n---\n\n"),
-          meta: `Image analysis · ${succeededIds.size}/${imageQueue.length} succeeded`,
+          meta: `Image analysis · ${succeededIds.size}/${snapshotQueue.length} succeeded`,
           modelId: "gemma4",
           status: "complete",
         });
@@ -1002,7 +1193,7 @@ export default function ChatWorkspace({
     }
 
     if (selectedImage && typeof overrideText !== "string") {
-      await sendImageMessage(selectedImage.file, text);
+      await sendImageMessage(selectedImage.file, text, selectedImage.previewUrl);
       return;
     }
 
@@ -1179,7 +1370,7 @@ export default function ChatWorkspace({
     // if composer chips were cleared after Turn 1 (or page refreshed), recover the bound documentId.
     if (!lockedBook && resolvedDocIds.length === 0) {
       const fallbackConvKey = conversationId || activeConvIdRef.current;
-      const fallbackDocId = getStoredDocId(fallbackConvKey);
+      const fallbackDocId = conversationMeta?.documentId || getStoredDocId(fallbackConvKey);
       if (fallbackDocId) {
         try {
           setIsLoading(true);
@@ -1402,8 +1593,14 @@ export default function ChatWorkspace({
       if (snapshotPdfs.length > 0) setPdfQueue([]);
       if (snapshotBooks.length > 0) setLibraryBooks([]);
       if (!lockedBook && resolvedDocIds.length > 0) {
-        // Persist the conversation's primary document binding so follow-up turns stay grounded.
-        setStoredDocId(convId, resolvedDocIds[0]);
+        // Persist the conversation's primary document binding locally & to Supabase pdf_document_id.
+        const boundName =
+          resolvedDocNames[0] ||
+          resolvedPrimaryDoc?.fileName ||
+          activeDoc?.fileName ||
+          undefined;
+        persistConversationDocId(convId, resolvedDocIds[0], boundName);
+        lastSentImageRef.current = null;
       }
       if (!lockedBook && (snapshotPdfs.length > 0 || snapshotBooks.length > 0)) {
         // Clear only the composer selection chip; keep the conversation's document binding active.
@@ -1593,6 +1790,99 @@ export default function ChatWorkspace({
           role: "assistant",
           content: msg,
           meta: "Error: Document request failed",
+          status: "error",
+          errorMessage: msg,
+          retryText: text,
+        });
+        setMessages((prev) => [...prev, errSaved.data]);
+        setInput(text);
+        onConversationsChanged();
+      } finally {
+        if (streamAbortRef.current === controller) streamAbortRef.current = null;
+        setLoadingStatusText(null);
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    // IMAGE FOLLOW-UP PATH: when recent turn(s) in this conversation include an image
+    // (and no PDF/book override is active), route follow-up Q2/Q3 directly through
+    // /api/image-chat so Gemma 4 sees the actual image rather than only Q1's summary.
+    const storedFollowUpImage = !isPdfConversation ? getLatestStoredImage(baseList) : null;
+    const memFollowUpImage =
+      !isPdfConversation &&
+      lastSentImageRef.current &&
+      lastSentImageRef.current.conversationId === convId
+        ? lastSentImageRef.current
+        : null;
+    if (
+      sourceMode !== "resources_web" &&
+      !isPdfConversation &&
+      (storedFollowUpImage || memFollowUpImage)
+    ) {
+      setLoadingStatusText("Analyzing attached image...");
+      const controller = new AbortController();
+      streamAbortRef.current = controller;
+      try {
+        const form = new FormData();
+        if (storedFollowUpImage?.storagePath) {
+          form.append("storagePath", storedFollowUpImage.storagePath);
+        } else if (memFollowUpImage?.storagePath) {
+          form.append("storagePath", memFollowUpImage.storagePath);
+        } else if (memFollowUpImage?.file) {
+          form.append("file", memFollowUpImage.file, memFollowUpImage.name);
+        }
+        form.append("mode", "ask");
+        form.append("message", text);
+        form.append("language", getLanguageLabel(chatLang || undefined));
+        if (historyForRequest.length > 0) {
+          form.append("history", JSON.stringify(historyForRequest));
+        }
+        const resp = await fetch("/api/image-chat", { method: "POST", body: form, signal: controller.signal });
+        const data = (await resp.json().catch(() => null)) as {
+          answer?: unknown;
+          error?: unknown;
+          modelUsed?: unknown;
+        } | null;
+        if (!resp.ok || typeof data?.answer !== "string" || !data.answer.trim()) {
+          const msg =
+            typeof data?.error === "string" && data.error.trim()
+              ? data.error
+              : "Image follow-up failed. Please try again or re-attach the image.";
+          const errSaved = repo.appendMessage({
+            conversationId: convId,
+            role: "assistant",
+            content: msg,
+            meta: "Error: Image follow-up failed",
+            status: "error",
+            errorMessage: msg,
+            retryText: text,
+          });
+          setMessages((prev) => [...prev, errSaved.data]);
+          setInput(text);
+          onConversationsChanged();
+          return;
+        }
+        const modelId = typeof data.modelUsed === "string" && data.modelUsed ? data.modelUsed : "gemma4";
+        const saved = repo.appendMessage({
+          conversationId: convId,
+          role: "assistant",
+          content: data.answer,
+          meta: `Image analysis · ${modelId === "gemma4" ? "Gemma 4" : modelId}`,
+          modelId,
+          status: "complete",
+        });
+        if (saved.storageWarning) setStorageWarning(saved.storageWarning);
+        setMessages((prev) => [...prev, saved.data]);
+        onConversationsChanged();
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        const msg = "Network error while analyzing the image follow-up. Please retry.";
+        const errSaved = repo.appendMessage({
+          conversationId: convId,
+          role: "assistant",
+          content: msg,
+          meta: "Error: Image follow-up failed",
           status: "error",
           errorMessage: msg,
           retryText: text,
@@ -2057,7 +2347,7 @@ export default function ChatWorkspace({
         onRemovePdf={() => {
           ocrAbortRef.current?.abort();
           ocrAbortRef.current = null;
-          if (conversationId) setStoredDocId(conversationId, null);
+          if (conversationId) persistConversationDocId(conversationId, null);
           setSelectedPdf(null);
           setUploadedDoc(null);
           setPdfPhase("idle");
@@ -2082,6 +2372,7 @@ export default function ChatWorkspace({
             uploadedDoc ||
             pdfQueue.length > 0 ||
             libraryBooks.length > 0 ||
+            conversationMeta?.documentId ||
             getStoredDocId(conversationId)
         )}
         chatLang={chatLang}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ExternalLink, FileText, Globe, Sparkles } from "lucide-react";
 import MarkdownRenderer from "@/components/chat/MarkdownRenderer";
 import MessageActionBar from "@/components/chat/MessageActionBar";
@@ -47,14 +47,24 @@ export default function AssistantMessage({
   onPageCitationClick?: (page: number) => void;
   hasAttachedPdf: boolean;
 }) {
-  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const hasWebSources = Boolean(message.webSources && message.webSources.length > 0);
+  const [userSourcesOpen, setUserSourcesOpen] = useState<boolean | null>(null);
   const [highlightedPage, setHighlightedPage] = useState<number | null>(null);
+  const sourcesRef = useRef<HTMLDetailsElement | null>(null);
   const isError = message.status === "error" || (message.meta || "").startsWith("Error:");
+  const sourcesOpen = userSourcesOpen ?? (hasWebSources && !isStreaming);
 
   const handleCitationClick = (page: number) => {
     setHighlightedPage(page);
-    setSourcesOpen(true);
+    setUserSourcesOpen(true);
     onPageCitationClick?.(page);
+  };
+
+  const handleJumpToSources = () => {
+    setUserSourcesOpen(true);
+    requestAnimationFrame(() => {
+      sourcesRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
   };
 
   return (
@@ -65,7 +75,7 @@ export default function AssistantMessage({
 
       {/* Perplexity/Notion-style unboxed conversational flow */}
       <div className="min-w-0 flex-1">
-        {(message.documentName || message.meta) && (
+        {(message.documentName || message.meta || hasWebSources) && (
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             {message.documentName && (
               <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-orange-500/20 bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:text-orange-200">
@@ -81,6 +91,16 @@ export default function AssistantMessage({
               >
                 {message.meta}
               </span>
+            )}
+            {hasWebSources && !isError && (
+              <button
+                type="button"
+                onClick={handleJumpToSources}
+                className="inline-flex items-center gap-1 rounded-md border border-orange-500/25 bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-700 transition hover:bg-orange-500/20 dark:text-orange-300"
+              >
+                <Globe size={10} className="shrink-0" />
+                <span>View {message.webSources!.length} sources</span>
+              </button>
             )}
           </div>
         )}
@@ -170,11 +190,11 @@ export default function AssistantMessage({
               </p>
             )}
 
-            {((message.sources && message.sources.length > 0) ||
-              (message.webSources && message.webSources.length > 0)) && (
+            {((message.sources && message.sources.length > 0) || hasWebSources) && (
               <details
+                ref={sourcesRef}
                 open={sourcesOpen}
-                onToggle={(e) => setSourcesOpen(e.currentTarget.open)}
+                onToggle={(e) => setUserSourcesOpen(e.currentTarget.open)}
                 className="mt-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3 py-2"
               >
                 <summary className="cursor-pointer select-none text-[10px] font-medium uppercase tracking-[1px] text-[var(--muted)]">
@@ -183,9 +203,7 @@ export default function AssistantMessage({
                     message.sources && message.sources.length > 0
                       ? message.sources.map((s) => `Page ${s.page}`).join(", ")
                       : null,
-                    message.webSources && message.webSources.length > 0
-                      ? `${message.webSources.length} web`
-                      : null,
+                    hasWebSources ? `${message.webSources!.length} web` : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}

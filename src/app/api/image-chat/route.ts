@@ -1,8 +1,10 @@
 import { requireAuthenticatedUser } from "@/lib/document-owner";
 import { NextRequest, NextResponse } from "next/server";
+import { isValidUserChatImagePath } from "@/lib/chat-images";
 import { detectKindFromBytes } from "@/lib/file-validation";
 import { fetchSarvamWithRetry } from "@/lib/sarvam-fetch";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { CHAT_IMAGES_BUCKET, ServiceConfigError, getServiceSupabase } from "@/lib/supabase/service";
 
 // Dedicated Image Intelligence endpoint using a Sarvam vision-capable model.
 // Docs: https://docs.sarvam.ai/api/getting-started/models/open-source/gemma-4-31b
@@ -59,7 +61,12 @@ async function callVisionModel(params: {
   history: HistoryItem[];
   languageHint: string;
 }): Promise<{ ok: true; answer: string } | { ok: false; status: number; error: string }> {
-  const systemPrompt = `You are RecallRead AI's visual learning tutor. Analyze the uploaded image carefully (diagrams, flowcharts, architecture, charts, graphs, tables, screenshots, handwritten notes, or mathematical equations). Answer clearly in ${params.languageHint || "English"} using clean Markdown. Never fabricate unreadable text — explicitly note uncertain portions. Never include internal reasoning.`;
+  const targetLang = (params.languageHint || "English").trim();
+  const strictLangRule =
+    targetLang.toLowerCase() === "english" || targetLang.toLowerCase().includes("auto")
+      ? `Answer clearly in ${targetLang || "English"} using clean Markdown.`
+      : `CRITICAL LANGUAGE REQUIREMENT: Write ALL human-readable text strictly in ${targetLang} using clean Markdown. Do not fall back to English (keep code, symbols, and exact labels visible in the image accurate).`;
+  const systemPrompt = `You are RecallRead AI's visual learning tutor. Analyze the uploaded image carefully (diagrams, flowcharts, architecture, charts, graphs, tables, screenshots, handwritten notes, or mathematical equations). ${strictLangRule} Never fabricate unreadable text — explicitly note uncertain portions. Never include internal reasoning.`;
 
   // The Gemma 4 docs do not confirm system-role messages, so the instructions are placed in the
   // user turn. History stays as plain text turns.
@@ -139,19 +146,52 @@ export async function POST(request: NextRequest) {
   }
 
   const file = form.get("file");
-  if (!(file instanceof File) || file.size === 0) {
+  const storagePathRaw = typeof form.get("storagePath") === "string" ? String(form.get("storagePath")).trim() : "";
+
+  let bytes: Uint8Array;
+  if (file instanceof File && file.size > 0) {
+    // The Sarvam request body is capped at 10 MiB, and base64 adds about 33%. A raw image above
+    // MAX_VISION_IMAGE_BYTES would exceed that cap, so it is rejected here with a clear message.
+    if (file.size > MAX_VISION_IMAGE_BYTES) {
+      return jsonError(
+        "This image is too large for vision analysis. Please upload an image of 7 MB or less.",
+        413
+      );
+    }
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } else if (storagePathRaw) {
+    if (authCheck.owner.ownerKind !== "user" || !authCheck.owner.userId) {
+      return jsonError("Authentication required to reference stored images.", 401);
+    }
+    if (!isValidUserChatImagePath(storagePathRaw, authCheck.owner.userId)) {
+      return jsonError("Image not found or access denied.", 403);
+    }
+    let service;
+    try {
+      service = getServiceSupabase();
+    } catch (e) {
+      if (e instanceof ServiceConfigError) {
+        return jsonError("Image storage is not configured on the server.", 503);
+      }
+      throw e;
+    }
+    const { data: storedBlob, error: downloadError } = await service.storage
+      .from(CHAT_IMAGES_BUCKET)
+      .download(storagePathRaw);
+    if (downloadError || !storedBlob) {
+      return jsonError("Stored image could not be found. Please re-attach the image.", 404);
+    }
+    if (storedBlob.size === 0 || storedBlob.size > MAX_VISION_IMAGE_BYTES) {
+      return jsonError(
+        "This image is too large for vision analysis. Please upload an image of 7 MB or less.",
+        413
+      );
+    }
+    bytes = new Uint8Array(await storedBlob.arrayBuffer());
+  } else {
     return jsonError("Please upload a valid image file (JPG, PNG, or WebP).");
   }
-  // The Sarvam request body is capped at 10 MiB, and base64 adds about 33%. A raw image above
-  // MAX_VISION_IMAGE_BYTES would exceed that cap, so it is rejected here with a clear message.
-  if (file.size > MAX_VISION_IMAGE_BYTES) {
-    return jsonError(
-      "This image is too large for vision analysis. Please upload an image of 7 MB or less.",
-      413
-    );
-  }
 
-  const bytes = new Uint8Array(await file.arrayBuffer());
   const detected = detectKindFromBytes(bytes);
   if (!detected || detected.kind !== "image" || !ACCEPTED_MIME_TYPES.has(detected.mimeType)) {
     return jsonError("Unsupported file type. Upload a valid JPG, PNG, or WebP image.", 415);

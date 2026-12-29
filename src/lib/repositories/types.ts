@@ -28,6 +28,8 @@ export type MessageAttachment = {
   name: string;
   kind: "pdf" | "library_book" | "image";
   documentId?: string;
+  /** Persistent private Supabase Storage path (<userId>/<conversationId>/<uuid>.<ext>). */
+  storagePath?: string;
   previewUrl?: string;
   sizeBytes?: number;
 };
@@ -37,6 +39,8 @@ export type ConversationRecord = {
   contextType: ConversationContextType;
   bookId: string | null;
   imageId: string | null;
+  /** Optional server-side pdf_documents.id (mapped to DB column pdf_document_id). */
+  documentId?: string | null;
   /** Display name for attached/scoped resource (PDF or image filename). */
   resourceName: string | null;
   title: string;
@@ -70,6 +74,7 @@ export type CreateConversationInput = {
   contextType?: ConversationContextType;
   bookId?: string | null;
   imageId?: string | null;
+  documentId?: string | null;
   resourceName?: string | null;
   title?: string;
   titleSource?: ConversationTitleSource;
@@ -96,7 +101,7 @@ export type AddMessageInput = {
 export type UpdateMessagePatch = Partial<
   Pick<
     MessageRecord,
-    "content" | "meta" | "languageCode" | "sources" | "webSources" | "webStatus" | "documentName" | "modelId" | "status" | "errorMessage" | "retryText"
+    "content" | "meta" | "languageCode" | "sources" | "webSources" | "webStatus" | "attachments" | "documentName" | "modelId" | "status" | "errorMessage" | "retryText"
   >
 >;
 
@@ -111,6 +116,7 @@ export interface ConversationRepository {
   getConversation(id: string): ConversationRecord | null;
   createConversation(input?: CreateConversationInput): StorageSaveResult<ConversationRecord>;
   renameConversation(id: string, title: string): StorageSaveResult<ConversationRecord | null>;
+  updateConversationDocument(id: string, documentId: string | null, resourceName?: string | null): StorageSaveResult<ConversationRecord | null>;
   deleteConversation(id: string): StorageSaveResult<boolean>;
   deleteConversationsByBookId(bookId: string): StorageSaveResult<number>;
   listMessages(conversationId: string): MessageRecord[];

@@ -3,6 +3,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 export const PDF_BUCKET = "pdf-documents";
+export const CHAT_IMAGES_BUCKET = "chat-images";
 
 let cached: SupabaseClient | null = null;
 

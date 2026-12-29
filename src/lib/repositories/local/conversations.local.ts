@@ -60,24 +60,47 @@ function readPayload(): StoredPayload {
   return readConversationsPayload();
 }
 
+function sanitizeMessageForStorage(msg: MessageRecord): MessageRecord {
+  if (!msg.attachments || msg.attachments.length === 0) return msg;
+  const cleaned = msg.attachments.map((att) =>
+    att.previewUrl && att.previewUrl.startsWith("blob:")
+      ? { ...att, previewUrl: undefined }
+      : att
+  );
+  return { ...msg, attachments: cleaned };
+}
+
+function sanitizePayloadForStorage(payload: StoredPayload): StoredPayload {
+  const sanitizedMessages: Record<string, MessageRecord[]> = {};
+  for (const [convId, list] of Object.entries(payload.messagesByConversation)) {
+    sanitizedMessages[convId] = Array.isArray(list) ? list.map(sanitizeMessageForStorage) : [];
+  }
+  return {
+    version: 1,
+    conversations: payload.conversations,
+    messagesByConversation: sanitizedMessages,
+  };
+}
+
 function writePayload(payload: StoredPayload, scopeOverride?: string): { ok: boolean; warning?: string } {
   if (!canUseStorage()) return { ok: true };
   const key = scopedStorageKey(CONVERSATIONS_STORAGE_KEY, scopeOverride);
+  const storable = sanitizePayloadForStorage(payload);
   try {
-    window.localStorage.setItem(key, JSON.stringify(payload));
+    window.localStorage.setItem(key, JSON.stringify(storable));
     return { ok: true };
   } catch {
     // Graceful quota handling: trim oldest conversations if localStorage is full.
     try {
-      const sorted = [...payload.conversations].sort(
+      const sorted = [...storable.conversations].sort(
         (a, b) => new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime()
       );
       const keep = sorted.slice(0, Math.max(5, Math.floor(sorted.length * 0.7)));
       const keepIds = new Set(keep.map((c) => c.id));
       const trimmedMessages: Record<string, MessageRecord[]> = {};
       for (const id of keepIds) {
-        if (payload.messagesByConversation[id]) {
-          trimmedMessages[id] = payload.messagesByConversation[id];
+        if (storable.messagesByConversation[id]) {
+          trimmedMessages[id] = storable.messagesByConversation[id];
         }
       }
       window.localStorage.setItem(
@@ -143,6 +166,7 @@ export class LocalConversationRepository implements ConversationRepository {
       contextType: context.contextType,
       bookId: context.bookId,
       imageId: context.imageId,
+      documentId: input.documentId ?? null,
       resourceName: input.resourceName ?? null,
       title,
       titleSource: input.titleSource ?? "auto",
@@ -189,6 +213,31 @@ export class LocalConversationRepository implements ConversationRepository {
     if (!conv) return { ok: false, data: null };
     conv.title = clean;
     conv.titleSource = "manual";
+    conv.updatedAt = new Date().toISOString();
+    const save = writePayload(payload);
+    if (save.ok) {
+      fireCloudConversationSync("upsert_conversation", toCloudConversation(conv));
+    }
+    return { ok: save.ok, data: { ...conv }, storageWarning: save.warning };
+  }
+
+  updateConversationDocument(
+    id: string,
+    documentId: string | null,
+    resourceName?: string | null
+  ): StorageSaveResult<ConversationRecord | null> {
+    if (!id) return { ok: false, data: null };
+    const payload = readPayload();
+    const conv = payload.conversations.find((c) => c.id === id);
+    if (!conv) return { ok: false, data: null };
+    const nextDocId = documentId && documentId.trim() ? documentId.trim() : null;
+    const nextName =
+      resourceName !== undefined ? resourceName : conv.resourceName;
+    if (conv.documentId === nextDocId && conv.resourceName === nextName) {
+      return { ok: true, data: { ...conv } };
+    }
+    conv.documentId = nextDocId;
+    conv.resourceName = nextName;
     conv.updatedAt = new Date().toISOString();
     const save = writePayload(payload);
     if (save.ok) {
@@ -270,6 +319,7 @@ export class LocalConversationRepository implements ConversationRepository {
       sources: input.sources && input.sources.length > 0 ? input.sources : undefined,
       webSources: input.webSources && input.webSources.length > 0 ? input.webSources : undefined,
       webStatus: input.webStatus,
+      attachments: input.attachments && input.attachments.length > 0 ? input.attachments : undefined,
       documentName: input.documentName,
       modelId: input.modelId,
       status: input.status ?? "complete",
@@ -357,6 +407,7 @@ function toCloudConversation(conv: ConversationRecord): Record<string, unknown> 
     context_type: conv.contextType,
     book_id: conv.contextType === "book" ? conv.bookId : null,
     image_id: conv.contextType === "image" ? conv.imageId : null,
+    pdf_document_id: conv.documentId ?? null,
     resource_name: conv.resourceName,
     title: conv.title,
     title_source: conv.titleSource,
@@ -461,6 +512,7 @@ export async function hydrateConversationsFromCloud(options?: { force?: boolean 
             : "general",
         bookId: typeof row.book_id === "string" ? row.book_id : null,
         imageId: typeof row.image_id === "string" ? row.image_id : null,
+        documentId: typeof row.pdf_document_id === "string" && row.pdf_document_id ? row.pdf_document_id : null,
         resourceName: typeof row.resource_name === "string" ? row.resource_name : null,
         title: String(row.title ?? DEFAULT_CONVERSATION_TITLE),
         titleSource: row.title_source === "manual" ? "manual" : "auto",
@@ -469,8 +521,16 @@ export async function hydrateConversationsFromCloud(options?: { force?: boolean 
         updatedAt: String(row.updated_at ?? new Date().toISOString()),
       };
       const local = convById.get(id);
-      if (!local || remote.updatedAt >= local.updatedAt) {
+      if (!local) {
         convById.set(id, remote);
+      } else if (remote.updatedAt >= local.updatedAt) {
+        // Keep local documentId as fallback when remote row is a legacy row with null pdf_document_id.
+        convById.set(id, {
+          ...remote,
+          documentId: remote.documentId ?? local.documentId ?? null,
+        });
+      } else if (!local.documentId && remote.documentId) {
+        convById.set(id, { ...local, documentId: remote.documentId });
       }
     }
 

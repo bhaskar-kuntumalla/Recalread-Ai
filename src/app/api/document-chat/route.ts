@@ -757,7 +757,7 @@ export async function POST(request: NextRequest) {
         ? "2. If the answer is not in the PDF, clearly state that it is not covered in the uploaded PDF and answer accurately using the supplied WEB SEARCH RESULTS. Only reply \"This information is not available in the uploaded document.\" when neither the PDF nor the web results support an answer."
         : "2. If the answer is not supported by the PDF, reply exactly: \"This information is not available in the uploaded document.\" with an empty sources array.",
       hasWebResults
-        ? "3. Clearly distinguish sources: cite PDF evidence as [Page N] or [Pages N-M], and cite web evidence as [Web: domain]. Never invent URLs or attribute web facts to the PDF (or PDF facts to the web)."
+        ? "3. Clearly distinguish sources: cite PDF evidence as [Page N] or [Pages N-M], and cite web evidence inline as [Web: domain](exact-url) or [Title](https://exact-url). Never use reference-style \"[label]: url\" definitions or \"<https://...>\" autolinks, and never invent URLs or attribute web facts to the PDF (or PDF facts to the web)."
         : "3. Cite supporting pages using [Page N] or [Pages N-M] whenever you use evidence from the document.",
       "4. For overview/summary questions (for example: \"What is this PDF about?\", \"What information does this PDF contain?\", \"Summarize this PDF\", \"Explain this document in simple English\", \"Give me the important topics\", \"Give me important exam points\"), give a meaningful overview built from the actual page content and outline. Never give generic filler.",
       "5. For page-specific questions (including references like \"this page\" when an active reader page is provided), focus on that page and cite it.",
