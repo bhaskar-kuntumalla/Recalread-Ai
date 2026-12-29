@@ -23,6 +23,13 @@ function jsonError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 
+function stripThinkBlocks(raw: string): string {
+  return raw
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think\b[^>]*>[\s\S]*$/gi, "")
+    .trim();
+}
+
 function sanitizeHistory(raw: string | null): HistoryItem[] {
   if (!raw) return [];
   try {
@@ -97,10 +104,11 @@ async function callVisionModel(params: {
   const data = (await resp.json()) as {
     choices?: Array<{ message?: { content?: unknown } }>;
   };
-  const content =
+  const rawContent =
     typeof data.choices?.[0]?.message?.content === "string"
-      ? data.choices[0].message.content.trim()
+      ? data.choices[0].message.content
       : "";
+  const content = stripThinkBlocks(rawContent);
   if (!content) {
     return {
       ok: false,

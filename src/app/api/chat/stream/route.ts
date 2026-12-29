@@ -74,6 +74,128 @@ function extractSafeDeltaContent(rawLine: string): {
   return { content, finishReason };
 }
 
+const OPEN_THINK = "<think";
+const CLOSE_THINK = "</think>";
+
+/**
+ * Stateful streaming filter that removes <think>...</think> blocks across chunk boundaries
+ * without leaking partial opening/closing tags or swallowing regular "<" math/HTML text.
+ */
+function createThinkStreamFilter(): {
+  push: (chunk: string) => string;
+  flush: () => string;
+} {
+  let pending = "";
+  let inThink = false;
+  let hasEmitted = false;
+
+  const findOpenTagStart = (text: string): { index: number; end: number } | null => {
+    const lower = text.toLowerCase();
+    let from = 0;
+    while (from < lower.length) {
+      const idx = lower.indexOf(OPEN_THINK, from);
+      if (idx === -1) return null;
+      const afterPos = idx + OPEN_THINK.length;
+      if (afterPos >= lower.length) return null; // Need more chars to verify delimiter
+      const nextCh = lower[afterPos];
+      if (nextCh === ">" || nextCh === " " || nextCh === "\t" || nextCh === "\n" || nextCh === "\r" || nextCh === "/") {
+        const gt = lower.indexOf(">", afterPos);
+        if (gt === -1) return null; // Wait for closing '>' of opening tag
+        return { index: idx, end: gt + 1 };
+      }
+      from = afterPos;
+    }
+    return null;
+  };
+
+  const trailingPossibleOpenIndex = (text: string): number => {
+    const lower = text.toLowerCase();
+    const lastLt = lower.lastIndexOf("<");
+    if (lastLt === -1) return -1;
+    const tail = lower.slice(lastLt);
+    if (tail.length <= OPEN_THINK.length && OPEN_THINK.startsWith(tail)) {
+      return lastLt;
+    }
+    // Partial "<think ..." still waiting for closing '>'
+    if (tail.startsWith(OPEN_THINK)) {
+      const nextCh = tail[OPEN_THINK.length];
+      if (
+        (nextCh === " " || nextCh === "\t" || nextCh === "\n" || nextCh === "\r" || nextCh === "/") &&
+        !tail.includes(">") &&
+        tail.length < 128
+      ) {
+        return lastLt;
+      }
+    }
+    return -1;
+  };
+
+  const emitText = (raw: string): string => {
+    if (!raw) return "";
+    if (!hasEmitted) {
+      const trimmed = raw.replace(/^\s+/, "");
+      if (!trimmed) return "";
+      hasEmitted = true;
+      return trimmed;
+    }
+    return raw;
+  };
+
+  return {
+    push(chunk: string): string {
+      pending += chunk;
+      let out = "";
+
+      while (pending.length > 0) {
+        if (inThink) {
+          const lower = pending.toLowerCase();
+          const closeIdx = lower.indexOf(CLOSE_THINK);
+          if (closeIdx !== -1) {
+            pending = pending.slice(closeIdx + CLOSE_THINK.length);
+            inThink = false;
+            continue;
+          }
+          // Retain only enough tail to catch a split "</think>" tag.
+          const keep = Math.min(pending.length, CLOSE_THINK.length - 1);
+          pending = pending.slice(pending.length - keep);
+          break;
+        }
+
+        const open = findOpenTagStart(pending);
+        if (open) {
+          out += emitText(pending.slice(0, open.index));
+          pending = pending.slice(open.end);
+          inThink = true;
+          continue;
+        }
+
+        const partialIdx = trailingPossibleOpenIndex(pending);
+        if (partialIdx !== -1) {
+          out += emitText(pending.slice(0, partialIdx));
+          pending = pending.slice(partialIdx);
+          break;
+        }
+
+        out += emitText(pending);
+        pending = "";
+      }
+
+      return out;
+    },
+    flush(): string {
+      if (inThink) {
+        pending = "";
+        return "";
+      }
+      const rest = pending;
+      pending = "";
+      // Discard dangling exact "<think" tag prefix only if it actually starts a think block.
+      if (/^<think(?:\s|$|>)/i.test(rest.trim())) return "";
+      return emitText(rest);
+    },
+  };
+}
+
 export async function POST(request: NextRequest) {
   const authCheck = await requireAuthenticatedUser(request);
   if (!authCheck.ok) return authCheck.response;
@@ -113,7 +235,10 @@ export async function POST(request: NextRequest) {
     typeof body.languageHint === "string" ? body.languageHint : "auto",
     message
   );
-  const languageHint = ` ${resolvedLang.promptInstruction}`;
+  const strictLangRule = resolvedLang.isAutoDetected
+    ? ""
+    : ` CRITICAL LANGUAGE REQUIREMENT: Write ALL human-readable text strictly in ${resolvedLang.label}. Follow the required script/style with NO fallback to English (keep code snippets, technical keywords, and math formulas accurate).`;
+  const languageHint = ` ${resolvedLang.promptInstruction}${strictLangRule}`;
 
   let profileHint = "";
   if (body.learningProfile && typeof body.learningProfile === "object") {
@@ -211,6 +336,7 @@ export async function POST(request: NextRequest) {
       let emittedChars = 0;
       let finishReason = "";
       let closed = false;
+      const thinkFilter = createThinkStreamFilter();
 
       const safeClose = () => {
         if (!closed) {
@@ -233,6 +359,12 @@ export async function POST(request: NextRequest) {
         }
       };
 
+      const emitFiltered = (text: string) => {
+        if (!text) return;
+        emittedChars += text.length;
+        safeEnqueue(encodeSse({ type: "delta", content: text }));
+      };
+
       try {
         while (!request.signal.aborted) {
           const { value, done } = await upstreamReader.read();
@@ -246,8 +378,7 @@ export async function POST(request: NextRequest) {
             const parsed = extractSafeDeltaContent(line);
             if (parsed.finishReason) finishReason = parsed.finishReason;
             if (parsed.content) {
-              emittedChars += parsed.content.length;
-              safeEnqueue(encodeSse({ type: "delta", content: parsed.content }));
+              emitFiltered(thinkFilter.push(parsed.content));
             }
             if (parsed.isDone) {
               break;
@@ -260,9 +391,12 @@ export async function POST(request: NextRequest) {
           const parsed = extractSafeDeltaContent(buffer);
           if (parsed.finishReason) finishReason = parsed.finishReason;
           if (parsed.content) {
-            emittedChars += parsed.content.length;
-            safeEnqueue(encodeSse({ type: "delta", content: parsed.content }));
+            emitFiltered(thinkFilter.push(parsed.content));
           }
+        }
+
+        if (!request.signal.aborted) {
+          emitFiltered(thinkFilter.flush());
         }
 
         if (!request.signal.aborted) {

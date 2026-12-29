@@ -74,7 +74,7 @@ export default function MessageList({
                               <ImageIcon size={15} className="text-orange-100" />
                             </div>
                           )}
-                          <span className="max-w-[160px] truncate text-xs font-medium text-[var(--foreground)]">
+                          <span className="max-w-[160px] truncate text-xs font-medium text-white">
                             {att.name}
                           </span>
                         </div>
@@ -88,7 +88,7 @@ export default function MessageList({
                           ) : (
                             <FileText size={14} className="shrink-0 text-orange-100" />
                           )}
-                          <span className="max-w-[190px] truncate text-xs font-medium text-[var(--foreground)]">
+                          <span className="max-w-[190px] truncate text-xs font-medium text-white">
                             {att.name}
                           </span>
                         </div>

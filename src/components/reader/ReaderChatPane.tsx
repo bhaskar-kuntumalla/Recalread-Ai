@@ -34,12 +34,14 @@ type VoiceTutorStage =
 export default function ReaderChatPane({
   book,
   initialConvId,
+  currentPage,
   onPageCitationClick,
   externalPrompt,
   onExternalPromptConsumed,
 }: {
   book: BookRecord;
   initialConvId?: string | null;
+  currentPage?: number;
   onPageCitationClick: (page: number) => void;
   externalPrompt?: { id: string; text: string; autoSend?: boolean } | null;
   onExternalPromptConsumed?: () => void;
@@ -513,6 +515,7 @@ export default function ReaderChatPane({
             aiIneligibleReason,
             loadFile: loadBookFile,
           }}
+          currentPage={currentPage}
           onPageCitationClick={onPageCitationClick}
           externalPrompt={activeExternalPrompt}
           onExternalPromptConsumed={handleExternalPromptConsumed}

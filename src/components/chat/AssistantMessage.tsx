@@ -84,7 +84,7 @@ export default function AssistantMessage({
                 type="button"
                 onClick={() => onRetry(message.retryText!)}
                 disabled={isBusy}
-                className="rounded-lg border border-red-400/30 bg-red-500/15 px-2.5 py-1 text-[11px] font-medium text-red-100 transition hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-lg border border-red-400/30 bg-red-500/15 px-2.5 py-1 text-[11px] font-medium text-red-700 transition hover:bg-red-500/25 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-100"
               >
                 {isBusy
                   ? "Retrying..."

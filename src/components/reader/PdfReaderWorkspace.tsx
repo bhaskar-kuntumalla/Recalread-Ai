@@ -714,6 +714,7 @@ export default function PdfReaderWorkspace({
             key={book.id}
             book={book}
             initialConvId={initialConvParam}
+            currentPage={pageNumber}
             onPageCitationClick={handleCitationJump}
             externalPrompt={externalPrompt}
             onExternalPromptConsumed={() => setExternalPrompt(null)}

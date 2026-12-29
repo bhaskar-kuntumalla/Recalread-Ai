@@ -135,6 +135,7 @@ export default function ChatWorkspace({
   onResetLanguage,
   isGuest: _isGuest = false,
   lockedBook,
+  currentPage,
   onPageCitationClick,
   compact = false,
   externalPrompt,
@@ -164,6 +165,7 @@ export default function ChatWorkspace({
     aiIneligibleReason?: string;
     loadFile: () => Promise<File | null>;
   };
+  currentPage?: number;
   onPageCitationClick?: (page: number) => void;
   compact?: boolean;
   externalPrompt?: { id: string; text: string; autoSend?: boolean } | null;
@@ -212,8 +214,10 @@ export default function ChatWorkspace({
 
     activeConvIdRef.current = conversationId;
     const shouldClearPdf =
-      selectedPdf !== null &&
-      conversationMeta?.bookId !== buildPdfFingerprint(selectedPdf);
+      !lockedBook &&
+      (selectedPdf !== null
+        ? conversationMeta?.bookId !== buildPdfFingerprint(selectedPdf)
+        : uploadedDoc !== null && getStoredDocId(conversationId) !== uploadedDoc.id);
 
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
@@ -545,6 +549,10 @@ export default function ChatWorkspace({
               );
             },
           });
+          if (ocrRes.state === "ready" && activeConvIdRef.current === expectedConvId) {
+            setUploadedDoc({ ...doc, status: "ready" });
+            setPdfPhase("ready");
+          }
           setPdfQueue((prev) =>
             prev.map((q) =>
               q.id === item.id
@@ -1032,6 +1040,7 @@ export default function ChatWorkspace({
       return;
     }
 
+    let resolvedPrimaryDoc: UploadedPdfDocument | null = null;
     if (libraryBooks.length > 0) {
       const blobs = getBlobStore();
       setIsLoading(true);
@@ -1046,6 +1055,7 @@ export default function ChatWorkspace({
               const stBody = (await stResp.json()) as { document?: UploadedPdfDocument };
               if (stBody.document?.status === "ready") {
                 setStoredDocId(`book:${libBook.id}`, stBody.document.id);
+                if (!resolvedPrimaryDoc) resolvedPrimaryDoc = stBody.document;
                 if (!resolvedDocIds.includes(stBody.document.id)) {
                   resolvedDocIds.push(stBody.document.id);
                   resolvedDocNames.push(libBook.title);
@@ -1088,6 +1098,7 @@ export default function ChatWorkspace({
             setPdfError(`"${libBook.title}" could not be validated.`);
             return;
           }
+          if (!resolvedPrimaryDoc) resolvedPrimaryDoc = uploaded;
           if (!resolvedDocIds.includes(libDocId)) {
             resolvedDocIds.push(libDocId);
             resolvedDocNames.push(libBook.title);
@@ -1104,6 +1115,45 @@ export default function ChatWorkspace({
         }
       }
       setLoadingStatusText("Preparing relevant context...");
+    }
+
+    // Multi-turn recovery for non-locked document conversations:
+    // if composer chips were cleared after Turn 1 (or page refreshed), recover the bound documentId.
+    if (!lockedBook && resolvedDocIds.length === 0) {
+      const fallbackConvKey = conversationId || activeConvIdRef.current;
+      const fallbackDocId = getStoredDocId(fallbackConvKey);
+      if (fallbackDocId) {
+        try {
+          setIsLoading(true);
+          setLoadingStatusText("Retrieving attached document...");
+          const stResp = await fetch(`/api/documents/${encodeURIComponent(fallbackDocId)}`);
+          if (stResp.ok) {
+            const stBody = (await stResp.json()) as {
+              document?: UploadedPdfDocument & { lastError?: string | null };
+            };
+            if (stBody.document) {
+              activeDoc = stBody.document;
+              setUploadedDoc(stBody.document);
+              if (stBody.document.status === "ready") {
+                setPdfPhase("ready");
+                resolvedPrimaryDoc = stBody.document;
+                resolvedDocIds.push(stBody.document.id);
+                resolvedDocNames.push(stBody.document.fileName);
+              } else if (
+                stBody.document.status === "ocr_pending" ||
+                stBody.document.status === "ocr_running"
+              ) {
+                setPdfPhase("ocr");
+              } else if (stBody.document.status === "failed") {
+                setPdfPhase("failed");
+                if (stBody.document.lastError) setPdfError(stBody.document.lastError);
+              }
+            }
+          }
+        } catch {
+          // Leave resolvedDocIds empty so the standard error message is shown below.
+        }
+      }
     }
 
     const isPdfConversation =
@@ -1293,10 +1343,21 @@ export default function ChatWorkspace({
       if (snapshotImages.length > 0) setImageQueue([]);
       if (snapshotPdfs.length > 0) setPdfQueue([]);
       if (snapshotBooks.length > 0) setLibraryBooks([]);
+      if (!lockedBook && resolvedDocIds.length > 0) {
+        // Persist the conversation's primary document binding so follow-up turns stay grounded.
+        setStoredDocId(convId, resolvedDocIds[0]);
+      }
       if (!lockedBook && (snapshotPdfs.length > 0 || snapshotBooks.length > 0)) {
-        setUploadedDoc(null);
+        // Clear only the composer selection chip; keep the conversation's document binding active.
         setSelectedPdf(null);
-        setPdfPhase("idle");
+        const primaryDoc =
+          snapshotPdfs.find((q) => q.doc && q.doc.id === resolvedDocIds[0])?.doc ??
+          resolvedPrimaryDoc ??
+          (activeDoc && activeDoc.id === resolvedDocIds[0] ? activeDoc : null);
+        if (primaryDoc) {
+          setUploadedDoc(primaryDoc);
+          setPdfPhase("ready");
+        }
       }
 
       if (snapshotImages.length > 0) {
@@ -1374,6 +1435,9 @@ export default function ChatWorkspace({
               ? { documentId: resolvedDocIds[0] }
               : { documentIds: resolvedDocIds }),
             ...(imageAnalyses.length > 0 ? { imageAnalyses } : {}),
+            ...(typeof currentPage === "number" && Number.isInteger(currentPage) && currentPage >= 1
+              ? { currentPage }
+              : {}),
             message: text,
             language: chatLang || "same_as_input",
             style: chatStyle || "simple",
